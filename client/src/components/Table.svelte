@@ -58,7 +58,7 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--mws:{z(110)}px;--mh:{z(106)}px">
+    <div class="square" style="--mws:{z(110)}px;--mh:{z(106)}px;--anchor:{z(86)}px">
       <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
       <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
 
@@ -277,14 +277,14 @@
     background: #0000002b;
     border-radius: 14px;
   }
-  /* top & bottom: full-width horizontal bars */
+  /* top & bottom: full-width horizontal bars; discards anchored to the top-left */
   .pt, .pb {
     grid-column: 1 / -1;
     width: 100%;
     min-height: var(--mh);
     display: flex;
-    align-items: center;
-    justify-content: center;
+    align-items: flex-start;
+    justify-content: flex-start;
   }
   .pt { grid-area: pt; }
   .pb { grid-area: pb; }
@@ -309,10 +309,11 @@
     transform: rotate(180deg);
     transform-origin: center;
   }
+  /* side bars: anchor the (rotated) discards near the top of the bar */
   .rotor.left,
   .rotor.right {
     position: absolute;
-    top: 50%;
+    top: var(--anchor);
     left: 50%;
     width: max-content;
   }
