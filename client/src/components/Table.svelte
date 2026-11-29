@@ -21,9 +21,16 @@
   $: right = (you + 1) % 4;
   $: top = (you + 2) % 4;
   $: left = (you + 3) % 4;
-  const windKind = (seat: number) => 27 + ((seat - view.dealer + 4) % 4);
-  const isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
-  const seatOf = (i: number) => view.seats[i];
+  // These MUST be reactive ($:), not plain consts: the template calls them with
+  // a seat index, and Svelte only tracks the index as a dependency — it can't see
+  // that the function body reads `view`. As consts they'd never re-run when a new
+  // view arrives, so ponds/plates/turn-highlight would freeze until a reload.
+  $: windKind = (seat: number) => 27 + ((seat - view.dealer + 4) % 4);
+  $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
+  $: seatOf = (i: number) => view.seats[i];
+  // only draw the pond's frame once a seat has something in it, so the opening
+  // board isn't a ring of empty outlined pills
+  $: hasPond = (i: number) => seatOf(i).discards.length > 0 || seatOf(i).melds.length > 0;
 </script>
 
 <div class="wrap">
@@ -35,8 +42,8 @@
 
     <!-- center pond square -->
     <div class="square">
-      <div class="pt pondcell" style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(22)} perRow={6} /></div>
-      <div class="pl pondcell" style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={2} /></div>
+      <div class="pt pondcell" class:filled={hasPond(top)} style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(22)} perRow={6} /></div>
+      <div class="pl pondcell" class:filled={hasPond(left)} style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={2} /></div>
 
       <div class="info">
         <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
@@ -53,8 +60,8 @@
         <div class="wall">{view.wallRemaining} tiles left</div>
       </div>
 
-      <div class="pr pondcell" style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={2} /></div>
-      <div class="pb pondcell" style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(22)} perRow={6} /><MeldRow melds={seatOf(you).melds} size={z(18)} /></div>
+      <div class="pr pondcell" class:filled={hasPond(right)} style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={2} /></div>
+      <div class="pb pondcell" class:filled={hasPond(you)} style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(22)} perRow={6} /><MeldRow melds={seatOf(you).melds} size={z(18)} /></div>
     </div>
   </div>
 
@@ -187,12 +194,16 @@
     max-width: 100%;
   }
   .pondcell {
-    border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+    border: 1px solid transparent;
     border-radius: 10px;
     padding: 4px 5px;
-    background: color-mix(in srgb, var(--tone) 8%, transparent);
     min-width: 0;
     max-width: 100%;
+  }
+  /* frame only appears once the seat has discards/melds — no empty pills */
+  .pondcell.filled {
+    border-color: color-mix(in srgb, var(--tone) 55%, transparent);
+    background: color-mix(in srgb, var(--tone) 8%, transparent);
   }
 
   .info {
