@@ -21,8 +21,10 @@
   // a short board the rectangles aren't full width — the height is the limit.
   let boardW = 0;
   let boardH = 0;
-  const HM = 96;
-  $: wm = Math.max(160, Math.min(boardW - 12, boardH - 2 * HM - 18));
+  const HM = 92;
+  // leave generous margins so the rectangles breathe (gaps from the edges, from
+  // each other at the corners, and from the hub)
+  $: wm = Math.max(150, Math.min(boardW - 28, boardH - 2 * HM - 52));
 
   // per-seat colour so each pond reads as belonging to its player
   const TONES = { you: '#3f9e78', right: '#5b86b5', top: '#b9933f', left: '#9166b5' };
@@ -286,24 +288,24 @@
   }
   .area.you {
     left: 50%;
-    bottom: 4px;
+    bottom: 10px;
     transform: translateX(-50%);
   }
   .area.top {
     left: 50%;
-    top: 4px;
+    top: 10px;
     transform: translateX(-50%) rotate(180deg);
   }
   /* the sides are the same rectangle stood on end: rotate about centre, then
      slide so the (now vertical) bar hugs the left/right edge, centred vertically */
   .area.left {
     top: 50%;
-    left: 0;
+    left: 10px;
     transform: translate(calc(var(--hm) / 2 - var(--wm) / 2), calc(-1 * var(--hm) / 2)) rotate(90deg);
   }
   .area.right {
     top: 50%;
-    right: 0;
+    right: 10px;
     transform: translate(calc(var(--wm) / 2 - var(--hm) / 2), calc(-1 * var(--hm) / 2)) rotate(-90deg);
   }
 
