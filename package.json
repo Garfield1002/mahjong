@@ -12,6 +12,9 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:ui": "npm run build:client && tsx tools/test-ui.mjs",
+    "test:discard": "npm run build:client && tsx tools/test-discard.mjs",
+    "test:engine-sim": "tsx tools/sim-bots.ts 400",
     "typecheck": "tsc -p engine/tsconfig.json --noEmit && tsc -p corpus/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit",
     "corpus": "tsx corpus/src/verify.ts",
     "dev:server": "tsx watch server/src/index.ts",
