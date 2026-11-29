@@ -20,6 +20,7 @@ export interface Seat {
   name: string;
   ws: WebSocket | null;
   connected: boolean;
+  isBot?: boolean;
 }
 
 export interface TableSnapshot {
@@ -28,7 +29,7 @@ export interface TableSnapshot {
   rules: RuleConfig;
   hostToken: string | null;
   started: boolean;
-  seats: ({ token: string; name: string } | null)[];
+  seats: ({ token: string; name: string; isBot?: boolean } | null)[];
   actionLog: Action[];
 }
 
@@ -72,6 +73,26 @@ export class Table {
     this.seats[free] = { token: newToken, name: name || `Player ${free + 1}`, ws, connected: true };
     if (!this.hostToken) this.hostToken = newToken;
     return { seat: free, token: newToken };
+  }
+
+  /** Fill the next empty seat with a random-play bot (host-only, pre-start). */
+  addBot(): number | null {
+    const free = this.seats.findIndex((s) => s === null);
+    if (free < 0) return null;
+    const n = this.seats.filter((s) => s?.isBot).length + 1;
+    this.seats[free] = {
+      token: randomUUID(),
+      name: `Bot ${n}`,
+      ws: null,
+      connected: true,
+      isBot: true,
+    };
+    return free;
+  }
+
+  /** Seat indices currently occupied by a bot. */
+  botSeats(): number[] {
+    return this.seats.flatMap((s, i) => (s?.isBot ? [i] : []));
   }
 
   disconnect(ws: WebSocket): void {
@@ -152,7 +173,7 @@ export class Table {
     return {
       table: this.id,
       players: this.seats.flatMap((s, i) =>
-        s ? [{ seat: i, name: s.name, connected: s.connected }] : [],
+        s ? [{ seat: i, name: s.name, connected: s.connected, ...(s.isBot ? { bot: true } : {}) }] : [],
       ),
       host: this.seats.findIndex((s) => s?.token === this.hostToken),
       started: this.started,
@@ -168,7 +189,9 @@ export class Table {
       rules: this.rules,
       hostToken: this.hostToken,
       started: this.started,
-      seats: this.seats.map((s) => (s ? { token: s.token, name: s.name } : null)),
+      seats: this.seats.map((s) =>
+        s ? { token: s.token, name: s.name, ...(s.isBot ? { isBot: true } : {}) } : null,
+      ),
       actionLog: this.actionLog,
     };
   }
@@ -181,7 +204,9 @@ export class Table {
     t.hostToken = snap.hostToken;
     t.actionLog = snap.actionLog;
     t.seats = snap.seats.map((s) =>
-      s ? { token: s.token, name: s.name, ws: null, connected: false } : null,
+      s
+        ? { token: s.token, name: s.name, ws: null, connected: !!s.isBot, ...(s.isBot ? { isBot: true } : {}) }
+        : null,
     );
     if (snap.started) {
       t.engine = GameEngine.replay(snap.seed, snap.rules, snap.actionLog);

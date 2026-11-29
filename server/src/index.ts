@@ -9,7 +9,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ClientMsg } from '@mahjong/shared';
+import type { ClientMsg, Action } from '@mahjong/shared';
 import { WS_PATH } from '@mahjong/shared';
 import { Table } from './table.js';
 import { Store } from './persist.js';
@@ -38,11 +38,12 @@ function doAdvance(t: Table): void {
   t.broadcastViews();
   t.broadcastEvents();
   scheduleClaimTimer(t);
+  driveBots(t); // a bot dealer should open the new hand
 }
 
 function scheduleHandAdvance(t: Table): void {
   if (handEndTimers.has(t.id)) return;
-  readyNext.set(t.id, new Set());
+  readyNext.set(t.id, new Set(t.botSeats())); // bots are always ready to advance
   handEndTimers.set(t.id, setTimeout(() => doAdvance(t), HAND_END_MS));
 }
 
@@ -62,8 +63,64 @@ function scheduleClaimTimer(t: Table): void {
       t.broadcastViews();
       t.broadcastEvents();
       scheduleClaimTimer(t); // a resolved call may open a new claim window
+      driveBots(t); // resolution may hand the turn to a bot
     }, CLAIM_MS),
   );
+}
+
+// ---- random-play bots (for testing with fewer than 4 humans) ----
+const BOT_MIN_MS = 600;
+const BOT_JITTER_MS = 500;
+const botScheduled = new Set<string>(); // `${tableId}:${seat}` currently pending
+
+const rnd = (n: number) => Math.floor(Math.random() * n);
+
+/** Choose a move from a seat's legal actions: win when able, mostly pass calls,
+ * otherwise a plain random discard (no riichi-lock / kan / abort, to stay robust). */
+function pickBotAction(legal: Action[]): Action | null {
+  if (legal.length === 0) return null;
+  const win = legal.find((a) => a.type === 'tsumo' || a.type === 'ron');
+  if (win) return win;
+  const pass = legal.find((a) => a.type === 'pass');
+  if (pass) {
+    const calls = legal.filter(
+      (a) => a.type === 'pon' || a.type === 'chi' || a.type === 'daiminkan',
+    );
+    return calls.length > 0 && Math.random() < 0.2 ? calls[rnd(calls.length)]! : pass;
+  }
+  const discards = legal.filter((a) => a.type === 'discard');
+  if (discards.length > 0) {
+    const d = discards[rnd(discards.length)]! as Extract<Action, { type: 'discard' }>;
+    return { type: 'discard', seat: d.seat, tileId: d.tileId }; // drop any riichi flag
+  }
+  return legal[rnd(legal.length)]!;
+}
+
+/** Schedule a move for every bot that currently has a pending decision. */
+function driveBots(t: Table): void {
+  const eng = t.engine;
+  if (!eng || eng.getState().phase !== 'playing') return;
+  for (const seat of t.botSeats()) {
+    const key = `${t.id}:${seat}`;
+    if (botScheduled.has(key)) continue;
+    if (eng.legalActions(seat).length === 0) continue;
+    botScheduled.add(key);
+    setTimeout(() => {
+      botScheduled.delete(key);
+      if (!t.engine || t.engine.getState().phase !== 'playing') return;
+      const action = pickBotAction(t.engine.legalActions(seat));
+      if (!action) return;
+      if (t.applyAction(seat, action)) return; // illegal by now; skip
+      store?.save(t);
+      t.broadcastViews();
+      t.broadcastEvents();
+      if (t.engine.getState().phase === 'hand_end') scheduleHandAdvance(t);
+      else {
+        scheduleClaimTimer(t);
+        driveBots(t);
+      }
+    }, BOT_MIN_MS + rnd(BOT_JITTER_MS));
+  }
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -226,6 +283,25 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       t.broadcastLobby();
       t.broadcastViews();
       scheduleClaimTimer(t);
+      driveBots(t); // a bot dealer opens the game
+      return;
+    }
+
+    case 'addbot': {
+      const ctx = ctxOf.get(ws);
+      if (!ctx) return;
+      const t = tables.get(ctx.tableId);
+      if (!t) return;
+      if (!t.isHost(ctx.token) || t.started) {
+        send(ws, { t: 'error', msg: 'only the host can add bots, before start' });
+        return;
+      }
+      if (t.addBot() === null) {
+        send(ws, { t: 'error', msg: 'table is full' });
+        return;
+      }
+      store?.save(t);
+      t.broadcastLobby();
       return;
     }
 
@@ -259,6 +335,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       t.broadcastEvents();
       if (t.engine?.getState().phase === 'hand_end') scheduleHandAdvance(t);
       else scheduleClaimTimer(t);
+      driveBots(t); // the human's move may hand the turn to a bot
       return;
     }
 

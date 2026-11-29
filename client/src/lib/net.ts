@@ -115,3 +115,7 @@ export function sendAction(a: Action): void {
 export function sendNext(): void {
   ws?.send(JSON.stringify({ t: 'next' }));
 }
+
+export function addBot(): void {
+  ws?.send(JSON.stringify({ t: 'addbot' }));
+}

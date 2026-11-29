@@ -8,6 +8,7 @@ export interface LobbyPlayer {
   seat: number;
   name: string;
   connected: boolean;
+  bot?: boolean;
 }
 
 export interface LobbyState {
@@ -40,11 +41,14 @@ export interface ActionMsg {
 export interface NextMsg {
   t: 'next';
 }
+export interface AddBotMsg {
+  t: 'addbot';
+}
 export interface PingMsg {
   t: 'ping';
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | PingMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg;
 
 // ---- server -> client ----
 

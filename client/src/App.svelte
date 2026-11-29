@@ -4,7 +4,7 @@
   import GameToasts from './components/GameToasts.svelte';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext } from './lib/net';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot } from './lib/net';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts } from './lib/net';
   import { handOrder } from './lib/hand';
@@ -89,7 +89,7 @@
 {:else if $view}
   <Table view={$view} onAct={sendAction} onNext={sendNext} />
 {:else}
-  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} />
+  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} />
 {/if}
 
 <GameToasts />

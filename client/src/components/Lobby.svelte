@@ -6,6 +6,7 @@
   export let shareUrl: string;
   export let onStart: () => void;
   export let onRules: (r: Record<string, unknown>) => void = () => {};
+  export let onAddBot: () => void = () => {};
 
   let copied = false;
   function copy() {
@@ -37,8 +38,12 @@
         <li class:me={p && you === i} class:empty={!p}>
           <span class="dot" class:on={p?.connected}></span>
           <span class="nm">{p ? p.name : 'waiting…'}</span>
+          {#if p && p.bot}<span class="tag">bot</span>{/if}
           {#if p && lobby?.host === i}<span class="tag">host</span>{/if}
           {#if p && you === i}<span class="tag you">you</span>{/if}
+          {#if !p && isHost && !lobby?.started}
+            <button class="addbot" on:click={onAddBot}>+ bot</button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -176,6 +181,19 @@
   }
   .tag.you {
     color: var(--accent);
+  }
+  .addbot {
+    margin-left: auto;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .addbot:active {
+    transform: translateY(1px);
   }
   .rules {
     display: flex;
