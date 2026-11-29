@@ -7,3 +7,5 @@ export * from './shanten.js';
 export * from './agari.js';
 export * from './score.js';
 export type * from './types.js';
+export { GameEngine } from './game/engine.js';
+export * from './game/types.js';

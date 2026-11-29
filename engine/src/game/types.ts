@@ -1,0 +1,159 @@
+/** Game-flow types: rules, state, actions, and emitted events. */
+
+import type { WallTile } from '../wall.js';
+import type { CalledMeld, ScoreResult } from '../types.js';
+
+export interface RuleConfig {
+  /** red fives per suit */
+  aka: number;
+  /** open tanyao allowed */
+  kuitan: boolean;
+  startPoints: number;
+  returnPoints: number;
+  /** placement bonuses applied at game end, 1st..4th */
+  uma: [number, number, number, number];
+  /** 'tonpuusen' = East only, 'hanchan' = East + South */
+  length: 'tonpuusen' | 'hanchan';
+  /** end the game immediately when anyone goes below 0 */
+  tobi: boolean;
+}
+
+export const DEFAULT_RULES: RuleConfig = {
+  aka: 1,
+  kuitan: true,
+  startPoints: 25000,
+  returnPoints: 30000,
+  uma: [20, 10, -10, -20],
+  length: 'hanchan',
+  tobi: true,
+};
+
+export interface Discard {
+  kind: number;
+  red: boolean;
+  tsumogiri: boolean;
+  /** true if this discard was the riichi declaration tile */
+  riichi: boolean;
+  /** seat that called this tile, if any (so it can be shown sideways / removed from pond) */
+  calledBy?: number;
+}
+
+export type Phase = 'playing' | 'hand_end' | 'game_end';
+/** What the engine is currently awaiting. */
+export type SubPhase = 'action' | 'claim';
+
+export interface HandState {
+  /** concealed tiles per seat, sorted by kind (includes the just-drawn tile) */
+  hands: WallTile[][];
+  melds: CalledMeld[][];
+  discards: Discard[][];
+  /** seat whose action we await (during 'action') */
+  turn: number;
+  sub: SubPhase;
+  /** the tile just drawn this turn (for tsumogiri + tsumo), or null after a call */
+  drawn: WallTile | null;
+  /** the discard currently open for claims */
+  lastDiscard: { seat: number; tile: WallTile } | null;
+  claims: ClaimState | null;
+  riichi: boolean[];
+  ippatsu: boolean[];
+  doubleRiichi: boolean[];
+  /** no call/kan has happened yet this hand (for double riichi / tenhou / chiihou) */
+  firstGoAround: boolean;
+  /** number of discards each seat has made (double-riichi eligibility) */
+  discardCount: number[];
+  /** current turn arose from a kan replacement draw */
+  rinshan: boolean;
+  /** a kan-dora reveal is pending until the next discard resolves (minkan/kakan) */
+  pendingKanDora: boolean;
+  /** seats that are furiten-locked (passed a ron / riichi furiten) */
+  furitenLock: boolean[];
+}
+
+export interface ClaimState {
+  /** seat -> the set of claim actions it may make on the open discard */
+  eligible: Map<number, ClaimKind[]>;
+  /** seat -> its submitted response (undefined until it acts) */
+  responses: Map<number, ClaimResponse>;
+  /** the tile under claim */
+  tile: WallTile;
+  /** who discarded it */
+  from: number;
+}
+
+export type ClaimKind = 'ron' | 'pon' | 'daiminkan' | 'chi';
+
+export interface GameState {
+  seed: string;
+  rules: RuleConfig;
+  scores: number[];
+  roundWind: number; // 27 (E) or 28 (S)
+  kyoku: number; // 1..4
+  honba: number;
+  riichiSticks: number;
+  dealer: number;
+  phase: Phase;
+  hand: HandState;
+  /** result of the most recently finished hand */
+  lastResult?: HandResult;
+  /** final standings once phase === 'game_end' */
+  standings?: Standing[];
+}
+
+export interface HandResult {
+  type: 'win' | 'draw' | 'abort';
+  /** winners (ron can be multiple); empty for draw/abort */
+  wins: WinInfo[];
+  /** exhaustive-draw tenpai seats */
+  tenpai?: number[];
+  /** per-seat score delta applied by this hand */
+  deltas: number[];
+  renchan: boolean;
+}
+
+export interface WinInfo {
+  seat: number;
+  from: number; // discarder, or seat itself for tsumo
+  tsumo: boolean;
+  score: ScoreResult;
+}
+
+export interface Standing {
+  seat: number;
+  score: number;
+  placement: number; // 1..4
+  /** final points after uma/oka (in thousands, as the usual +X scoring) */
+  finalPoints: number;
+}
+
+// ---- actions (player intents) ----
+
+export type Action =
+  | { type: 'discard'; seat: number; tileId: number; riichi?: boolean }
+  | { type: 'tsumo'; seat: number }
+  | { type: 'ankan'; seat: number; kind: number }
+  | { type: 'kakan'; seat: number; kind: number }
+  | { type: 'ron'; seat: number }
+  | { type: 'pon'; seat: number }
+  | { type: 'daiminkan'; seat: number }
+  | { type: 'chi'; seat: number; tiles: [number, number] }
+  | { type: 'pass'; seat: number };
+
+export type ClaimResponse =
+  | { type: 'ron' }
+  | { type: 'pon' }
+  | { type: 'daiminkan' }
+  | { type: 'chi'; tiles: [number, number] }
+  | { type: 'pass' };
+
+// ---- events (what observers learn) ----
+
+export type GameEvent =
+  | { type: 'hand_start'; dealer: number; roundWind: number; kyoku: number; honba: number; dora: number }
+  | { type: 'draw'; seat: number; tile: WallTile }
+  | { type: 'discard'; seat: number; tile: WallTile; riichi: boolean }
+  | { type: 'call'; seat: number; kind: ClaimKind | 'ankan' | 'kakan'; from?: number; tile?: WallTile }
+  | { type: 'dora'; indicator: number }
+  | { type: 'riichi'; seat: number }
+  | { type: 'hand_end'; result: HandResult }
+  | { type: 'game_end'; standings: Standing[] };

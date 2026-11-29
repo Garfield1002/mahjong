@@ -1,0 +1,830 @@
+/**
+ * Authoritative riichi game state machine.
+ *
+ * Pure-ish: a GameEngine owns one GameState and advances it by applying
+ * validated player Actions, emitting GameEvents. Everything is derived from
+ * (seed, action-log), so the server can persist just that and replay.
+ *
+ * Covers the full single/multi-hand flow: draw/discard, riichi, chi/pon/kan
+ * (incl. rinshan + chankan), tsumo/ron (incl. double ron + triple-ron abort),
+ * exhaustive draw with noten payments, dealer rotation, honba, riichi sticks,
+ * round progression, tobi, and all-last end with uma/oka standings.
+ * A few rare aborts (kyuushu, four-riichi, four-kan) are TODO.
+ */
+
+import { Wall, type WallTile } from '../wall.js';
+import { countsOf, isSuited, rankOf } from '../tiles.js';
+import { isAgari, shanten } from '../shanten.js';
+import { scoreHand } from '../score.js';
+import type { CalledMeld, ScoreInput } from '../types.js';
+import {
+  type RuleConfig,
+  type GameState,
+  type HandState,
+  type Action,
+  type GameEvent,
+  type ClaimKind,
+  type ClaimResponse,
+  type HandResult,
+  type WinInfo,
+  type Standing,
+  type Discard,
+  DEFAULT_RULES,
+} from './types.js';
+import { hashSeed } from '../rng.js';
+
+const SEATS = [0, 1, 2, 3];
+
+function sortHand(h: WallTile[]): void {
+  h.sort((a, b) => a.kind - b.kind || Number(a.red) - Number(b.red));
+}
+
+export class GameEngine {
+  state: GameState;
+  /** seat that declared riichi on the currently-open discard (stick pending) */
+  private pendingRiichi: number | null = null;
+
+  private constructor(state: GameState) {
+    this.state = state;
+  }
+
+  static newGame(seed: string, rules: Partial<RuleConfig> = {}): GameEngine {
+    const r: RuleConfig = { ...DEFAULT_RULES, ...rules };
+    const eng = new GameEngine({
+      seed,
+      rules: r,
+      scores: SEATS.map(() => r.startPoints),
+      roundWind: 27,
+      kyoku: 1,
+      honba: 0,
+      riichiSticks: 0,
+      dealer: 0,
+      phase: 'playing',
+      hand: null as unknown as HandState,
+    });
+    eng.startHand();
+    return eng;
+  }
+
+  // ---- hand setup ----
+
+  private startHand(): GameEvent[] {
+    const s = this.state;
+    const wall = Wall.build(`${s.seed}:${s.roundWind}:${s.kyoku}:${s.honba}`, {
+      akaPerSuit: s.rules.aka,
+    });
+    const { hands } = wall.deal();
+    hands.forEach(sortHand);
+    this.wall = wall;
+    s.hand = {
+      hands,
+      melds: [[], [], [], []],
+      discards: [[], [], [], []],
+      turn: s.dealer,
+      sub: 'action',
+      drawn: null,
+      lastDiscard: null,
+      claims: null,
+      riichi: [false, false, false, false],
+      ippatsu: [false, false, false, false],
+      doubleRiichi: [false, false, false, false],
+      firstGoAround: true,
+      discardCount: [0, 0, 0, 0],
+      rinshan: false,
+      pendingKanDora: false,
+      furitenLock: [false, false, false, false],
+    };
+    s.phase = 'playing';
+    this.pendingRiichi = null;
+    this.pendingKakan = null;
+    const events: GameEvent[] = [
+      {
+        type: 'hand_start',
+        dealer: s.dealer,
+        roundWind: s.roundWind,
+        kyoku: s.kyoku,
+        honba: s.honba,
+        dora: wall.doraIndicators()[0]!,
+      },
+    ];
+    events.push(...this.drawFor(s.dealer));
+    return events;
+  }
+
+  private wall!: Wall;
+
+  private drawFor(seat: number): GameEvent[] {
+    const h = this.state.hand;
+    if (this.wall.liveRemaining() === 0) {
+      return this.exhaustiveDraw();
+    }
+    const t = this.wall.draw();
+    h.hands[seat]!.push(t);
+    sortHand(h.hands[seat]!);
+    h.drawn = t;
+    h.turn = seat;
+    h.sub = 'action';
+    h.rinshan = false;
+    // ippatsu window for other seats is unaffected by a plain draw
+    if (!h.riichi[seat]) h.furitenLock[seat] = false; // temporary furiten clears on own draw
+    return [{ type: 'draw', seat, tile: t }];
+  }
+
+  /** Can `seat` declare riichi by discarding `tileId`? (menzen, tenpai after, funded, tiles left) */
+  private canDeclareRiichi(seat: number, tileId: number): boolean {
+    const s = this.state;
+    const h = s.hand;
+    if (h.riichi[seat]) return false;
+    if (!h.melds[seat]!.every((m) => m.type === 'ankan')) return false; // must be concealed
+    if (s.scores[seat]! < 1000) return false;
+    if (this.wall.liveRemaining() < 4) return false;
+    const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+    const tile = h.hands[seat]!.find((t) => t.id === tileId);
+    if (!tile) return false;
+    counts[tile.kind]!--;
+    return shanten(counts, h.melds[seat]!.length) === 0;
+  }
+
+  // ---- public API ----
+
+  getState(): GameState {
+    return this.state;
+  }
+
+  wallRemaining(): number {
+    return this.wall.liveRemaining();
+  }
+
+  /** Legal actions for a seat in the current phase. */
+  legalActions(seat: number): Action[] {
+    const s = this.state;
+    if (s.phase !== 'playing') return [];
+    const h = s.hand;
+    const out: Action[] = [];
+
+    if (h.sub === 'action' && h.turn === seat) {
+      const hand = h.hands[seat]!;
+      const counts = countsOf(hand.map((t) => t.kind));
+      // tsumo
+      if (h.drawn && this.canWin(seat, h.drawn.kind, true)) out.push({ type: 'tsumo', seat });
+      // discards (if riichi, only the drawn tile unless just declared)
+      if (h.riichi[seat]) {
+        if (h.drawn) out.push({ type: 'discard', seat, tileId: h.drawn.id });
+      } else {
+        const seen = new Set<number>();
+        for (const t of hand) {
+          if (seen.has(t.id)) continue;
+          seen.add(t.id);
+          const canRiichi = this.canDeclareRiichi(seat, t.id);
+          out.push({ type: 'discard', seat, tileId: t.id, ...(canRiichi ? { riichi: true } : {}) });
+        }
+      }
+      // ankan
+      for (let k = 0; k < 34; k++) {
+        if (counts[k]! === 4 && !h.riichi[seat]) out.push({ type: 'ankan', seat, kind: k });
+      }
+      // kakan (upgrade existing pon)
+      for (const m of h.melds[seat]!) {
+        if (m.type === 'pon' && counts[m.low]! >= 1 && !h.riichi[seat]) {
+          out.push({ type: 'kakan', seat, kind: m.low });
+        }
+      }
+    } else if (h.sub === 'claim' && h.claims?.eligible.has(seat) && !h.claims.responses.has(seat)) {
+      const kinds = h.claims.eligible.get(seat)!;
+      for (const k of kinds) {
+        if (k === 'chi') {
+          for (const pair of this.chiOptions(seat, h.claims.tile.kind)) {
+            out.push({ type: 'chi', seat, tiles: pair });
+          }
+        } else if (k === 'ron') out.push({ type: 'ron', seat });
+        else if (k === 'pon') out.push({ type: 'pon', seat });
+        else if (k === 'daiminkan') out.push({ type: 'daiminkan', seat });
+      }
+      out.push({ type: 'pass', seat });
+    }
+    return out;
+  }
+
+  apply(action: Action): GameEvent[] {
+    const s = this.state;
+    if (s.phase !== 'playing') throw new Error('game not in playing phase');
+    const h = s.hand;
+    switch (action.type) {
+      case 'discard':
+        return this.doDiscard(action.seat, action.tileId, action.riichi ?? false);
+      case 'tsumo':
+        return this.doTsumo(action.seat);
+      case 'ankan':
+        return this.doAnkan(action.seat, action.kind);
+      case 'kakan':
+        return this.doKakan(action.seat, action.kind);
+      case 'ron':
+      case 'pon':
+      case 'daiminkan':
+      case 'chi':
+      case 'pass':
+        if (h.sub !== 'claim' || !h.claims) throw new Error('no open claim');
+        return this.recordClaim(action);
+    }
+  }
+
+  // ---- discard + claim opening ----
+
+  private doDiscard(seat: number, tileId: number, declareRiichi: boolean): GameEvent[] {
+    const h = this.state.hand;
+    if (h.sub !== 'action' || h.turn !== seat) throw new Error('not your turn');
+    const hand = h.hands[seat]!;
+    const idx = hand.findIndex((t) => t.id === tileId);
+    if (idx < 0) throw new Error('tile not in hand');
+    const tile = hand[idx]!;
+    const tsumogiri = h.drawn?.id === tileId;
+
+    if (declareRiichi && !this.canDeclareRiichi(seat, tileId)) throw new Error('cannot riichi');
+
+    // discarding closes this seat's ippatsu window (unless this is the riichi-declaring discard,
+    // whose ippatsu is only set on acceptance after claims resolve)
+    if (h.ippatsu[seat]) h.ippatsu[seat] = false;
+
+    hand.splice(idx, 1);
+    h.drawn = null;
+    const disc: Discard = {
+      kind: tile.kind,
+      red: tile.red,
+      tsumogiri,
+      riichi: declareRiichi,
+    };
+    h.discards[seat]!.push(disc);
+    h.discardCount[seat]!++;
+    h.lastDiscard = { seat, tile };
+    this.pendingRiichi = declareRiichi ? seat : null;
+
+    // reveal a pending kan-dora now (minkan/kakan reveal after the kan-caller's discard)
+    if (h.pendingKanDora) h.pendingKanDora = false;
+
+    const events: GameEvent[] = [{ type: 'discard', seat, tile, riichi: declareRiichi }];
+
+    // open claims
+    const eligible = this.claimants(seat, tile.kind);
+    if (eligible.size > 0) {
+      h.sub = 'claim';
+      h.claims = { eligible, responses: new Map(), tile, from: seat };
+    } else {
+      events.push(...this.afterDiscardResolved());
+    }
+    return events;
+  }
+
+  /** After a discard has no pending claims (or claims resolved to pass). */
+  private afterDiscardResolved(): GameEvent[] {
+    const h = this.state.hand;
+    const events: GameEvent[] = [];
+    if (this.pendingRiichi !== null) {
+      events.push(...this.acceptRiichi(this.pendingRiichi));
+      this.pendingRiichi = null;
+    }
+    h.claims = null;
+    const from = h.lastDiscard!.seat;
+    h.lastDiscard = null;
+    events.push(...this.drawFor((from + 1) % 4));
+    return events;
+  }
+
+  private acceptRiichi(seat: number): GameEvent[] {
+    const s = this.state;
+    const h = s.hand;
+    h.riichi[seat] = true;
+    h.ippatsu[seat] = true;
+    s.scores[seat]! -= 1000;
+    s.riichiSticks += 1;
+    if (h.firstGoAround && h.discardCount[seat]! === 1) h.doubleRiichi[seat] = true;
+    return [{ type: 'riichi', seat }];
+  }
+
+  // ---- claims ----
+
+  private recordClaim(action: Action): GameEvent[] {
+    const h = this.state.hand;
+    const claims = h.claims!;
+    const seat = action.seat;
+    if (!claims.eligible.has(seat)) throw new Error('not eligible to claim');
+    let resp: ClaimResponse;
+    switch (action.type) {
+      case 'ron':
+        resp = { type: 'ron' };
+        break;
+      case 'pon':
+        resp = { type: 'pon' };
+        break;
+      case 'daiminkan':
+        resp = { type: 'daiminkan' };
+        break;
+      case 'chi':
+        resp = { type: 'chi', tiles: action.tiles };
+        break;
+      default:
+        resp = { type: 'pass' };
+    }
+    // passing a possible ron sets furiten
+    if (resp.type === 'pass' && claims.eligible.get(seat)!.includes('ron')) {
+      h.furitenLock[seat] = true;
+    }
+    claims.responses.set(seat, resp);
+
+    // resolve once every eligible seat has responded
+    for (const e of claims.eligible.keys()) {
+      if (!claims.responses.has(e)) return [];
+    }
+    return this.resolveClaims();
+  }
+
+  private resolveClaims(): GameEvent[] {
+    const h = this.state.hand;
+    const claims = h.claims!;
+    const rons: number[] = [];
+    for (const [seat, resp] of claims.responses) {
+      if (resp.type === 'ron') rons.push(seat);
+    }
+
+    if (rons.length >= 3) {
+      this.pendingKakan = null;
+      return this.endHand(this.abortResult('triple ron'));
+    }
+    if (rons.length >= 1) {
+      const res = this.ronResult(rons, claims.tile, claims.from);
+      this.pendingKakan = null;
+      return this.endHand(res);
+    }
+
+    // a chankan window that nobody robbed: complete the kan
+    if (this.pendingKakan) {
+      const { seat, kind } = this.pendingKakan;
+      this.pendingKakan = null;
+      h.claims = null;
+      const idx = h.hands[seat]!.findIndex((t) => t.kind === kind);
+      return this.completeKakan(seat, kind, idx);
+    }
+
+    // calls: pon/kan beat chi
+    let caller: { seat: number; type: 'pon' | 'daiminkan' | 'chi'; tiles?: [number, number] } | null =
+      null;
+    for (const [seat, resp] of claims.responses) {
+      if (resp.type === 'pon' || resp.type === 'daiminkan') {
+        caller = { seat, type: resp.type };
+        break;
+      }
+    }
+    if (!caller) {
+      for (const [seat, resp] of claims.responses) {
+        if (resp.type === 'chi') {
+          caller = { seat, type: 'chi', tiles: resp.tiles };
+          break;
+        }
+      }
+    }
+    if (caller) return this.doCall(caller, claims.tile, claims.from);
+
+    // all passed
+    return this.afterDiscardResolved();
+  }
+
+  private doCall(
+    caller: { seat: number; type: 'pon' | 'daiminkan' | 'chi'; tiles?: [number, number] },
+    tile: WallTile,
+    from: number,
+  ): GameEvent[] {
+    const h = this.state.hand;
+    const seat = caller.seat;
+    // riichi that was pending (declarer's stick) still applies — a call doesn't cancel riichi,
+    // only a ron on the riichi tile does; here there is no ron, so accept it.
+    const events: GameEvent[] = [];
+    if (this.pendingRiichi !== null) {
+      events.push(...this.acceptRiichi(this.pendingRiichi));
+      this.pendingRiichi = null;
+    }
+
+    // mark the tile as called in the discarder's pond
+    const pond = h.discards[from]!;
+    if (pond.length) pond[pond.length - 1]!.calledBy = seat;
+
+    h.firstGoAround = false;
+    h.ippatsu = [false, false, false, false];
+
+    const hand = h.hands[seat]!;
+    const removeKind = (kind: number, n: number, preferNonRed = true): WallTile[] => {
+      const taken: WallTile[] = [];
+      const order = [...hand].sort((a, b) => Number(a.red) - Number(b.red));
+      for (const t of preferNonRed ? order : hand) {
+        if (taken.length >= n) break;
+        if (t.kind === kind) taken.push(t);
+      }
+      for (const t of taken) hand.splice(hand.indexOf(t), 1);
+      return taken;
+    };
+
+    let meld: CalledMeld;
+    let kind: ClaimKind | 'ankan' | 'kakan';
+    if (caller.type === 'pon') {
+      const used = removeKind(tile.kind, 2);
+      meld = {
+        type: 'pon',
+        tiles: [tile.kind, tile.kind, tile.kind],
+        low: tile.kind,
+        aka: used.filter((t) => t.red).length + (tile.red ? 1 : 0),
+      };
+      kind = 'pon';
+    } else if (caller.type === 'daiminkan') {
+      const used = removeKind(tile.kind, 3);
+      meld = {
+        type: 'minkan',
+        tiles: [tile.kind, tile.kind, tile.kind, tile.kind],
+        low: tile.kind,
+        aka: used.filter((t) => t.red).length + (tile.red ? 1 : 0),
+      };
+      kind = 'daiminkan';
+    } else {
+      // chi
+      const [a, b] = caller.tiles!;
+      const ua = removeKind(a, 1);
+      const ub = removeKind(b, 1);
+      const kinds = [a, b, tile.kind].sort((x, y) => x - y);
+      meld = {
+        type: 'chi',
+        tiles: kinds,
+        low: Math.min(...kinds),
+        aka: [...ua, ...ub].filter((t) => t.red).length + (tile.red ? 1 : 0),
+      };
+      kind = 'chi';
+    }
+    h.melds[seat]!.push(meld);
+    h.claims = null;
+    h.lastDiscard = null;
+    sortHand(hand);
+
+    events.push({ type: 'call', seat, kind, from, tile });
+
+    if (caller.type === 'daiminkan') {
+      // rinshan draw; kan-dora revealed after the ensuing discard (minkan timing)
+      const rt = this.wall.drawRinshan();
+      hand.push(rt);
+      sortHand(hand);
+      h.drawn = rt;
+      h.turn = seat;
+      h.sub = 'action';
+      h.rinshan = true;
+      h.pendingKanDora = true;
+      events.push({ type: 'draw', seat, tile: rt });
+      events.push({ type: 'dora', indicator: this.wall.doraIndicators().at(-1)! });
+    } else {
+      // pon / chi: caller must discard, no draw
+      h.drawn = null;
+      h.turn = seat;
+      h.sub = 'action';
+      h.rinshan = false;
+    }
+    return events;
+  }
+
+  // ---- kans from own hand ----
+
+  private doAnkan(seat: number, kind: number): GameEvent[] {
+    const h = this.state.hand;
+    if (h.sub !== 'action' || h.turn !== seat) throw new Error('not your turn');
+    const hand = h.hands[seat]!;
+    const ids = hand.filter((t) => t.kind === kind);
+    if (ids.length < 4) throw new Error('no ankan available');
+    const used = ids.slice(0, 4);
+    for (const t of used) hand.splice(hand.indexOf(t), 1);
+    h.melds[seat]!.push({
+      type: 'ankan',
+      tiles: [kind, kind, kind, kind],
+      low: kind,
+      aka: used.filter((t) => t.red).length,
+    });
+    h.firstGoAround = false;
+    h.ippatsu = [false, false, false, false];
+    const rt = this.wall.drawRinshan();
+    hand.push(rt);
+    sortHand(hand);
+    h.drawn = rt;
+    h.rinshan = true;
+    // ankan: kan-dora revealed immediately
+    return [
+      { type: 'call', seat, kind: 'ankan', tile: used[0]! },
+      { type: 'dora', indicator: this.wall.doraIndicators().at(-1)! },
+      { type: 'draw', seat, tile: rt },
+    ];
+  }
+
+  private doKakan(seat: number, kind: number): GameEvent[] {
+    const h = this.state.hand;
+    if (h.sub !== 'action' || h.turn !== seat) throw new Error('not your turn');
+    const hand = h.hands[seat]!;
+    const pon = h.melds[seat]!.find((m) => m.type === 'pon' && m.low === kind);
+    if (!pon) throw new Error('no matching pon to kakan');
+    const idx = hand.findIndex((t) => t.kind === kind);
+    if (idx < 0) throw new Error('no tile to kakan');
+
+    // chankan: others may ron this tile
+    const robbers = SEATS.filter((o) => o !== seat && this.canWin(o, kind, false, true));
+    if (robbers.length > 0) {
+      const added = hand[idx]!;
+      // open a chankan ron window
+      const eligible = new Map<number, ClaimKind[]>();
+      for (const o of robbers) eligible.set(o, ['ron']);
+      h.sub = 'claim';
+      h.claims = { eligible, responses: new Map(), tile: added, from: seat };
+      // tentatively remove nothing until resolved; store the kakan intent
+      this.pendingKakan = { seat, kind, tileIdx: idx };
+      return [{ type: 'call', seat, kind: 'kakan', tile: added }];
+    }
+    return this.completeKakan(seat, kind, idx);
+  }
+
+  private pendingKakan: { seat: number; kind: number; tileIdx: number } | null = null;
+
+  private completeKakan(seat: number, kind: number, idx: number): GameEvent[] {
+    const h = this.state.hand;
+    const hand = h.hands[seat]!;
+    const added = hand[idx]!;
+    hand.splice(idx, 1);
+    const pon = h.melds[seat]!.find((m) => m.type === 'pon' && m.low === kind)!;
+    pon.type = 'minkan';
+    pon.tiles = [kind, kind, kind, kind];
+    pon.aka = (pon.aka ?? 0) + (added.red ? 1 : 0);
+    h.firstGoAround = false;
+    h.ippatsu = [false, false, false, false];
+    const rt = this.wall.drawRinshan();
+    hand.push(rt);
+    sortHand(hand);
+    h.drawn = rt;
+    h.turn = seat;
+    h.sub = 'action';
+    h.rinshan = true;
+    h.pendingKanDora = true;
+    h.lastDiscard = null;
+    this.pendingKakan = null;
+    return [
+      { type: 'draw', seat, tile: rt },
+      { type: 'dora', indicator: this.wall.doraIndicators().at(-1)! },
+    ];
+  }
+
+  // ---- wins ----
+
+  private doTsumo(seat: number): GameEvent[] {
+    const h = this.state.hand;
+    if (h.sub !== 'action' || h.turn !== seat || !h.drawn) throw new Error('cannot tsumo');
+    const score = this.scoreFor(seat, h.drawn.kind, h.drawn.red, true);
+    if (!score.agari) throw new Error('not a winning hand');
+    const deltas = SEATS.map(() => 0);
+    const p = score.payments;
+    for (const o of SEATS) {
+      if (o === seat) continue;
+      if (o === this.state.dealer) deltas[o]! -= p.tsumoDealer ?? p.tsumoEach ?? 0;
+      else deltas[o]! -= p.tsumoEach ?? 0;
+    }
+    deltas[seat]! = -deltas.reduce((a, b) => a + b, 0);
+    deltas[seat]! += this.state.riichiSticks * 1000;
+    const win: WinInfo = { seat, from: seat, tsumo: true, score };
+    return this.endHand({
+      type: 'win',
+      wins: [win],
+      deltas,
+      renchan: seat === this.state.dealer,
+    });
+  }
+
+  private ronResult(rons: number[], tile: WallTile, from: number): HandResult {
+    const s = this.state;
+    const deltas = SEATS.map(() => 0);
+    // order winners by nearest to discarder in turn order (gets sticks + honba)
+    rons.sort((a, b) => ((a - from + 4) % 4) - ((b - from + 4) % 4));
+    const wins: WinInfo[] = [];
+    rons.forEach((seat, i) => {
+      const nearest = i === 0;
+      const score = this.scoreFor(seat, tile.kind, tile.red, false, {
+        honba: nearest ? s.honba : 0,
+        riichiSticks: nearest ? s.riichiSticks : 0,
+      });
+      const pay = score.payments.ron ?? 0;
+      deltas[from]! -= pay;
+      deltas[seat]! += pay;
+      if (nearest) deltas[seat]! += s.riichiSticks * 1000;
+      wins.push({ seat, from, tsumo: false, score });
+    });
+    const renchan = rons.includes(s.dealer);
+    return { type: 'win', wins, deltas, renchan };
+  }
+
+  private scoreFor(
+    seat: number,
+    winKind: number,
+    winRed: boolean,
+    tsumo: boolean,
+    override: Partial<ScoreInput> = {},
+  ) {
+    const s = this.state;
+    const h = s.hand;
+    const hand = h.hands[seat]!;
+    const concealedKinds = hand.map((t) => t.kind);
+    let aka = hand.filter((t) => t.red).length;
+    for (const m of h.melds[seat]!) aka += m.aka ?? 0;
+    if (!tsumo) {
+      concealedKinds.push(winKind);
+      if (winRed) aka++;
+    }
+    const haitei = tsumo && this.wall.liveRemaining() === 0;
+    const houtei = !tsumo && this.wall.liveRemaining() === 0;
+    const input: ScoreInput = {
+      concealed: countsOf(concealedKinds),
+      melds: h.melds[seat]!,
+      winTile: winKind,
+      winTileRed: winRed,
+      winType: tsumo ? 'tsumo' : 'ron',
+      roundWind: s.roundWind,
+      seatWind: 27 + ((seat - s.dealer + 4) % 4),
+      doraIndicators: this.wall.doraIndicators(),
+      uraIndicators: h.riichi[seat] ? this.wall.uraIndicators() : [],
+      aka,
+      riichi: h.riichi[seat] && !h.doubleRiichi[seat],
+      doubleRiichi: h.doubleRiichi[seat],
+      ippatsu: h.ippatsu[seat],
+      haitei,
+      houtei,
+      rinshan: tsumo && h.rinshan,
+      chankan: !tsumo && this.pendingKakan !== null,
+      tenhou: tsumo && h.firstGoAround && seat === s.dealer && h.melds[seat]!.length === 0,
+      chiihou: tsumo && h.firstGoAround && seat !== s.dealer && h.melds[seat]!.length === 0,
+      honba: s.honba,
+      riichiSticks: s.riichiSticks,
+      kuitan: s.rules.kuitan,
+      ...override,
+    };
+    return scoreHand(input);
+  }
+
+  // ---- end of hand ----
+
+  private exhaustiveDraw(): GameEvent[] {
+    const s = this.state;
+    const h = s.hand;
+    const tenpai: number[] = [];
+    for (const seat of SEATS) {
+      const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+      if (shanten(counts, h.melds[seat]!.length) === 0) tenpai.push(seat);
+    }
+    const deltas = SEATS.map(() => 0);
+    const t = tenpai.length;
+    if (t > 0 && t < 4) {
+      const each = 3000 / t;
+      const notenEach = 3000 / (4 - t);
+      for (const seat of SEATS) deltas[seat]! += tenpai.includes(seat) ? each : -notenEach;
+    }
+    const renchan = tenpai.includes(s.dealer);
+    return this.endHand({ type: 'draw', wins: [], tenpai, deltas, renchan });
+  }
+
+  private abortResult(_reason: string): HandResult {
+    return { type: 'abort', wins: [], deltas: SEATS.map(() => 0), renchan: true };
+  }
+
+  private endHand(result: HandResult): GameEvent[] {
+    const s = this.state;
+    for (const seat of SEATS) s.scores[seat]! += result.deltas[seat]!;
+    // sticks consumed by a win
+    if (result.type === 'win') s.riichiSticks = 0;
+    s.lastResult = result;
+    s.phase = 'hand_end';
+    const events: GameEvent[] = [{ type: 'hand_end', result }];
+    events.push(...this.advance(result));
+    return events;
+  }
+
+  /** Advance dealer/round after a hand, or end the game. */
+  private advance(result: HandResult): GameEvent[] {
+    const s = this.state;
+    const dealerKeeps = result.renchan;
+    // honba
+    if (result.type === 'win') s.honba = dealerKeeps ? s.honba + 1 : 0;
+    else s.honba += 1; // draws and aborts bump honba
+
+    const busted = s.scores.some((v) => v < 0);
+    const wasAllLast = this.isAllLast(); // the hand just played was the match's last slot
+
+    let gameOver = false;
+    if (s.rules.tobi && busted) gameOver = true;
+    if (wasAllLast) {
+      if (!dealerKeeps) gameOver = true; // final hand done, dealer passes -> match over
+      else if (result.type === 'win' && this.isLeader(s.dealer)) gameOver = true; // agari-yame
+      // else: non-leader dealer renchan -> play another all-last hand
+    }
+
+    if (gameOver) {
+      s.phase = 'game_end';
+      s.standings = this.standings();
+      return [{ type: 'game_end', standings: s.standings }];
+    }
+
+    if (!dealerKeeps) {
+      s.dealer = (s.dealer + 1) % 4;
+      s.kyoku += 1;
+      if (s.kyoku > 4) {
+        s.kyoku = 1;
+        s.roundWind = 28; // East -> South (hanchan; tonpuu ends before reaching here)
+      }
+    }
+    return this.startHand();
+  }
+
+  private isAllLast(): boolean {
+    const lastRound = this.state.rules.length === 'hanchan' ? 28 : 27;
+    return this.state.roundWind === lastRound && this.state.kyoku === 4;
+  }
+
+  private isLeader(seat: number): boolean {
+    const max = Math.max(...this.state.scores);
+    return this.state.scores[seat]! === max;
+  }
+
+  private standings(): Standing[] {
+    const s = this.state;
+    // leftover riichi sticks go to 1st place
+    const order = [...SEATS].sort((a, b) => s.scores[b]! - s.scores[a]! || a - b);
+    if (s.riichiSticks > 0) {
+      s.scores[order[0]!]! += s.riichiSticks * 1000;
+      s.riichiSticks = 0;
+    }
+    const sorted = [...SEATS].sort((a, b) => s.scores[b]! - s.scores[a]! || a - b);
+    return sorted.map((seat, i) => {
+      const raw = (s.scores[seat]! - s.rules.returnPoints) / 1000;
+      const finalPoints = raw + s.rules.uma[i]!;
+      return { seat, score: s.scores[seat]!, placement: i + 1, finalPoints };
+    });
+  }
+
+  // ---- eligibility helpers ----
+
+  private claimants(from: number, kind: number): Map<number, ClaimKind[]> {
+    const h = this.state.hand;
+    const map = new Map<number, ClaimKind[]>();
+    for (const seat of SEATS) {
+      if (seat === from) continue;
+      const kinds: ClaimKind[] = [];
+      const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+      // ron
+      if (this.canWin(seat, kind, false)) kinds.push('ron');
+      // pon / daiminkan (not while in riichi)
+      if (!h.riichi[seat]) {
+        if (counts[kind]! >= 3) kinds.push('daiminkan');
+        if (counts[kind]! >= 2) kinds.push('pon');
+        // chi: only shimocha (seat right after discarder) and suited
+        if (seat === (from + 1) % 4 && isSuited(kind) && this.chiOptions(seat, kind).length > 0) {
+          kinds.push('chi');
+        }
+      }
+      if (kinds.length) map.set(seat, kinds);
+    }
+    return map;
+  }
+
+  private chiOptions(seat: number, kind: number): [number, number][] {
+    if (!isSuited(kind)) return [];
+    const counts = countsOf(this.state.hand.hands[seat]!.map((t) => t.kind));
+    const r = rankOf(kind);
+    const base = kind - (r - 1);
+    const has = (rr: number) => rr >= 1 && rr <= 9 && counts[base + (rr - 1)]! > 0;
+    const opts: [number, number][] = [];
+    if (has(r - 2) && has(r - 1)) opts.push([base + (r - 3), base + (r - 2)]);
+    if (has(r - 1) && has(r + 1)) opts.push([base + (r - 2), base + r]);
+    if (has(r + 1) && has(r + 2)) opts.push([base + r, base + (r + 1)]);
+    return opts;
+  }
+
+  /** Can `seat` win on `kind` (tsumo if self)? Checks shape, yaku, and furiten for ron. */
+  private canWin(seat: number, kind: number, tsumo: boolean, chankan = false): boolean {
+    const h = this.state.hand;
+    const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+    if (!tsumo) {
+      // furiten: any wait kind in own discards, or locked
+      if (h.furitenLock[seat]) return false;
+      if (this.isFuriten(seat, counts)) return false;
+    }
+    const test = counts.slice();
+    if (!tsumo) test[kind]!++;
+    if (!isAgari(test, h.melds[seat]!.length)) return false;
+    // needs a yaku
+    const score = this.scoreFor(seat, kind, false, tsumo, chankan ? { chankan: true } : {});
+    return score.agari;
+  }
+
+  private isFuriten(seat: number, counts: number[]): boolean {
+    const h = this.state.hand;
+    const discardKinds = new Set(h.discards[seat]!.map((d) => d.kind));
+    for (let k = 0; k < 34; k++) {
+      const test = counts.slice();
+      test[k]!++;
+      if (isAgari(test, h.melds[seat]!.length) && discardKinds.has(k)) return true;
+    }
+    return false;
+  }
+}
