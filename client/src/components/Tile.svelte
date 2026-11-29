@@ -73,48 +73,51 @@
       <rect x="2" y="2" width="96" height="128" rx="14" fill="var(--tile)" stroke="var(--tile-edge)" stroke-width="2.5" />
 
       {#if suit === 'm'}
-        <!-- man: big rank + 萬 character -->
-        <text x="50" y="62" text-anchor="middle" font-size="60" font-weight="800" fill={f.color}
+        <!-- man: black rank numeral + red 萬 -->
+        <text x="50" y="64" text-anchor="middle" font-size="64" font-weight="800" fill="#1b1b1b"
           font-family="ui-sans-serif,system-ui,sans-serif">{rank}</text>
-        <text x="50" y="112" text-anchor="middle" font-size="36" font-weight="700" fill={f.color}
+        <text x="50" y="114" text-anchor="middle" font-size="38" font-weight="800" fill="#b4232b"
           font-family="'Hiragino Kaku Gothic ProN','Yu Gothic',Meiryo,serif">萬</text>
 
       {:else if suit === 'p'}
-        <!-- pin: circles -->
-        <text x="15" y="24" font-size="22" font-weight="800" fill="#9aa6a0"
+        <!-- pin: saturated blue donuts with outline + colour accents -->
+        <text x="14" y="25" font-size="23" font-weight="800" fill="#7d8a84"
           font-family="ui-sans-serif,system-ui,sans-serif">{rank}</text>
         {#each PIN[rank] ?? [] as [cx, cy, r], i}
           {@const isAka = red && rank === 5 && i === (PIN[5]?.length ?? 0) - 1}
-          {@const col = rank === 1 ? '#c23b2e' : isAka ? '#e53935' : i % 3 === 1 && rank >= 4 ? '#1f8a4c' : '#2a6fb0'}
-          <circle cx={cx} cy={cy} r={r} fill={col} />
-          <circle cx={cx} cy={cy} r={r * 0.6} fill="var(--tile)" />
-          <circle cx={cx} cy={cy} r={r * 0.3} fill={col} />
+          {@const mid = rank >= 2 && i === Math.floor((PIN[rank]?.length ?? 1) / 2)}
+          {@const col = rank === 1 ? '#13448f' : isAka ? '#e02a2a' : (rank === 5 && mid) ? '#1f8f4a' : '#13448f'}
+          <circle cx={cx} cy={cy} r={r} fill={col} stroke="#0b2d63" stroke-width="1.5" />
+          <circle cx={cx} cy={cy} r={r * 0.54} fill="var(--tile)" />
+          <circle cx={cx} cy={cy} r={r * 0.24} fill={col} />
           {#if rank === 1}
-            <circle cx={cx} cy={cy} r={r * 0.82} fill="none" stroke="#1f8a4c" stroke-width="3.5" />
-            <circle cx={cx} cy={cy} r={r * 0.45} fill="none" stroke="#e0b04a" stroke-width="3" />
+            <circle cx={cx} cy={cy} r={r * 0.78} fill="none" stroke="#1f8f4a" stroke-width={r * 0.14} />
+            <circle cx={cx} cy={cy} r={r * 0.4} fill="none" stroke="#e02a2a" stroke-width={r * 0.12} />
           {/if}
         {/each}
 
       {:else if suit === 's'}
-        <!-- sou: bamboo (1 = bird) -->
-        <text x="15" y="24" font-size="22" font-weight="800" fill="#9aa6a0"
+        <!-- sou: bold saturated bamboo (1 = bird) -->
+        <text x="14" y="25" font-size="23" font-weight="800" fill="#7d8a84"
           font-family="ui-sans-serif,system-ui,sans-serif">{rank}</text>
         {#if rank === 1}
           <!-- stylised bird -->
-          <ellipse cx="52" cy="78" rx="20" ry="26" fill="#1f8a4c" />
-          <circle cx="44" cy="46" r="13" fill="#1f8a4c" />
-          <path d="M33 44 L20 40 L33 52 Z" fill="#e0a52a" />
-          <circle cx="42" cy="43" r="3" fill="#1b241f" />
-          <path d="M60 66 Q84 60 82 92 Q70 80 60 86 Z" fill="#2aa45a" />
-          <path d="M48 104 l-5 14 M58 104 l5 14" stroke="#c23b2e" stroke-width="4" stroke-linecap="round" />
+          <ellipse cx="53" cy="80" rx="21" ry="27" fill="#167a37" stroke="#0c5325" stroke-width="2" />
+          <circle cx="44" cy="46" r="14" fill="#167a37" stroke="#0c5325" stroke-width="2" />
+          <path d="M33 44 L18 39 L33 53 Z" fill="#e0a52a" stroke="#9c7314" stroke-width="1.2" />
+          <circle cx="42" cy="43" r="3.2" fill="#141c17" />
+          <path d="M60 66 Q86 58 83 94 Q70 80 60 88 Z" fill="#23a356" stroke="#0c5325" stroke-width="1.5" />
+          <path d="M48 106 l-5 15 M58 106 l5 15" stroke="#c0272d" stroke-width="4.5" stroke-linecap="round" />
         {:else}
           {#each SOU[rank] ?? [] as [cx, cy], i}
             {@const isAka = red && rank === 5 && i === 2}
-            {@const col = rank === 7 && i === 0 ? '#c23b2e' : isAka ? '#e53935' : '#1f8a4c'}
-            <rect x={cx - stickW / 2} y={cy - 17} width={stickW} height="34" rx={stickW / 2} fill={col} />
-            <rect x={cx - stickW / 2} y={cy - 3} width={stickW} height="6" fill="var(--tile)" opacity="0.85" />
-            <rect x={cx - stickW / 2} y={cy - 13} width={stickW} height="3.5" fill="var(--tile)" opacity="0.6" />
-            <rect x={cx - stickW / 2} y={cy + 9} width={stickW} height="3.5" fill="var(--tile)" opacity="0.6" />
+            {@const red7 = rank === 7 && i === 0}
+            {@const col = red7 || isAka ? '#c0272d' : '#167a37'}
+            {@const edge = red7 || isAka ? '#7d1519' : '#0c5325'}
+            <rect x={cx - stickW / 2} y={cy - 17} width={stickW} height="34" rx={stickW / 2} fill={col} stroke={edge} stroke-width="1.4" />
+            <rect x={cx - stickW / 2 + 1.5} y={cy - 2.5} width={stickW - 3} height="5" rx="1" fill="#eaf5ec" opacity="0.9" />
+            <rect x={cx - stickW / 2 + 1.5} y={cy - 12} width={stickW - 3} height="3" rx="1" fill="#eaf5ec" opacity="0.6" />
+            <rect x={cx - stickW / 2 + 1.5} y={cy + 9} width={stickW - 3} height="3" rx="1" fill="#eaf5ec" opacity="0.6" />
           {/each}
         {/if}
 

@@ -1,10 +1,9 @@
 <script lang="ts">
-  import Plate from './Plate.svelte';
   import Pond from './Pond.svelte';
   import MeldRow from './MeldRow.svelte';
   import HandBar from './HandBar.svelte';
   import Tile from './Tile.svelte';
-  import { windName } from '../lib/tiles';
+  import { windName, windKanji } from '../lib/tiles';
   import { uiScale } from '../lib/ui';
   import type { PlayerView, Action } from '@mahjong/shared';
 
@@ -35,37 +34,52 @@
 
 <div class="wrap">
   <div class="board">
-    <!-- edge nameplates -->
-    <div class="edge n"><Plate s={seatOf(top)} windKind={windKind(top)} dealer={top === view.dealer} isTurn={isTurn(top)} tone={TONES.top} compact /></div>
-    <div class="edge w"><Plate s={seatOf(left)} windKind={windKind(left)} dealer={left === view.dealer} isTurn={isTurn(left)} tone={TONES.left} compact /></div>
-    <div class="edge e"><Plate s={seatOf(right)} windKind={windKind(right)} dealer={right === view.dealer} isTurn={isTurn(right)} tone={TONES.right} compact /></div>
-
-    <!-- center pond square -->
+    <!-- discards around a central scoreboard hub -->
     <div class="square">
       <div class="pt pondcell" class:filled={hasPond(top)} style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} owner={top} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(20)} perRow={6} /></div>
       <div class="pl pondcell" class:filled={hasPond(left)} style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} owner={left} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={3} /></div>
 
-      <div class="info">
-        <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
-        <div class="dora">
-          {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(24)} />{/each}
+      <div class="hub">
+        <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
+          <span class="w" class:dealer={top === view.dealer}>{windKanji(windKind(top))}</span>
+          <span class="n">{seatOf(top).name}</span>
+          <span class="s">{seatOf(top).score.toLocaleString()}</span>
         </div>
-        <div class="wall"><b>{view.wallRemaining}</b><span>left</span></div>
-        {#if view.honba > 0 || view.riichiSticks > 0}
-          <div class="meta">
-            {#if view.honba > 0}<span>{view.honba}<small>本</small></span>{/if}
-            {#if view.riichiSticks > 0}<span>{view.riichiSticks}<small>供</small></span>{/if}
+        <div class="hmid">
+          <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
+            <span class="w" class:dealer={left === view.dealer}>{windKanji(windKind(left))}</span>
+            <span class="n">{seatOf(left).name}</span>
+            <span class="s">{seatOf(left).score.toLocaleString()}</span>
           </div>
-        {/if}
+          <div class="core">
+            <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
+            <div class="dora">
+              {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(26)} />{/each}
+            </div>
+            <div class="wall"><b>{view.wallRemaining}</b><span>left</span></div>
+            {#if view.honba > 0 || view.riichiSticks > 0}
+              <div class="meta">
+                {#if view.honba > 0}<span>{view.honba}<small>本</small></span>{/if}
+                {#if view.riichiSticks > 0}<span>{view.riichiSticks}<small>供</small></span>{/if}
+              </div>
+            {/if}
+          </div>
+          <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
+            <span class="w" class:dealer={right === view.dealer}>{windKanji(windKind(right))}</span>
+            <span class="n">{seatOf(right).name}</span>
+            <span class="s">{seatOf(right).score.toLocaleString()}</span>
+          </div>
+        </div>
+        <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi} style="--tone:{TONES.you}">
+          <span class="w" class:dealer={you === view.dealer}>{windKanji(windKind(you))}</span>
+          <span class="n">{seatOf(you).name}</span>
+          <span class="s">{seatOf(you).score.toLocaleString()}</span>
+        </div>
       </div>
 
       <div class="pr pondcell" class:filled={hasPond(right)} style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} owner={right} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={3} /></div>
       <div class="pb pondcell" class:filled={hasPond(you)} style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(20)} perRow={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(18)} /></div>
     </div>
-  </div>
-
-  <div class="selfbar">
-    <Plate s={seatOf(you)} windKind={windKind(you)} dealer={you === view.dealer} isTurn={isTurn(you)} you />
   </div>
 
   <HandBar {view} {onAct} />
@@ -136,31 +150,39 @@
     justify-content: center;
     padding: 12px 10px;
     margin: 10px;
-    background: radial-gradient(118% 92% at 50% 34%, var(--felt-core), var(--felt-edge) 80%);
-    border-radius: 22px;
-    border: 1px solid #ffffff12;
-    box-shadow: inset 0 0 90px #00000055, inset 0 2px 0 #ffffff12, 0 12px 34px #0007;
+    background:
+      radial-gradient(135% 100% at 50% 30%, #ffffff0c, transparent 45%),
+      radial-gradient(120% 95% at 50% 36%, var(--felt-core), var(--felt-edge) 78%);
+    border-radius: 24px;
+    /* felt sits in a well: deep edge vignette + a thin dark rail, no hairline div border */
+    box-shadow: inset 0 0 70px #0006, inset 0 0 160px #00000055, inset 0 0 0 1px #0007,
+      0 14px 40px #0008;
     min-height: 0;
     overflow: hidden;
   }
-  .edge {
+  /* faint fabric grain so the surface reads as felt, not a flat gradient */
+  .board::before {
+    content: '';
     position: absolute;
-    z-index: 2;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  .edge.n { top: 12px; left: 50%; transform: translateX(-50%); }
-  .edge.s { bottom: 12px; left: 50%; transform: translateX(-50%); }
-  .edge.w { left: 8px; top: 50%; transform: translateY(-50%); }
-  .edge.e { right: 8px; top: 50%; transform: translateY(-50%); }
-
   .square {
-    width: min(344px, calc(100% - 150px));
-    height: min(calc(100% - 196px), 460px);
+    position: relative;
+    z-index: 1;
+  }
+  .square {
+    width: min(100%, 460px);
+    height: min(calc(100% - 150px), 520px);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr auto 1fr;
     grid-template-areas:
       '.  pt .'
-      'pl info pr'
+      'pl hub pr'
       '.  pb .';
     gap: 4px;
     place-items: center;
@@ -170,14 +192,14 @@
       max-height: 880px;
     }
     .square {
-      width: min(560px, calc(100% - 170px));
-      height: min(calc(100% - 200px), 700px);
+      width: min(100%, 620px);
+      height: min(calc(100% - 160px), 720px);
     }
   }
   @media (min-width: 1000px) {
     .square {
-      width: min(680px, calc(100% - 210px));
-      height: min(calc(100% - 210px), 820px);
+      width: min(100%, 760px);
+      height: min(calc(100% - 170px), 840px);
     }
   }
   .pt { grid-area: pt; align-self: start; }
@@ -208,21 +230,92 @@
     box-shadow: inset 0 1px 0 #ffffff0d;
   }
 
-  .info {
-    grid-area: info;
+  /* ---- central scoreboard hub: all four players + round/dora/wall ---- */
+  .hub {
+    grid-area: hub;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    width: 196px;
+    color: #f0f4f1;
+    background: linear-gradient(180deg, #16302a97, #0a1915b0);
+    border: 1px solid #ffffff1c;
+    border-radius: 16px;
+    padding: 5px;
+    box-shadow: 0 10px 26px #0008, inset 0 1px 0 #ffffff14;
+  }
+  .hmid {
+    display: flex;
+    align-items: stretch;
+    gap: 3px;
+  }
+  .pseat {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 10px;
+    padding: 4px 6px;
+    background: #ffffff0a;
+    min-width: 0;
+  }
+  .pseat.l,
+  .pseat.r {
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    text-align: center;
+    padding: 5px 3px;
+  }
+  .pseat .w {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    flex: none;
+    border-radius: 6px;
+    background: radial-gradient(120% 120% at 50% 20%, #33443d, #1d2a25);
+    box-shadow: inset 0 0 0 1.5px var(--tone);
+    font: 700 13px/1 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, serif;
+  }
+  .pseat .w.dealer {
+    background: linear-gradient(180deg, #f4cf74, #d7a73f);
+    color: #241a05;
+    box-shadow: inset 0 0 0 1.5px #b98a2e;
+  }
+  .pseat .n {
+    font-size: 12px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .pseat.t .n,
+  .pseat.b .n {
+    flex: 1;
+  }
+  .pseat .s {
+    font-size: 12px;
+    font-weight: 800;
+    color: #cfe0d8;
+    font-variant-numeric: tabular-nums;
+  }
+  .pseat.turn {
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .pseat.riichi {
+    background: #e5484d2e;
+    box-shadow: inset 0 0 0 1px #e5484d;
+  }
+  .core {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 5px;
-    min-width: 80px;
-    max-width: 108px;
-    /* dark glass medallion, legible in both themes */
-    color: #f0f4f1;
-    background: linear-gradient(180deg, #0e221cd0, #081512a8);
-    border: 1px solid #ffffff22;
-    border-radius: 15px;
-    padding: 9px 11px;
-    box-shadow: 0 8px 20px #0007, inset 0 1px 0 #ffffff16;
+    gap: 3px;
+    padding: 4px 2px;
+    flex: none;
   }
   .round {
     font-size: 15px;
@@ -263,15 +356,6 @@
     font-size: 9px;
     opacity: 0.7;
     margin-left: 1px;
-  }
-
-  .selfbar {
-    display: flex;
-    justify-content: center;
-    padding: 0 10px;
-  }
-  .selfbar :global(.plate) {
-    width: 100%;
   }
 
   .overlay {

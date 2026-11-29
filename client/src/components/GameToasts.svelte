@@ -25,7 +25,8 @@
 <style>
   .feed {
     position: fixed;
-    top: 27%;
+    /* over the lower empty felt, clear of the central scoreboard/wall count */
+    top: 62%;
     left: 50%;
     transform: translateX(-50%);
     display: flex;

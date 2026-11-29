@@ -278,11 +278,11 @@
     gap: 6px;
   }
   .achip {
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--muted);
+    border: 1px solid #ffffff2b;
+    background: #0c1a1699;
+    color: #cdd9d2;
     border-radius: 999px;
-    padding: 5px 11px;
+    padding: 6px 13px;
     font-size: 11px;
     font-weight: 700;
     text-transform: lowercase;

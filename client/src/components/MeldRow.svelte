@@ -60,7 +60,7 @@
     justify-content: center;
     align-items: flex-end;
     padding-bottom: 3px;
-    border-bottom: 1px dashed #ffffff26;
+    border-bottom: 1px solid #ffffff1a;
     margin-bottom: 2px;
   }
   .meld {
