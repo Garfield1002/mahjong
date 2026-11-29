@@ -60,17 +60,11 @@
     flex-wrap: wrap;
     justify-content: center;
     align-items: flex-end;
-    padding-bottom: 3px;
-    border-bottom: 1px solid #ffffff1a;
-    margin-bottom: 2px;
   }
   .meld {
     display: flex;
     align-items: flex-end;
     gap: 1px;
-    padding: 2px;
-    border-radius: 6px;
-    background: #ffffff16;
   }
   .side {
     display: inline-flex;

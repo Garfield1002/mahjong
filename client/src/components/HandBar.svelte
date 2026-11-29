@@ -63,7 +63,7 @@
     } else {
       overMat = false;
       discardArmed.set(false);
-      reorderTo(e.clientX);
+      reorderTo(e.clientX, e.clientY);
     }
   }
   function pointerUp() {
@@ -86,20 +86,29 @@
       onAct({ type: 'discard', seat: view.you, tileId: id });
     }
   }
-  function reorderTo(clientX: number) {
+  // 2D-aware: drop next to whichever tile the finger is closest to, so dragging
+  // between the two rows reorders correctly (not by x alone)
+  function reorderTo(clientX: number, clientY: number) {
     if (!handEl || dragId == null) return;
     const els = Array.from(handEl.querySelectorAll<HTMLElement>('[data-tid]'));
     const ids = els.map((el) => Number(el.dataset.tid));
     const from = ids.indexOf(dragId);
     if (from < 0) return;
-    let to = els.length;
+    let best = -1;
+    let bestDist = Infinity;
     for (let i = 0; i < els.length; i++) {
       const r = els[i]!.getBoundingClientRect();
-      if (clientX < r.left + r.width / 2) {
-        to = i;
-        break;
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const d = Math.hypot(clientX - cx, clientY - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
       }
     }
+    if (best < 0) return;
+    const r = els[best]!.getBoundingClientRect();
+    let to = clientX > r.left + r.width / 2 ? best + 1 : best;
     if (to > from) to--;
     if (to === from || to < 0 || to >= ids.length) return;
     const arr = [...ids];
@@ -448,17 +457,16 @@
     z-index: 60;
     transition: none; /* follow the finger without lag while dragging */
   }
-  /* lifted far enough to discard on release */
-  .slot.armed :global(.tile) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: 10px;
-    filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
+  /* highlight rings hug the tile's actual shape (drop-shadow follows the alpha),
+     so there's no gap between the border and the tile face */
+  .slot.armed :global(.tile img) {
+    filter: drop-shadow(2px 0 0 var(--accent)) drop-shadow(-2px 0 0 var(--accent))
+      drop-shadow(0 2px 0 var(--accent)) drop-shadow(0 -2px 0 var(--accent))
+      drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
   }
-  .slot.premove :global(.tile) {
-    outline: 2px solid #4aa3df;
-    outline-offset: 1px;
-    border-radius: 8px;
+  .slot.premove :global(.tile img) {
+    filter: drop-shadow(1.5px 0 0 #4aa3df) drop-shadow(-1.5px 0 0 #4aa3df)
+      drop-shadow(0 1.5px 0 #4aa3df) drop-shadow(0 -1.5px 0 #4aa3df);
   }
   .drawn {
     margin-left: 10px;

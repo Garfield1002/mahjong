@@ -232,9 +232,9 @@
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr auto 1fr;
     grid-template-areas:
-      '.  pt .'
+      'pt pt pt'
       'pl hub pr'
-      '.  pb .';
+      'pb pb pb';
     gap: 4px;
     place-items: center;
   }
@@ -281,6 +281,7 @@
     position: absolute;
     top: 50%;
     left: 50%;
+    width: max-content; /* don't let the narrow lane squash the pond into a square */
     align-items: center;
   }
   .rotor.left {
@@ -542,10 +543,9 @@
     margin-left: 9px;
     line-height: 0;
   }
-  .wtile :global(.tile) {
-    outline: 2px solid var(--gold);
-    outline-offset: 1px;
-    border-radius: 7px;
+  .wtile :global(.tile img) {
+    filter: drop-shadow(2px 0 0 var(--gold)) drop-shadow(-2px 0 0 var(--gold))
+      drop-shadow(0 2px 0 var(--gold)) drop-shadow(0 -2px 0 var(--gold));
   }
   .ledger { display: flex; flex-direction: column; gap: 3px; margin: 12px 0 2px; }
   .lrow { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
