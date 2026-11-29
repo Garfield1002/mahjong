@@ -3,7 +3,7 @@
   import Lobby from './components/Lobby.svelte';
   import GameToasts from './components/GameToasts.svelte';
   import { onMount } from 'svelte';
-  import { demoView, demoLobby, demoResult, demoStandings, demoCall } from './lib/demo';
+  import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot } from './lib/net';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts } from './lib/net';
@@ -72,6 +72,8 @@
   <Table view={demoStandings} onAct={() => {}} />
 {:else if isDemo && demoKind === 'call'}
   <Table view={demoCall} onAct={() => {}} />
+{:else if isDemo && demoKind === 'blocked'}
+  <Table view={demoBlocked} onAct={() => {}} />
 {:else if isDemo}
   <Table view={demoView} onAct={() => {}} />
 {:else if !joined}

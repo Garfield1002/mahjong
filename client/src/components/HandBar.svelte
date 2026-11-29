@@ -129,6 +129,10 @@
   $: playing = view.phase === 'playing';
   $: inRiichi = self?.riichi ?? false;
 
+  // the engine tells us when the hand is shape-complete on an available tile but
+  // the win is illegal, so we can say WHY there's no Ron/Tsumo button
+  $: blocked = playing ? view.blockedWin : undefined;
+
   // ---- claim (call) options with concrete tile previews ----
   $: claimTile = view.claim?.tile;
   $: claimActions =
@@ -200,6 +204,18 @@
           <span class="ptimer"></span>
         </button>
       {/if}
+    </div>
+  {/if}
+
+  {#if blocked}
+    <div class="blocked" class:furi={blocked.reason === 'furiten'}>
+      <span class="bzone"><Tile kind={blocked.tile.kind} red={blocked.tile.red} size={22} /></span>
+      <span class="btxt">
+        <b>{blocked.reason === 'furiten' ? 'Furiten' : 'No yaku'}</b>
+        <small>{blocked.reason === 'furiten'
+          ? 'your wait is in your own discards — you can’t ron'
+          : `complete hand, but no yaku — can’t ${blocked.tsumo ? 'tsumo' : 'ron'}`}</small>
+      </span>
     </div>
   {/if}
 
@@ -430,6 +446,43 @@
     font-size: 11px;
     color: #4aa3df;
     font-weight: 600;
+  }
+  /* "complete hand but can't win" explainer — informational, not a button */
+  .blocked {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 14px 7px 9px;
+    border-radius: 12px;
+    background: #ffffff10;
+    border: 1px solid #ffffff26;
+    box-shadow: inset 0 1px 0 #ffffff0d;
+  }
+  .blocked.furi {
+    background: #e5484d1f;
+    border-color: #e5484d66;
+  }
+  .blocked :global(.tile) {
+    pointer-events: none;
+    opacity: 0.85;
+  }
+  .btxt {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+  .btxt b {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    color: #eef3f0;
+  }
+  .blocked.furi .btxt b {
+    color: #ff9a9c;
+  }
+  .btxt small {
+    font-size: 10.5px;
+    color: #ffffff9a;
   }
   .hint {
     font-size: 11px;

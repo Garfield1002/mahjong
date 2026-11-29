@@ -161,6 +161,15 @@ export const demoResult: PlayerView = {
   },
 };
 
+// a tenpai hand that's complete on an available tile but has no yaku → the
+// engine offers no Ron and tells us why (preview the explainer banner)
+export const demoBlocked: PlayerView = {
+  ...demoView,
+  sub: 'claim',
+  turn: 1,
+  blockedWin: { tile: { kind: 22, red: false, id: 999 }, tsumo: false, reason: 'no-yaku' },
+};
+
 export const demoStandings: PlayerView = {
   ...demoView,
   phase: 'game_end',

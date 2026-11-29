@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { GameEngine } from '../index.js';
-import type { Action } from './types.js';
+import { GameEngine, parseHand } from '../index.js';
+import type { Action, CalledMeld, WallTile } from '../index.js';
 
 /** Drive a full match to completion: tsumogiri discards, take any win greedily. */
 function autoPlay(seed: string, rules = {}): GameEngine {
@@ -167,5 +167,127 @@ describe('game engine — full match flow', () => {
     const eng = autoPlay('tonpuu-1', { length: 'tonpuusen' });
     expect(eng.getState().phase).toBe('game_end');
     expect(total(eng.getState().scores, 0)).toBe(100000);
+  });
+});
+
+describe('game engine — blockedWin (why a win is not offered)', () => {
+  let nextId = 2000;
+  const wt = (kind: number, red = false): WallTile => ({ kind, red, id: nextId++ });
+  const handTiles = (spec: string): WallTile[] => parseHand(spec).tiles.map((k) => wt(k));
+  /** honor-only filler that can never chi/pon a suited tile (ranks cycle, max 4 each) */
+  const honorFiller = (n: number): WallTile[] => {
+    const out: WallTile[] = [];
+    let k = 27;
+    while (out.length < n) {
+      out.push(wt(k));
+      k = k < 33 ? k + 1 : 27;
+    }
+    return out;
+  };
+
+  /**
+   * Seat 3 discards `winKind`; seat 1 is the victim whose hand we control.
+   * Seat 2 is given a pair of `winKind` so a claim window reliably opens even
+   * when seat 1 itself cannot claim anything (no pon shape, not shimocha).
+   */
+  const discardTo = (opts: {
+    concealed: string;
+    melds?: CalledMeld[];
+    ownDiscards?: number[];
+    winKind: number;
+    openerPon?: boolean;
+  }): GameEngine => {
+    const eng = GameEngine.newGame('blocked-win');
+    const h = eng.getState().hand;
+    h.hands[1] = handTiles(opts.concealed);
+    h.melds[1] = opts.melds ?? [];
+    h.discards[1] = (opts.ownDiscards ?? []).map((kind) => ({
+      kind,
+      red: false,
+      tsumogiri: false,
+      riichi: false,
+    }));
+    // seats 0 and 2: harmless honor hands (seat 2 optionally holds a pon pair)
+    h.hands[0] = honorFiller(13);
+    h.hands[2] = opts.openerPon
+      ? [wt(opts.winKind), wt(opts.winKind), ...honorFiller(11)]
+      : honorFiller(13);
+    // seat 3 is on turn and discards the winning tile
+    const win = wt(opts.winKind);
+    h.hands[3] = [win, ...honorFiller(13)];
+    h.drawn = win;
+    h.turn = 3;
+    h.sub = 'action';
+    eng.apply({ type: 'discard', seat: 3, tileId: win.id });
+    return eng;
+  };
+
+  const chi123m: CalledMeld = { type: 'chi', tiles: [0, 1, 2], low: 0, aka: 0, from: 3, takenKind: 0 };
+
+  it('(a) tenpai no-yaku hand facing its winning discard reports no-yaku and offers no ron', () => {
+    // open hand (chi 123m) completing on 6p via 45p ryanmen: no yaku at all.
+    const eng = discardTo({
+      concealed: '456p 789p 99s 45p',
+      melds: [chi123m],
+      winKind: parseHand('6p').tiles[0]!,
+      openerPon: true,
+    });
+    const view = eng.publicView(1);
+    expect(view.sub).toBe('claim');
+    expect(view.blockedWin).toBeDefined();
+    expect(view.blockedWin!.reason).toBe('no-yaku');
+    expect(view.blockedWin!.tsumo).toBe(false);
+    expect(view.blockedWin!.tile.kind).toBe(parseHand('6p').tiles[0]!);
+    // no ron is offered anywhere
+    expect(view.legal.some((a) => a.type === 'ron')).toBe(false);
+    expect(view.claim).toBeUndefined();
+  });
+
+  it('(b) furiten tenpai hand reports furiten and offers no ron', () => {
+    // closed tanyao waiting 4m/7m, but 4m is already in its own discards -> furiten.
+    const eng = discardTo({
+      concealed: '234m 56m 234p 567p 55s',
+      ownDiscards: [parseHand('4m').tiles[0]!],
+      winKind: parseHand('7m').tiles[0]!,
+      openerPon: true,
+    });
+    const view = eng.publicView(1);
+    expect(view.sub).toBe('claim');
+    expect(view.blockedWin).toBeDefined();
+    expect(view.blockedWin!.reason).toBe('furiten');
+    expect(view.blockedWin!.tsumo).toBe(false);
+    expect(view.legal.some((a) => a.type === 'ron')).toBe(false);
+    expect(view.claim).toBeUndefined();
+  });
+
+  it('(c) a normal winnable hand still offers ron and has no blockedWin', () => {
+    // same closed tanyao shape as (b) but NOT furiten (no 4m/7m discarded).
+    const eng = discardTo({
+      concealed: '234m 56m 234p 567p 55s',
+      winKind: parseHand('7m').tiles[0]!,
+    });
+    const view = eng.publicView(1);
+    expect(view.sub).toBe('claim');
+    expect(view.blockedWin).toBeUndefined();
+    expect(view.claim).toBeDefined();
+    expect(view.claim!.kinds).toContain('ron');
+    expect(view.legal.some((a) => a.type === 'ron')).toBe(true);
+  });
+
+  it('(d) a tenpai no-yaku hand that DRAWS its winning tile reports no-yaku (tsumo side)', () => {
+    // open hand, so menzen tsumo is unavailable and there is no other yaku.
+    const eng = GameEngine.newGame('blocked-tsumo');
+    const h = eng.getState().hand;
+    const draw = wt(parseHand('6p').tiles[0]!);
+    h.hands[1] = [...handTiles('456p 789p 99s 45p'), draw];
+    h.melds[1] = [chi123m];
+    h.drawn = draw;
+    h.turn = 1;
+    h.sub = 'action';
+    const view = eng.publicView(1);
+    expect(view.blockedWin).toBeDefined();
+    expect(view.blockedWin!.reason).toBe('no-yaku');
+    expect(view.blockedWin!.tsumo).toBe(true);
+    expect(view.legal.some((a) => a.type === 'tsumo')).toBe(false);
   });
 });

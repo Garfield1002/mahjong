@@ -37,8 +37,8 @@
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
     <div class="square">
-      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} maxWidth={z(130)} /></div></div>
-      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(150)} /></div></div>
+      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(150)} /></div></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -82,8 +82,8 @@
         </div>
       </div>
 
-      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} maxWidth={z(130)} /></div></div>
-      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(150)} /></div></div>
+      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(150)} /></div></div>
     </div>
   </div>
 
@@ -221,16 +221,7 @@
     mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  /* diagonals from the centre to the corners — split the felt into four player mats */
-  .board::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-      linear-gradient(to top right, transparent calc(50% - 0.6px), #ffffff14 50%, transparent calc(50% + 0.6px)),
-      linear-gradient(to bottom right, transparent calc(50% - 0.6px), #ffffff14 50%, transparent calc(50% + 0.6px));
-  }
+  /* no diagonals: each play area is now an explicit rectangular mat */
   .square {
     position: relative;
     z-index: 1;
@@ -261,23 +252,25 @@
   .pt, .pb {
     display: flex;
     justify-content: center;
+    width: 100%;
     min-width: 0;
     max-width: 100%;
   }
+  /* play area = discards then the open melds inline to the right (same tile size) */
   .rotor {
     display: flex;
     flex-direction: row;
     align-items: flex-end;
-    gap: 5px;
+    gap: 6px;
   }
   .rotor.top {
     transform: rotate(180deg);
     transform-origin: center;
   }
-  /* side players: a fixed-width lane; the block is absolutely centred + rotated */
+  /* side players: a tall vertical mat; the block is absolutely centred + rotated */
   .pl, .pr {
     position: relative;
-    width: 80px;
+    width: 112px;
     align-self: stretch;
   }
   .rotor.left,
@@ -294,10 +287,19 @@
   .rotor.right {
     transform: translate(-50%, -50%) rotate(-90deg);
   }
+  /* the rectangular mat that holds one player's discards + melds */
   .pondcell {
-    padding: 2px 3px;
+    padding: 5px 6px;
     min-width: 0;
     max-width: 100%;
+    background: #00000026;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px #ffffff0e, inset 0 0 26px #00000033;
+  }
+  .pt.pondcell, .pb.pondcell {
+    display: flex;
+    justify-content: center;
+    align-items: center;
   }
 
   /* ---- central scoreboard hub: a flat compass plate ---- */

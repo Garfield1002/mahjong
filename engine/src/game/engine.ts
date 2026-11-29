@@ -30,6 +30,7 @@ import {
   type WinInfo,
   type Standing,
   type Discard,
+  type BlockedWin,
   DEFAULT_RULES,
 } from './types.js';
 import { hashSeed } from '../rng.js';
@@ -210,6 +211,10 @@ export class GameEngine {
       wallRemaining: this.wall.liveRemaining(),
       legal: this.legalActions(seat),
       ...(claimView ? { claim: claimView } : {}),
+      ...(() => {
+        const bw = this.blockedWinFor(seat);
+        return bw ? { blockedWin: bw } : {};
+      })(),
       ...(s.lastResult ? { lastResult: s.lastResult } : {}),
       ...(s.standings ? { standings: s.standings } : {}),
     };
@@ -992,5 +997,51 @@ export class GameEngine {
       if (isAgari(test, h.melds[seat]!.length) && discardKinds.has(k)) return true;
     }
     return false;
+  }
+
+  /**
+   * If `seat` is one tile from a complete hand and that tile is currently
+   * available — an open discard it could ron, or the tile it just drew — but the
+   * win is not offered, explain why (no-yaku or furiten). Returns undefined when
+   * no such blocked win exists (including when the win *is* legally offered).
+   */
+  private blockedWinFor(seat: number): BlockedWin | undefined {
+    const s = this.state;
+    if (s.phase !== 'playing') return undefined;
+    const h = s.hand;
+
+    // Would-be ron: an open discard this seat isn't already allowed to ron.
+    if (h.sub === 'claim' && h.claims && h.claims.from !== seat) {
+      if (h.claims.eligible.get(seat)?.includes('ron')) return undefined;
+      const tile = h.claims.tile;
+      const reason = this.winBlockReason(seat, tile.kind, false);
+      return reason ? { tile: { kind: tile.kind, red: tile.red, id: tile.id }, tsumo: false, reason } : undefined;
+    }
+
+    // Would-be tsumo: the tile just drawn completes the hand but isn't offered.
+    if (h.sub === 'action' && h.turn === seat && h.drawn && !this.canWin(seat, h.drawn.kind, true)) {
+      const tile = h.drawn;
+      const reason = this.winBlockReason(seat, tile.kind, true);
+      return reason ? { tile: { kind: tile.kind, red: tile.red, id: tile.id }, tsumo: true, reason } : undefined;
+    }
+
+    return undefined;
+  }
+
+  /**
+   * Why a win on `kind` isn't offerable, assuming it is not already legal.
+   * Returns a reason only when the hand is genuinely shape-complete on `kind`.
+   * Furiten (ron only) takes precedence; otherwise a complete shape that still
+   * can't win must be lacking a yaku.
+   */
+  private winBlockReason(seat: number, kind: number, tsumo: boolean): 'no-yaku' | 'furiten' | undefined {
+    const h = this.state.hand;
+    const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+    const test = counts.slice();
+    if (!tsumo) test[kind]!++;
+    if (!isAgari(test, h.melds[seat]!.length)) return undefined;
+    if (!tsumo && (h.furitenLock[seat] || this.isFuriten(seat, counts))) return 'furiten';
+    const score = this.scoreFor(seat, kind, false, tsumo);
+    return score.agari ? undefined : 'no-yaku';
   }
 }

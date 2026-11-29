@@ -182,6 +182,20 @@ export interface ClaimView {
   kinds: ClaimKind[];
 }
 
+/**
+ * Explains why a win that is *shape-complete* on an available tile is not being
+ * offered to the viewer. The hand would be a valid agari on `tile`, but the win
+ * is illegal: either it has no yaku, or the seat is in furiten (ron only).
+ * Purely informational — it never makes an otherwise-illegal win legal.
+ */
+export interface BlockedWin {
+  /** the tile that would complete the hand (an open discard, or the just-drawn tile) */
+  tile: TileView;
+  /** whether that tile is the viewer's own draw (would-be tsumo) or a discard (would-be ron) */
+  tsumo: boolean;
+  reason: 'no-yaku' | 'furiten';
+}
+
 export interface PlayerView {
   you: number;
   phase: Phase;
@@ -197,6 +211,8 @@ export interface PlayerView {
   wallRemaining: number;
   legal: Action[];
   claim?: ClaimView;
+  /** why a shape-complete win on an available tile isn't offered (no-yaku / furiten) */
+  blockedWin?: BlockedWin;
   lastResult?: HandResult;
   standings?: Standing[];
 }
