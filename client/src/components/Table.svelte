@@ -58,7 +58,7 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--mw:{z(210)}px;--mh:{z(96)}px">
+    <div class="square" style="--mws:{z(110)}px;--mh:{z(106)}px">
       <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
       <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
 
@@ -248,21 +248,23 @@
     mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  /* no diagonals: each play area is now an explicit rectangular mat */
+  /* The mat is a tall rectangle. Top & bottom play areas stretch the FULL WIDTH;
+     left & right are equal vertical rectangles (same shape, rotated) in the band
+     between them. Mirror-symmetric — NOT four blocks pinwheeled around a square. */
   .square {
     position: relative;
     z-index: 1;
     width: 100%;
     height: 100%;
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    grid-template-rows: 1fr auto 1fr;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto 1fr auto;
     grid-template-areas:
       'pt pt pt'
       'pl hub pr'
       'pb pb pb';
-    gap: 4px;
-    place-items: center;
+    gap: 6px;
+    place-items: stretch;
   }
   @media (min-width: 760px) {
     .board {
@@ -270,40 +272,38 @@
       height: min(74vh, 680px);
     }
   }
-  /* push each pond out to its edge of the board so they frame the open centre */
-  .pt { grid-area: pt; align-self: start; }
-  .pb { grid-area: pb; align-self: end; }
-  .pl { grid-area: pl; justify-self: start; }
-  .pr { grid-area: pr; justify-self: end; }
-  /* every player gets the SAME rectangular mat (--mw × --mh); the mat is simply
-     rotated to face its seat: you 0, right -90, toimen 180, left 90 */
-  .pt, .pb {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
+  /* soft rectangular play areas — a fill, not a hard outline */
+  .pt, .pb, .pl, .pr {
+    background: #0000002b;
+    border-radius: 14px;
   }
-  /* side lanes are exactly as wide as the rotated mat's footprint (its height),
-     so the left/right mats are the same rectangle as top/bottom, stood on end */
+  /* top & bottom: full-width horizontal bars */
+  .pt, .pb {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: var(--mh);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pt { grid-area: pt; }
+  .pb { grid-area: pb; }
+  /* left & right: equal vertical bars filling the middle band */
   .pl, .pr {
     position: relative;
-    width: calc(var(--mh) + 6px);
+    width: var(--mws);
     align-self: stretch;
   }
-  /* no mat outlines: each pond is just its discards + inline melds, centred in
-     front of its seat. A fixed footprint keeps the four evenly placed, but it's
-     invisible — no background, border or shadow. */
+  .pl { grid-area: pl; }
+  .pr { grid-area: pr; }
+  /* content inside a play area: the discards + open melds, inline */
   .rotor {
-    box-sizing: border-box;
-    width: var(--mw);
-    height: var(--mh);
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: center;
     gap: 6px;
     padding: 4px 6px;
-    overflow: visible;
   }
   .rotor.top {
     transform: rotate(180deg);
@@ -314,6 +314,7 @@
     position: absolute;
     top: 50%;
     left: 50%;
+    width: max-content;
   }
   .rotor.left {
     transform: translate(-50%, -50%) rotate(90deg);
@@ -325,6 +326,8 @@
   /* ---- central scoreboard hub: a flat compass plate ---- */
   .hub {
     grid-area: hub;
+    align-self: center; /* compact in the open centre — don't stretch to fill the band */
+    justify-self: center;
     display: flex;
     flex-direction: column;
     align-items: stretch;
