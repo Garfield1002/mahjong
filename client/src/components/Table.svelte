@@ -208,15 +208,18 @@
   }
   .board {
     position: relative;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     align-self: center;
-    /* a slightly tall rectangle: fixed-width ponds grow outward from the hub */
+    /* fill the height between the top of the screen and the hand: the four ponds
+       frame the open centre (hub) around the edges */
     width: min(100%, 430px);
-    height: min(62vh, 500px);
+    height: auto;
+    min-height: 0;
+    max-height: 720px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 10px;
+    padding: 8px;
     margin: 6px auto 0;
     background:
       radial-gradient(135% 100% at 50% 30%, #ffffff0c, transparent 45%),
@@ -267,10 +270,11 @@
       height: min(74vh, 680px);
     }
   }
-  .pt { grid-area: pt; align-self: end; }
-  .pb { grid-area: pb; align-self: start; }
-  .pl { grid-area: pl; justify-self: center; }
-  .pr { grid-area: pr; justify-self: center; }
+  /* push each pond out to its edge of the board so they frame the open centre */
+  .pt { grid-area: pt; align-self: start; }
+  .pb { grid-area: pb; align-self: end; }
+  .pl { grid-area: pl; justify-self: start; }
+  .pr { grid-area: pr; justify-self: end; }
   /* every player gets the SAME rectangular mat (--mw × --mh); the mat is simply
      rotated to face its seat: you 0, right -90, toimen 180, left 90 */
   .pt, .pb {
