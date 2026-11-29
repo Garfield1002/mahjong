@@ -3,22 +3,18 @@
   import type { Discard } from '@mahjong/engine';
 
   export let discards: Discard[] = [];
-  export let size = 18;
-  export let perRun = 6; // tiles per row before wrapping
+  export let size = 24;
+  export let cols = 6; // tiles per row
+  export let rows = 3; // rows reserved, so every pond is the same fixed rectangle
 
   $: h = Math.round(size * (4 / 3));
 </script>
 
-<!-- always an upright left-to-right, top-to-bottom grid (newest tile last);
-     side players are rotated as a whole block by the parent -->
-<div class="pond" style="--w:{perRun * (size + 3)}px">
+<!-- a fixed cols×rows rectangle (same for every player); tiles fill left→right,
+     top→bottom, newest last. Side players are rotated as a whole block by parent -->
+<div class="pond" style="--tw:{size}px;--th:{h}px;--cols:{cols};--rows:{rows}">
   {#each discards as d}
-    <div
-      class="slot"
-      class:riichi={d.riichi}
-      class:called={d.calledBy !== undefined}
-      style="width:{size}px;height:{h}px"
-    >
+    <div class="slot" class:riichi={d.riichi} class:called={d.calledBy !== undefined}>
       <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
     </div>
   {/each}
@@ -26,18 +22,22 @@
 
 <style>
   .pond {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), var(--tw));
+    grid-auto-rows: var(--th);
     gap: 3px;
-    width: fit-content;
-    max-width: var(--w);
-    align-content: flex-start;
+    justify-content: start;
+    align-content: start;
+    /* fixed-width rectangle (always 6 wide) that grows row by row from the hub
+       side outward — stays anchored whether it holds 2 tiles or 18 */
+    width: calc(var(--cols) * var(--tw) + (var(--cols) - 1) * 3px);
   }
   .slot {
     position: relative;
+    width: var(--tw);
+    height: var(--th);
     display: grid;
     place-items: center;
-    min-width: 0;
   }
   .slot.riichi {
     box-shadow: 0 0 0 2px var(--warn);

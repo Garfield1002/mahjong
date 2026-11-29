@@ -37,8 +37,8 @@
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
     <div class="square">
-      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} maxWidth={z(130)} /></div></div>
-      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} maxWidth={z(130)} /></div></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -82,8 +82,8 @@
         </div>
       </div>
 
-      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} maxWidth={z(130)} /></div></div>
-      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} maxWidth={z(130)} /></div></div>
     </div>
   </div>
 
@@ -186,8 +186,9 @@
     position: relative;
     flex: 0 0 auto;
     align-self: center;
-    width: min(100%, 440px, 58vh);
-    aspect-ratio: 1 / 1;
+    /* a slightly tall rectangle: fixed-width ponds grow outward from the hub */
+    width: min(100%, 430px);
+    height: min(62vh, 500px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -247,12 +248,8 @@
   }
   @media (min-width: 760px) {
     .board {
-      width: min(100%, 560px, 66vh);
-    }
-  }
-  @media (min-width: 1000px) {
-    .board {
-      width: min(100%, 680px, 72vh);
+      width: min(100%, 520px);
+      height: min(74vh, 680px);
     }
   }
   .pt { grid-area: pt; align-self: end; }

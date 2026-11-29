@@ -127,16 +127,17 @@ export const demoResult: PlayerView = {
         seat: 0,
         from: 1,
         tsumo: false,
+        // a clean concealed hand consistent with Riichi + Pinfu + Tanyao:
+        // 2m3m(4m) 3p4p5p 6p7p8p 3s4s5s + 2p2p pair, win on 4m
         concealed: [
-          { kind: 1, red: false }, { kind: 2, red: false }, { kind: 3, red: false },
+          { kind: 1, red: false }, { kind: 2, red: false },
           { kind: 11, red: false }, { kind: 12, red: false }, { kind: 13, red: false },
-          { kind: 6, red: false },
+          { kind: 14, red: false }, { kind: 15, red: false }, { kind: 16, red: false },
+          { kind: 20, red: false }, { kind: 21, red: false }, { kind: 22, red: false },
+          { kind: 10, red: false }, { kind: 10, red: false },
         ],
-        winTile: { kind: 6, red: false },
-        melds: [
-          { type: 'ankan', tiles: [30, 30, 30, 30], low: 30, aka: 0 },
-          { type: 'pon', tiles: [32, 32, 32], low: 32, aka: 0, from: 2, takenKind: 32 },
-        ],
+        winTile: { kind: 3, red: false },
+        melds: [],
         score: {
           agari: true,
           yaku: [
