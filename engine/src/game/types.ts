@@ -68,6 +68,8 @@ export interface HandState {
   pendingKanDora: boolean;
   /** seats that are furiten-locked (passed a ron / riichi furiten) */
   furitenLock: boolean[];
+  /** an abortive draw armed by a 4th kan (different players), triggered after the ensuing discard */
+  pendingAbort: string | null;
 }
 
 export interface ClaimState {
@@ -131,6 +133,7 @@ export interface Standing {
 export type Action =
   | { type: 'discard'; seat: number; tileId: number; riichi?: boolean }
   | { type: 'tsumo'; seat: number }
+  | { type: 'kyuushu'; seat: number }
   | { type: 'ankan'; seat: number; kind: number }
   | { type: 'kakan'; seat: number; kind: number }
   | { type: 'ron'; seat: number }

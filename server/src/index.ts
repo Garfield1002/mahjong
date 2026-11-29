@@ -32,13 +32,7 @@ function scheduleClaimTimer(t: Table): void {
     setTimeout(() => {
       claimTimers.delete(t.id);
       if (!t.engine || t.engine.getState().hand.sub !== 'claim') return;
-      for (const seat of t.engine.pendingClaimants()) {
-        try {
-          t.engine.apply({ type: 'pass', seat });
-        } catch {
-          /* ignore */
-        }
-      }
+      t.autoPassClaims();
       store?.save(t);
       t.broadcastViews();
       scheduleClaimTimer(t); // a resolved call may open a new claim window

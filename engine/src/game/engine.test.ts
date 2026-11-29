@@ -39,6 +39,42 @@ function autoPlay(seed: string, rules = {}): GameEngine {
   return eng;
 }
 
+/** Aggressive driver: take wins/kyuushu/kans/riichi and every call, to exercise
+ *  calls, rinshan, chankan, riichi and the abortive-draw paths. */
+function autoPlayAggressive(seed: string): GameEngine {
+  const eng = GameEngine.newGame(seed);
+  let guard = 0;
+  while (eng.getState().phase === 'playing') {
+    if (++guard > 100000) throw new Error('loop guard');
+    const h = eng.getState().hand;
+    if (h.sub === 'action') {
+      const legal = eng.legalActions(h.turn);
+      const pick =
+        legal.find((a) => a.type === 'tsumo') ??
+        legal.find((a) => a.type === 'kyuushu') ??
+        legal.find((a) => a.type === 'ankan') ??
+        legal.find((a) => a.type === 'kakan') ??
+        legal.find((a) => a.type === 'discard' && a.riichi) ??
+        legal.find((a) => a.type === 'discard');
+      eng.apply(pick!);
+    } else {
+      for (const seat of h.claims!.eligible.keys()) {
+        if (h.claims!.responses.has(seat)) continue;
+        const legal = eng.legalActions(seat);
+        const pick =
+          legal.find((a) => a.type === 'ron') ??
+          legal.find((a) => a.type === 'daiminkan') ??
+          legal.find((a) => a.type === 'pon') ??
+          legal.find((a) => a.type === 'chi') ??
+          legal.find((a) => a.type === 'pass')!;
+        eng.apply(pick);
+        if (eng.getState().phase !== 'playing' || eng.getState().hand.sub !== 'claim') break;
+      }
+    }
+  }
+  return eng;
+}
+
 const total = (scores: number[], sticks: number) =>
   scores.reduce((a, b) => a + b, 0) + sticks * 1000;
 
@@ -101,6 +137,16 @@ describe('game engine — full match flow', () => {
       }
     }
     expect(total(eng.getState().scores, 0)).toBe(100000);
+  });
+
+  it('survives aggressive play (calls, kans, riichi, kyuushu, aborts) with conservation', () => {
+    for (let i = 0; i < 20; i++) {
+      const eng = autoPlayAggressive(`aggro-${i}`);
+      const s = eng.getState();
+      expect(s.phase).toBe('game_end');
+      expect(total(s.scores, s.riichiSticks)).toBe(100000);
+      expect(s.standings!.map((x) => x.placement)).toEqual([1, 2, 3, 4]);
+    }
   });
 
   it('supports tonpuusen (East-only) length', () => {

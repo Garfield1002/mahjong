@@ -123,6 +123,18 @@ export class Table {
     }
   }
 
+  /** Auto-pass every claimant that hasn't responded (claim-window timeout). */
+  autoPassClaims(): void {
+    if (!this.engine) return;
+    for (const seat of this.engine.pendingClaimants()) {
+      try {
+        this.engine.apply({ type: 'pass', seat });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   lobby(): LobbyState {
     return {
       table: this.id,

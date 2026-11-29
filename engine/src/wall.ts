@@ -91,6 +91,11 @@ export class Wall {
     return this.liveRemaining() === 0;
   }
 
+  /** True while a rinshan tile is still available (fewer than 4 kans made). */
+  canRinshan(): boolean {
+    return this.kanCount < 4;
+  }
+
   /**
    * Draw a replacement tile after a kan. Caller is responsible for reveal timing
    * of the new kan-dora per rules (ankan: immediate; minkan/kakan: after discard).

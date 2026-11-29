@@ -13,7 +13,7 @@
  */
 
 import { Wall, type WallTile } from '../wall.js';
-import { countsOf, isSuited, rankOf } from '../tiles.js';
+import { countsOf, isSuited, isWind, rankOf, YAOCHUU_KINDS } from '../tiles.js';
 import { isAgari, shanten } from '../shanten.js';
 import { scoreHand } from '../score.js';
 import type { CalledMeld, ScoreInput } from '../types.js';
@@ -100,6 +100,7 @@ export class GameEngine {
       rinshan: false,
       pendingKanDora: false,
       furitenLock: [false, false, false, false],
+      pendingAbort: null,
     };
     s.phase = 'playing';
     this.pendingRiichi = null;
@@ -120,9 +121,13 @@ export class GameEngine {
 
   private wall!: Wall;
 
+  private canKan(): boolean {
+    return this.wall.liveRemaining() > 0 && this.wall.canRinshan();
+  }
+
   private drawFor(seat: number): GameEvent[] {
     const h = this.state.hand;
-    if (this.wall.liveRemaining() === 0) {
+    if (this.wall.liveRemaining() <= 0) {
       return this.exhaustiveDraw();
     }
     const t = this.wall.draw();
@@ -225,6 +230,8 @@ export class GameEngine {
       const counts = countsOf(hand.map((t) => t.kind));
       // tsumo
       if (h.drawn && this.canWin(seat, h.drawn.kind, true)) out.push({ type: 'tsumo', seat });
+      // kyuushu kyuuhai: first uninterrupted turn with 9+ distinct terminals/honors
+      if (this.canKyuushu(seat)) out.push({ type: 'kyuushu', seat });
       // discards (if riichi, only the drawn tile unless just declared)
       if (h.riichi[seat]) {
         if (h.drawn) out.push({ type: 'discard', seat, tileId: h.drawn.id });
@@ -238,13 +245,13 @@ export class GameEngine {
         }
       }
       // ankan
-      for (let k = 0; k < 34; k++) {
-        if (counts[k]! === 4 && !h.riichi[seat]) out.push({ type: 'ankan', seat, kind: k });
-      }
-      // kakan (upgrade existing pon)
-      for (const m of h.melds[seat]!) {
-        if (m.type === 'pon' && counts[m.low]! >= 1 && !h.riichi[seat]) {
-          out.push({ type: 'kakan', seat, kind: m.low });
+      if (this.canKan() && !h.riichi[seat]) {
+        for (let k = 0; k < 34; k++) {
+          if (counts[k]! === 4) out.push({ type: 'ankan', seat, kind: k });
+        }
+        // kakan (upgrade existing pon)
+        for (const m of h.melds[seat]!) {
+          if (m.type === 'pon' && counts[m.low]! >= 1) out.push({ type: 'kakan', seat, kind: m.low });
         }
       }
     } else if (h.sub === 'claim' && h.claims?.eligible.has(seat) && !h.claims.responses.has(seat)) {
@@ -279,6 +286,8 @@ export class GameEngine {
         return this.doDiscard(action.seat, action.tileId, action.riichi ?? false);
       case 'tsumo':
         return this.doTsumo(action.seat);
+      case 'kyuushu':
+        return this.doKyuushu(action.seat);
       case 'ankan':
         return this.doAnkan(action.seat, action.kind);
       case 'kakan':
@@ -346,10 +355,24 @@ export class GameEngine {
     if (this.pendingRiichi !== null) {
       events.push(...this.acceptRiichi(this.pendingRiichi));
       this.pendingRiichi = null;
+      if (h.riichi.every(Boolean)) {
+        events.push(...this.endHand(this.abortResult('four riichi')));
+        return events;
+      }
     }
     h.claims = null;
     const from = h.lastDiscard!.seat;
     h.lastDiscard = null;
+    // suukaikan: 4th kan by different players aborts after this discard
+    if (h.pendingAbort) {
+      events.push(...this.endHand(this.abortResult(h.pendingAbort)));
+      return events;
+    }
+    // suufon renda: four identical opening wind discards
+    if (this.fourWindAbort()) {
+      events.push(...this.endHand(this.abortResult('four winds')));
+      return events;
+    }
     events.push(...this.drawFor((from + 1) % 4));
     return events;
   }
@@ -521,6 +544,7 @@ export class GameEngine {
       kind = 'chi';
     }
     h.melds[seat]!.push(meld);
+    if (caller.type === 'daiminkan') this.checkSuukaikan();
     h.claims = null;
     h.lastDiscard = null;
     sortHand(hand);
@@ -565,6 +589,7 @@ export class GameEngine {
       low: kind,
       aka: used.filter((t) => t.red).length,
     });
+    this.checkSuukaikan();
     h.firstGoAround = false;
     h.ippatsu = [false, false, false, false];
     const rt = this.wall.drawRinshan();
@@ -616,6 +641,7 @@ export class GameEngine {
     pon.type = 'minkan';
     pon.tiles = [kind, kind, kind, kind];
     pon.aka = (pon.aka ?? 0) + (added.red ? 1 : 0);
+    this.checkSuukaikan();
     h.firstGoAround = false;
     h.ippatsu = [false, false, false, false];
     const rt = this.wall.drawRinshan();
@@ -657,6 +683,48 @@ export class GameEngine {
       deltas,
       renchan: seat === this.state.dealer,
     });
+  }
+
+  private canKyuushu(seat: number): boolean {
+    const h = this.state.hand;
+    if (h.sub !== 'action' || h.turn !== seat || !h.drawn) return false;
+    if (!h.firstGoAround || h.discardCount[seat]! !== 0 || h.melds[seat]!.length > 0) return false;
+    const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+    let distinct = 0;
+    for (const k of YAOCHUU_KINDS) if (counts[k]! > 0) distinct++;
+    return distinct >= 9;
+  }
+
+  private doKyuushu(seat: number): GameEvent[] {
+    if (!this.canKyuushu(seat)) throw new Error('cannot declare kyuushu kyuuhai');
+    return this.endHand(this.abortResult('kyuushu kyuuhai'));
+  }
+
+  /** Arm a suukaikan (four-kan) abort when a 4th kan is made by 2+ players. */
+  private checkSuukaikan(): void {
+    const h = this.state.hand;
+    let total = 0;
+    const seatsWithKan = new Set<number>();
+    for (let s = 0; s < 4; s++) {
+      for (const m of h.melds[s]!) {
+        if (m.type === 'ankan' || m.type === 'minkan') {
+          total++;
+          seatsWithKan.add(s);
+        }
+      }
+    }
+    if (total === 4 && seatsWithKan.size >= 2) h.pendingAbort = 'four kans';
+  }
+
+  /** Suufon renda: all four opening discards are the same wind, uninterrupted. */
+  private fourWindAbort(): boolean {
+    const h = this.state.hand;
+    if (!h.firstGoAround || !h.discardCount.every((c) => c === 1)) return false;
+    const firsts = h.discards.map((d) => d[0]);
+    if (firsts.some((f) => !f)) return false;
+    const k = firsts[0]!.kind;
+    if (!isWind(k)) return false;
+    return firsts.every((f) => f!.kind === k);
   }
 
   private ronResult(rons: number[], tile: WallTile, from: number): HandResult {
@@ -840,7 +908,7 @@ export class GameEngine {
       if (this.canWin(seat, kind, false)) kinds.push('ron');
       // pon / daiminkan (not while in riichi)
       if (!h.riichi[seat]) {
-        if (counts[kind]! >= 3) kinds.push('daiminkan');
+        if (counts[kind]! >= 3 && this.canKan()) kinds.push('daiminkan');
         if (counts[kind]! >= 2) kinds.push('pon');
         // chi: only shimocha (seat right after discarder) and suited
         if (seat === (from + 1) % 4 && isSuited(kind) && this.chiOptions(seat, kind).length > 0) {

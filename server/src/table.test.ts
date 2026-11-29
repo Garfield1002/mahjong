@@ -62,6 +62,28 @@ describe('Table', () => {
     expect(t.applyAction((turn + 1) % 4, discard)).toMatch(/another seat/);
   });
 
+  it('auto-passes an open claim window (claim-timer behaviour)', () => {
+    const t = new Table('abc');
+    joinFour(t);
+    t.start();
+    const eng = t.engine!;
+    // discard first-legal until a claim window opens
+    let opened = false;
+    for (let i = 0; i < 3000 && eng.getState().phase === 'playing'; i++) {
+      const h = eng.getState().hand;
+      if (h.sub === 'claim') {
+        opened = true;
+        break;
+      }
+      const d = eng.legalActions(h.turn).find((a) => a.type === 'discard')!;
+      t.applyAction(h.turn, d);
+    }
+    expect(opened).toBe(true);
+    // nobody responded; the timeout handler must resolve the window
+    t.autoPassClaims();
+    expect(eng.getState().hand.sub).not.toBe('claim');
+  });
+
   it('reconnects by token to the same seat', () => {
     const t = new Table('abc');
     const { ws, res } = joinFour(t);

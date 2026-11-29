@@ -88,6 +88,153 @@ describe('scoreHand', () => {
     );
   });
 
+  it('scores sanshoku doujun + pinfu (closed ron, 3 han 30 fu = 3900)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('234m 678m 234p 234s 99s'),
+      winTile: kindOf('m', 8),
+      winType: 'ron',
+    } as ScoreInput);
+    expect(names(r)).toEqual(expect.arrayContaining(['Sanshoku doujun', 'Pinfu']));
+    expect(r.han).toBe(3);
+    expect(r.fu).toBe(30);
+    expect(r.points).toBe(3900);
+  });
+
+  it('scores ittsuu + pinfu (closed ron, 3 han 30 fu = 3900)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('123m 456m 789m 234p 99s'),
+      winTile: kindOf('p', 2),
+      winType: 'ron',
+    } as ScoreInput);
+    expect(names(r)).toEqual(expect.arrayContaining(['Ittsuu', 'Pinfu']));
+    expect(r.han).toBe(3);
+  });
+
+  it('scores junchan + sanshoku + pinfu as haneman (6 han = 12000)', () => {
+    // 78m winning on 9m is ryanmen (6-9 wait), so pinfu applies: 3 + 2 + 1 = 6 han
+    const r = scoreHand({
+      ...base,
+      concealed: counts('123m 789m 123p 123s 99p'),
+      winTile: kindOf('m', 9),
+      winType: 'ron',
+    } as ScoreInput);
+    expect(names(r)).toEqual(expect.arrayContaining(['Junchan', 'Sanshoku doujun', 'Pinfu']));
+    expect(r.han).toBe(6);
+    expect(r.limit).toBe('Haneman');
+    expect(r.points).toBe(12000);
+  });
+
+  it('scores chinitsu + pinfu as haneman (7 han = 12000)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('123m 345m 567m 789m 99m'),
+      winTile: kindOf('m', 3),
+      winType: 'ron',
+    } as ScoreInput);
+    expect(names(r)).toEqual(expect.arrayContaining(['Chinitsu', 'Pinfu']));
+    expect(r.han).toBe(7);
+    expect(r.limit).toBe('Haneman');
+    expect(r.points).toBe(12000);
+  });
+
+  it('scores chiitoitsu + tanyao + tsumo (4 han 25 fu = 6400)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('22m 33m 44p 55p 66s 77s 88s'),
+      winTile: kindOf('s', 8),
+      winType: 'tsumo',
+    } as ScoreInput);
+    expect(names(r)).toEqual(expect.arrayContaining(['Chiitoitsu', 'Tanyao', 'Menzen tsumo']));
+    expect(r.han).toBe(4);
+    expect(r.fu).toBe(25);
+    expect(r.points).toBe(6400);
+  });
+
+  it('scores toitoi + sanankou, capped to mangan with kiriage off (4 han 50 fu = 8000)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('111m 333m 555s 77z'),
+      melds: [{ type: 'pon', tiles: [kindOf('p', 9), kindOf('p', 9), kindOf('p', 9)], low: kindOf('p', 9) }],
+      winTile: kindOf('m', 1),
+      winType: 'tsumo',
+    } as ScoreInput);
+    expect(names(r)).toEqual(expect.arrayContaining(['Toitoi', 'Sanankou']));
+    expect(r.han).toBe(4);
+    expect(r.limit).toBe('Mangan');
+    expect(r.points).toBe(8000);
+  });
+
+  it('scores honitsu + yakuhai (closed ron, 4 han 40 fu = mangan 8000)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('123m 345m 678m 22m 555z'),
+      winTile: kindOf('z', 5),
+      winType: 'ron',
+      doraIndicators: [],
+    } as ScoreInput);
+    expect(names(r)).toContain('Honitsu');
+    expect(names(r).some((n) => n.startsWith('Yakuhai'))).toBe(true);
+    expect(r.han).toBe(4);
+    expect(r.limit).toBe('Mangan');
+  });
+
+  it('scores shousangen + two yakuhai (open, 4 han)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('123m 456p 77z'),
+      melds: [
+        { type: 'pon', tiles: [31, 31, 31], low: 31 },
+        { type: 'pon', tiles: [32, 32, 32], low: 32 },
+      ],
+      winTile: kindOf('m', 3),
+      winType: 'ron',
+      doraIndicators: [],
+    } as ScoreInput);
+    expect(names(r)).toContain('Shousangen');
+    expect(names(r).filter((n) => n.startsWith('Yakuhai')).length).toBe(2);
+    expect(r.han).toBe(4);
+  });
+
+  it('scores daisangen as a yakuman (non-dealer ron = 32000)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('555z 666z 777z 234p 11m'),
+      winTile: kindOf('p', 2),
+      winType: 'ron',
+    } as ScoreInput);
+    expect(r.yakuman).toBe(1);
+    expect(names(r)).toContain('Daisangen');
+    expect(r.points).toBe(32000);
+  });
+
+  it('scores tsuuiisou + daisangen as a double yakuman (64000)', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('111z 555z 666z 777z 22z'),
+      winTile: kindOf('z', 1),
+      winType: 'ron',
+    } as ScoreInput);
+    expect(r.yakuman).toBe(2);
+    expect(names(r)).toEqual(expect.arrayContaining(['Tsuuiisou', 'Daisangen']));
+    expect(r.points).toBe(64000);
+  });
+
+  it('counts dora + aka together into han', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('234m 678m 234p 234s 99s'),
+      winTile: kindOf('m', 8),
+      winType: 'ron',
+      aka: 1,
+      doraIndicators: [kindOf('m', 1)], // -> 2m dora, hand has one 2m
+    } as ScoreInput);
+    const dora = r.yaku.find((y) => y.name === 'Dora');
+    expect(dora?.han).toBe(2); // 1 dora + 1 aka
+    expect(r.han).toBe(5); // sanshoku(2) + pinfu(1) + dora(2)
+  });
+
   it('rejects a yakuless open hand (dora alone is not a yaku)', () => {
     const r = scoreHand({
       ...base,
