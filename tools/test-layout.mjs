@@ -79,10 +79,10 @@ let m = {};
 while (Date.now() - t0 < 30000) {
   await page.waitForTimeout(400);
   m = {
-    self: await measure('.pb .slot'),
-    top: await measure('.pt .slot'),
-    left: await measure('.pl .slot'),
-    right: await measure('.pr .slot'),
+    self: await measure('.area.you .slot'),
+    top: await measure('.area.top .slot'),
+    left: await measure('.area.left .slot'),
+    right: await measure('.area.right .slot'),
   };
   if (m.self.count >= 6 && m.left.count >= 6 && m.right.count >= 6 && m.top.count >= 6) break;
   if (errors.length) break;

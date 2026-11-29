@@ -58,9 +58,13 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--mws:{z(118)}px;--mh:{z(100)}px;--side-len:{z(300)}px">
-      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} orient="down" /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
-      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} orient="left" /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
+    <div class="square" style="--wm:374px;--hm:92px">
+      <!-- one identical play area per seat; sides are the same rectangle rotated
+           90, toimen 180. Discards sit top-right with melds inline to their right. -->
+      <div class="area you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(130)} /></div>
+      <div class="area top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(130)} /></div>
+      <div class="area left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(130)} /></div>
+      <div class="area right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(130)} /></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -104,8 +108,6 @@
         </div>
       </div>
 
-      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} orient="right" /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(84)} /></div></div>
-      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} orient="up" /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(84)} /></div></div>
     </div>
   </div>
 
@@ -248,69 +250,59 @@
     mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  /* The mat is a tall rectangle. Top & bottom play areas stretch the FULL WIDTH;
-     left & right are equal vertical rectangles (same shape, rotated) in the band
-     between them. Mirror-symmetric — NOT four blocks pinwheeled around a square. */
   .square {
     position: relative;
     z-index: 1;
     width: 100%;
     height: 100%;
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas:
-      'pt pt pt'
-      'pl hub pr'
-      'pb pb pb';
+  }
+  /* ONE play-area rectangle (--wm × --hm), rendered identically for every seat and
+     rotated into place: you 0, toimen 180, left +90, right -90. Discards sit in the
+     rectangle's top-right with the open melds inline to their right. */
+  .area {
+    position: absolute;
+    box-sizing: border-box;
+    width: var(--wm);
+    height: var(--hm);
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start; /* top of the rectangle */
+    justify-content: flex-end; /* right of the rectangle: discards | melds */
     gap: 6px;
-    place-items: stretch;
-  }
-  @media (min-width: 760px) {
-    .board {
-      width: min(100%, 520px);
-      height: min(74vh, 680px);
-    }
-  }
-  /* soft rectangular play areas — a fill, not a hard outline */
-  .pt, .pb, .pl, .pr {
+    padding: 5px 7px;
     background: #0000002b;
     border-radius: 14px;
+    overflow: hidden;
   }
-  /* every bar places its pond block in its own TOP-RIGHT corner. The tiles are
-     rotated per seat inside the Pond (individually), so no whole-block rotation
-     is needed here — the sides just stack into vertical columns. */
-  .pt, .pb, .pl, .pr {
-    display: flex;
-    align-items: flex-start; /* top */
-    justify-content: flex-end; /* right */
+  .area.you {
+    left: 50%;
+    bottom: 4px;
+    transform: translateX(-50%);
   }
-  .pt, .pb {
-    grid-column: 1 / -1;
-    width: 100%;
-    min-height: var(--mh);
+  .area.top {
+    left: 50%;
+    top: 4px;
+    transform: translateX(-50%) rotate(180deg);
   }
-  .pt { grid-area: pt; }
-  .pb { grid-area: pb; }
-  .pl, .pr {
-    width: var(--mws);
-    align-self: stretch;
+  /* the sides are the same rectangle stood on end: rotate about centre, then
+     slide so the (now vertical) bar hugs the left/right edge, centred vertically */
+  .area.left {
+    top: 50%;
+    left: 0;
+    transform: translate(calc(var(--hm) / 2 - var(--wm) / 2), calc(-1 * var(--hm) / 2)) rotate(90deg);
   }
-  .pl { grid-area: pl; }
-  .pr { grid-area: pr; }
-  .rotor {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-    padding: 2px;
+  .area.right {
+    top: 50%;
+    right: 0;
+    transform: translate(calc(var(--wm) / 2 - var(--hm) / 2), calc(-1 * var(--hm) / 2)) rotate(-90deg);
   }
 
   /* ---- central scoreboard hub: a flat compass plate ---- */
   .hub {
-    grid-area: hub;
-    align-self: center; /* compact in the open centre — don't stretch to fill the band */
-    justify-self: center;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
     display: flex;
     flex-direction: column;
     align-items: stretch;
