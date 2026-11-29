@@ -130,12 +130,13 @@ export const demoResult: PlayerView = {
         concealed: [
           { kind: 1, red: false }, { kind: 2, red: false }, { kind: 3, red: false },
           { kind: 11, red: false }, { kind: 12, red: false }, { kind: 13, red: false },
-          { kind: 19, red: false }, { kind: 20, red: false }, { kind: 21, red: false },
-          { kind: 22, red: false }, { kind: 23, red: false },
-          { kind: 6, red: false }, { kind: 6, red: false },
+          { kind: 6, red: false },
         ],
         winTile: { kind: 6, red: false },
-        melds: [],
+        melds: [
+          { type: 'ankan', tiles: [30, 30, 30, 30], low: 30, aka: 0 },
+          { type: 'pon', tiles: [32, 32, 32], low: 32, aka: 0, from: 2, takenKind: 32 },
+        ],
         score: {
           agari: true,
           yaku: [

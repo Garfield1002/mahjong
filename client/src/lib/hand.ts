@@ -6,6 +6,10 @@ import type { TileView } from '@mahjong/engine';
 /** tile ids in the player's preferred order; null = auto-sort by kind */
 export const handOrder = writable<number[] | null>(null);
 
+/** true while a hand tile is being dragged out over the mat (ready to discard),
+ * so the table can light up the drop zone */
+export const discardArmed = writable(false);
+
 export function resetOrder(): void {
   handOrder.set(null);
 }

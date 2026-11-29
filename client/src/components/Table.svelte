@@ -5,6 +5,7 @@
   import Tile from './Tile.svelte';
   import { windName } from '../lib/tiles';
   import { uiScale } from '../lib/ui';
+  import { discardArmed } from '../lib/hand';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
@@ -33,7 +34,7 @@
 </script>
 
 <div class="wrap">
-  <div class="board">
+  <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
     <div class="square">
       <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} /></div></div>
@@ -46,10 +47,12 @@
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
         </div>
         <div class="hmid">
-          <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
-            <span class="w" class:dealer={left === view.dealer}>{seatLetter(left)}</span>
-            <span class="n">{seatOf(left).name}</span>
-            <span class="s">{seatOf(left).score.toLocaleString()}</span>
+          <div class="plane">
+            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
+              <span class="w" class:dealer={left === view.dealer}>{seatLetter(left)}</span>
+              <span class="n">{seatOf(left).name}</span>
+              <span class="s">{seatOf(left).score.toLocaleString()}</span>
+            </div>
           </div>
           <div class="core">
             <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
@@ -64,10 +67,12 @@
               </div>
             {/if}
           </div>
-          <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
-            <span class="w" class:dealer={right === view.dealer}>{seatLetter(right)}</span>
-            <span class="n">{seatOf(right).name}</span>
-            <span class="s">{seatOf(right).score.toLocaleString()}</span>
+          <div class="plane">
+            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
+              <span class="w" class:dealer={right === view.dealer}>{seatLetter(right)}</span>
+              <span class="n">{seatOf(right).name}</span>
+              <span class="s">{seatOf(right).score.toLocaleString()}</span>
+            </div>
           </div>
         </div>
         <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi} style="--tone:{TONES.you}">
@@ -104,24 +109,37 @@
           {@const r = view.lastResult}
           {#if r.type === 'win'}
             {#each r.wins as w}
+              {@const open = (w.melds ?? []).filter((m) => m.type !== 'ankan').length > 0}
               <div class="win">
                 <div class="whorow">
                   <span class="stamp" class:ron={!w.tsumo}>{w.tsumo ? 'TSUMO' : 'RON'}</span>
                   <span class="who">{seatOf(w.seat).name}</span>
+                  {#if !w.tsumo}<span class="fromn">off {seatOf(w.from).name}</span>{/if}
+                  <span class="hclass">{open ? 'open' : 'closed'}</span>
                 </div>
                 {#if w.concealed}
                   <div class="winhand">
-                    {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={24} /></span>{/each}
                     {#each w.concealed as t}<Tile kind={t.kind} red={t.red} size={26} />{/each}
                     <span class="wtile"><Tile kind={w.winTile.kind} red={w.winTile.red} size={26} /></span>
+                    {#if (w.melds ?? []).length}
+                      <span class="wsep"></span>
+                      {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={24} reveal /></span>{/each}
+                    {/if}
                   </div>
                 {/if}
+                <div class="dorarow">
+                  <span class="dlabel">Dora</span>
+                  {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={22} />{/each}
+                </div>
                 <div class="ledger">
                   {#each w.score.yaku as y}
                     <div class="lrow"><span class="ly">{y.name}</span><span class="dots"></span><span class="lh">{y.han}<small>han</small></span></div>
                   {/each}
                 </div>
-                <div class="limit">{w.score.limit ? w.score.limit : `${w.score.han} han · ${w.score.fu} fu`}</div>
+                <div class="scoreline">
+                  <span class="sl-hf">{w.score.han} han · {w.score.fu} fu</span>
+                  {#if w.score.limit}<span class="sl-limit">{w.score.limit}</span>{/if}
+                </div>
                 <div class="hero">{w.score.points.toLocaleString()}<span class="pts">pts</span></div>
               </div>
             {/each}
@@ -177,6 +195,13 @@
       0 14px 40px #0008;
     min-height: 0;
     overflow: hidden;
+    transition: box-shadow 0.12s ease;
+  }
+  /* lit while a tile is dragged over the mat, ready to be discarded */
+  .board.droptarget {
+    box-shadow: inset 0 0 70px #0006, inset 0 0 160px #00000055,
+      inset 0 0 0 2px color-mix(in srgb, var(--accent) 85%, transparent),
+      inset 0 0 60px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 40px #0008;
   }
   /* faint fabric grain so the surface reads as felt, not a flat gradient */
   .board::before {
@@ -290,6 +315,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+    min-height: 104px;
   }
   .pseat {
     display: flex;
@@ -303,14 +329,26 @@
   .pseat.b {
     justify-content: center;
   }
+  /* left/right seats: rotated to face their player, centred in a narrow lane */
+  .plane {
+    position: relative;
+    width: 24px;
+    flex: none;
+    align-self: stretch;
+  }
   .pseat.l,
   .pseat.r {
-    flex: none;
-    width: 46px;
-    flex-direction: column;
-    gap: 1px;
-    padding: 3px 2px;
-    text-align: center;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .pseat.l {
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .pseat.r {
+    transform: translate(-50%, -50%) rotate(-90deg);
   }
   /* seat position badge: E / S / W / N, tinted to the player's tone */
   .pseat .w {
@@ -462,6 +500,18 @@
     box-shadow: 0 2px 10px #d8443f55;
   }
   .who { font-weight: 800; font-size: 16px; }
+  .fromn { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .hclass {
+    margin-left: auto;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #cfe0d8;
+    border: 1px solid #ffffff2b;
+    border-radius: 999px;
+    padding: 2px 9px;
+  }
   .winhand {
     display: flex;
     flex-wrap: wrap;
@@ -472,6 +522,12 @@
     border-radius: 12px;
     background: #0c1813;
     box-shadow: inset 0 1px 0 #ffffff0d;
+  }
+  .wsep {
+    width: 1px;
+    align-self: stretch;
+    margin: 2px 6px;
+    background: #ffffff1f;
   }
   .wmeld {
     margin-right: 6px;
@@ -497,8 +553,28 @@
   .dots { flex: 1; border-bottom: 1px dotted #ffffff33; transform: translateY(-3px); }
   .lh { color: #cfe0d8; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .lh small { font-size: 10px; font-weight: 600; opacity: 0.6; margin-left: 2px; }
-  .limit {
+  .dorarow {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 10px 0 2px;
+  }
+  .dlabel {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-right: 4px;
+  }
+  .scoreline {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     margin-top: 10px;
+  }
+  .sl-hf { font-size: 14px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .sl-limit {
     font-size: 12px;
     font-weight: 800;
     letter-spacing: 2px;

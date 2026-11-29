@@ -47,7 +47,7 @@ function pushEvent(ev: GameEvent): void {
   if (!t) return;
   const toast = t;
   toasts.update((list) => [...list, toast].slice(-4));
-  setTimeout(() => toasts.update((list) => list.filter((x) => x.id !== toast.id)), 3600);
+  setTimeout(() => toasts.update((list) => list.filter((x) => x.id !== toast.id)), 2000);
 }
 
 let ws: WebSocket | null = null;

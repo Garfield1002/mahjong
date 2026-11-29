@@ -1,7 +1,7 @@
 <script lang="ts">
   import Tile from './Tile.svelte';
   import { auto, queuedDiscard } from '../lib/auto';
-  import { handOrder, orderConcealed, resetOrder } from '../lib/hand';
+  import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
@@ -24,50 +24,59 @@
     ? Math.max(40, Math.min(56, Math.floor((handW - (COLS - 1) * 4 - 20) / COLS)))
     : 46;
 
-  // drag a tile UP to discard it; drag sideways to rearrange
+  // drag a tile out onto the mat (any direction) to discard it; the tile follows
+  // the finger and arms once it clears the hand. drag sideways within the hand to
+  // rearrange.
   let handEl: HTMLElement;
   let dragId: number | null = null;
   let dragMoved = false;
-  let vertical = false; // current gesture is a discard (upward) drag
-  let liftPx = 0; // how far the tile is lifted out of the hand
+  let overMat = false; // lifted clear of the hand → release will discard
+  let dx = 0;
+  let dy = 0;
   let startX = 0;
   let startY = 0;
-  const LIFT_DISCARD = 38; // px dragged up to commit a discard
+  let handTop = 0;
 
   function pointerDown(e: PointerEvent, id: number) {
     if (!tileEnabled(id)) return;
     dragId = id;
     dragMoved = false;
-    vertical = false;
-    liftPx = 0;
+    overMat = false;
+    dx = 0;
+    dy = 0;
     startX = e.clientX;
     startY = e.clientY;
+    handTop = handEl?.getBoundingClientRect().top ?? 0;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   }
   function pointerMove(e: PointerEvent) {
     if (dragId == null) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
+    dx = e.clientX - startX;
+    dy = e.clientY - startY;
     if (!dragMoved && Math.hypot(dx, dy) < 7) return;
     dragMoved = true;
-    if (isMyTurn && Math.abs(dy) >= Math.abs(dx)) {
-      vertical = true;
-      liftPx = Math.max(0, -dy);
+    // an upward pull is a discard intent (never reorder); a sideways drag reorders
+    const pulling = isMyTurn && dy < 0 && Math.abs(dy) >= Math.abs(dx);
+    if (pulling) {
+      overMat = e.clientY < handTop + 4; // lifted up out of the hand → onto the mat
+      discardArmed.set(overMat);
     } else {
-      vertical = false;
-      liftPx = 0;
+      overMat = false;
+      discardArmed.set(false);
       reorderTo(e.clientX);
     }
   }
   function pointerUp() {
     if (dragId != null) {
-      if (vertical && isMyTurn && liftPx > LIFT_DISCARD) discardTile(dragId);
+      if (overMat && isMyTurn) discardTile(dragId);
       else if (!dragMoved && !isMyTurn) queuedDiscard.update((q) => (q === dragId ? null : dragId));
     }
     dragId = null;
     dragMoved = false;
-    vertical = false;
-    liftPx = 0;
+    overMat = false;
+    dx = 0;
+    dy = 0;
+    discardArmed.set(false);
   }
   function discardTile(id: number) {
     if (riichiArmed && riichiTiles.has(id)) {
@@ -215,8 +224,6 @@
 
   {#if $queuedDiscard != null}
     <div class="premove">premove set · tap again to cancel</div>
-  {:else if isMyTurn && !showCalls}
-    <div class="hint">drag a tile up to discard</div>
   {/if}
 
   <div class="hand" bind:this={handEl} bind:clientWidth={handW}>
@@ -225,9 +232,9 @@
         class="slot"
         class:premove={$queuedDiscard === t.id}
         class:dragging={dragId === t.id}
-        class:armed={dragId === t.id && vertical && liftPx > LIFT_DISCARD}
+        class:armed={dragId === t.id && overMat}
         data-tid={t.id}
-        style={dragId === t.id && vertical ? `transform:translateY(${-liftPx}px)` : ''}
+        style={dragId === t.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}
         on:pointerdown={(e) => pointerDown(e, t.id)}
         on:pointermove={pointerMove}
         on:pointerup={pointerUp}
@@ -241,8 +248,8 @@
         class="slot drawn"
         class:premove={$queuedDiscard === drawn.id}
         class:dragging={dragId === drawn.id}
-        class:armed={dragId === drawn.id && vertical && liftPx > LIFT_DISCARD}
-        style={dragId === drawn.id && vertical ? `transform:translateY(${-liftPx}px)` : ''}
+        class:armed={dragId === drawn.id && overMat}
+        style={dragId === drawn.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}
         on:pointerdown={(e) => pointerDown(e, drawn.id)}
         on:pointermove={pointerMove}
         on:pointerup={pointerUp}
@@ -431,14 +438,14 @@
     row-gap: 6px;
   }
   .slot {
+    position: relative;
     touch-action: none;
     line-height: 0;
     border-radius: 8px;
     transition: transform 0.08s ease;
   }
   .slot.dragging {
-    transform: translateY(-6px) scale(1.04);
-    z-index: 5;
+    z-index: 60;
     transition: none; /* follow the finger without lag while dragging */
   }
   /* lifted far enough to discard on release */

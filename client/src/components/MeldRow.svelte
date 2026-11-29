@@ -5,6 +5,7 @@
   export let melds: CalledMeld[] = [];
   export let size = 18;
   export let owner = 0; // seat that owns these melds, to orient the called tile
+  export let reveal = false; // show concealed-kan tiles face-up (win display)
 
   $: h = Math.round(size * (4 / 3));
 
@@ -15,7 +16,7 @@
   // (kamicha), middle = across (toimen), right = from the right (shimocha).
   function cells(m: CalledMeld): Cell[] {
     if (m.type === 'ankan') {
-      return m.tiles.map((k, i) => ({ kind: k, side: false, back: i === 0 || i === 3 }));
+      return m.tiles.map((k, i) => ({ kind: k, side: false, back: !reveal && (i === 0 || i === 3) }));
     }
     if (m.from === undefined || m.takenKind === undefined) {
       return m.tiles.map((k) => ({ kind: k, side: false }));
