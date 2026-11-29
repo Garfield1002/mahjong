@@ -4,12 +4,19 @@
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext } from './lib/net';
-  import { installAutoPlay } from './lib/auto';
+  import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
+  import { handOrder } from './lib/hand';
   import { installScale } from './lib/ui';
 
   onMount(() => {
     installScale();
     if (!isDemo) installAutoPlay();
+    if (demoKind === 'features') {
+      // showcase the interactive features for review/screenshots
+      auto.set({ win: true, passCalls: false, tsumogiri: true });
+      queuedDiscard.set(111); // a 2p tile pre-selected as a premove
+      handOrder.set([108, 107, 106, 105, 104, 103, 102, 101, 100, 109, 110, 111, 112]);
+    }
   });
 
   const params = new URLSearchParams(location.search);
