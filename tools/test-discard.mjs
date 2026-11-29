@@ -32,7 +32,7 @@ await page.click('button.big');
 
 const fails = [];
 const handCount = () => page.locator('.hand .slot').count();
-const myPond = () => page.locator('.pb .slot').count();
+const myPond = () => page.locator('.area.you .slot').count();
 
 // wait until it's my turn with a fresh draw (dealer opens): 14 tiles in hand
 async function waitMyDraw(timeout = 8000) {

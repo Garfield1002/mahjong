@@ -58,7 +58,7 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--wm:374px;--hm:92px">
+    <div class="square" style="--wm:376px;--hm:104px">
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
       <div class="area you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(130)} /></div>
@@ -267,9 +267,9 @@
     display: flex;
     flex-direction: row;
     align-items: flex-start; /* top of the rectangle */
-    justify-content: flex-end; /* right of the rectangle: discards | melds */
-    gap: 6px;
-    padding: 5px 7px;
+    justify-content: space-between; /* discards on the left, melds on the right */
+    gap: 10px;
+    padding: 7px 12px;
     background: #0000002b;
     border-radius: 14px;
     overflow: hidden;
