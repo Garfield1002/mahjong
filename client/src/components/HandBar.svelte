@@ -1,6 +1,7 @@
 <script lang="ts">
   import Tile from './Tile.svelte';
   import { auto, queuedDiscard } from '../lib/auto';
+  import { handOrder, orderConcealed, resetOrder } from '../lib/hand';
   import { uiScale } from '../lib/ui';
   import type { PlayerView, Action } from '@mahjong/shared';
 
@@ -15,8 +16,54 @@
   $: self = view.seats.find((s) => s.seat === view.you);
   $: hand = self?.hand ?? [];
   $: drawnId = self?.drawnId;
-  $: ordered = [...hand].filter((t) => t.id !== drawnId).sort((a, b) => a.kind - b.kind);
+  $: ordered = orderConcealed(hand.filter((t) => t.id !== drawnId), $handOrder);
   $: drawn = hand.find((t) => t.id === drawnId);
+
+  // drag-to-rearrange (and tap-to-act / tap-to-premove)
+  let handEl: HTMLElement;
+  let dragId: number | null = null;
+  let dragMoved = false;
+  let startX = 0;
+
+  function pointerDown(e: PointerEvent, id: number) {
+    if (!tileEnabled(id)) return;
+    dragId = id;
+    dragMoved = false;
+    startX = e.clientX;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  }
+  function pointerMove(e: PointerEvent) {
+    if (dragId == null) return;
+    if (!dragMoved && Math.abs(e.clientX - startX) < 8) return;
+    dragMoved = true;
+    reorderTo(e.clientX);
+  }
+  function pointerUp() {
+    if (dragId != null && !dragMoved) tapTile(dragId);
+    dragId = null;
+    dragMoved = false;
+  }
+  function reorderTo(clientX: number) {
+    if (!handEl || dragId == null) return;
+    const els = Array.from(handEl.querySelectorAll<HTMLElement>('[data-tid]'));
+    const ids = els.map((el) => Number(el.dataset.tid));
+    const from = ids.indexOf(dragId);
+    if (from < 0) return;
+    let to = els.length;
+    for (let i = 0; i < els.length; i++) {
+      const r = els[i]!.getBoundingClientRect();
+      if (clientX < r.left + r.width / 2) {
+        to = i;
+        break;
+      }
+    }
+    if (to > from) to--;
+    if (to === from || to < 0 || to >= ids.length) return;
+    const arr = [...ids];
+    const [m] = arr.splice(from, 1);
+    arr.splice(to, 0, m!);
+    handOrder.set(arr);
+  }
 
   $: isMyTurn = view.sub === 'action' && view.turn === view.you;
   $: canTsumo = view.legal.some((a) => a.type === 'tsumo');
@@ -86,16 +133,35 @@
     <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>Auto-win</button>
     <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>Auto-pass</button>
     <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>Auto-kiri</button>
-    {#if $queuedDiscard != null}<span class="queued">queued ✓</span>{/if}
+    {#if $handOrder}<button class="achip" on:click={resetOrder} title="reset to auto-sort">↕ Sort</button>{/if}
+    {#if $queuedDiscard != null}<span class="queued">premove ✓</span>{/if}
   </div>
 
-  <div class="hand">
+  <div class="hand" bind:this={handEl}>
     {#each ordered as t (t.id)}
-      <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} on:click={() => tapTile(t.id)} />
+      <div
+        class="slot"
+        class:premove={$queuedDiscard === t.id}
+        class:dragging={dragId === t.id}
+        data-tid={t.id}
+        on:pointerdown={(e) => pointerDown(e, t.id)}
+        on:pointermove={pointerMove}
+        on:pointerup={pointerUp}
+        on:pointercancel={pointerUp}
+      >
+        <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} />
+      </div>
     {/each}
     {#if drawn}
-      <div class="drawn">
-        <Tile kind={drawn.kind} red={drawn.red} size={handSize} clickable={tileEnabled(drawn.id)} selected={$queuedDiscard === drawn.id} on:click={() => tapTile(drawn.id)} />
+      <div
+        class="slot drawn"
+        class:premove={$queuedDiscard === drawn.id}
+        on:pointerdown={(e) => pointerDown(e, drawn.id)}
+        on:pointermove={pointerMove}
+        on:pointerup={pointerUp}
+        on:pointercancel={pointerUp}
+      >
+        <Tile kind={drawn.kind} red={drawn.red} size={handSize} clickable={tileEnabled(drawn.id)} selected={$queuedDiscard === drawn.id} />
       </div>
     {/if}
   </div>
@@ -130,6 +196,20 @@
     justify-content: center;
     flex-wrap: wrap;
     max-width: 100%;
+  }
+  .slot {
+    touch-action: none;
+    line-height: 0;
+    border-radius: 8px;
+    transition: transform 0.08s ease;
+  }
+  .slot.dragging {
+    transform: translateY(-6px) scale(1.04);
+    z-index: 5;
+  }
+  .slot.premove {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .drawn {
     margin-left: 16px;
