@@ -29,6 +29,28 @@
   $: seatLetter = (seat: number) => windName(windKind(seat)).charAt(0); // E/S/W/N
   $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
   $: seatOf = (i: number) => view.seats[i];
+
+  // Place the winning tile IN its sorted spot among the concealed tiles, so it
+  // reads as part of the pair/set it completes instead of floating alone at the
+  // end. The inserted tile is flagged `win` so it still gets the gold highlight.
+  function winHand(concealed: { kind: number; red?: boolean }[], winTile: { kind: number; red?: boolean }) {
+    const tiles = concealed.map((t) => ({ kind: t.kind, red: !!t.red, win: false }));
+    const wk = winTile.kind;
+    const suited = wk < 27;
+    const sameSuit = (k: number) => suited && k < 27 && Math.floor(k / 9) === Math.floor(wk / 9);
+    let at = -1;
+    // 1) right after a matching tile (completes a pair/triplet)
+    for (let i = tiles.length - 1; i >= 0; i--) if (tiles[i]!.kind === wk) { at = i + 1; break; }
+    // 2) else right after a lower neighbour in the same suit (completes a run)
+    if (at < 0) for (let i = tiles.length - 1; i >= 0; i--) {
+      const k = tiles[i]!.kind;
+      if (sameSuit(k) && (k === wk - 1 || k === wk - 2)) { at = i + 1; break; }
+    }
+    // 3) else just sorted into place
+    if (at < 0) { at = tiles.findIndex((t) => t.kind > wk); if (at < 0) at = tiles.length; }
+    tiles.splice(at, 0, { kind: wk, red: !!winTile.red, win: true });
+    return tiles;
+  }
   // only draw the pond's frame once a seat has something in it, so the opening
   // board isn't a ring of empty outlined pills
 </script>
@@ -36,9 +58,9 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square">
-      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(150)} /></div></div>
-      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(150)} /></div></div>
+    <div class="square" style="--mw:{z(226)}px;--mh:{z(104)}px;--off:{z(58)}px">
+      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
+      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -82,8 +104,8 @@
         </div>
       </div>
 
-      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(150)} /></div></div>
-      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(150)} /></div></div>
+      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(84)} /></div></div>
+      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(84)} /></div></div>
     </div>
   </div>
 
@@ -119,8 +141,10 @@
                 </div>
                 {#if w.concealed}
                   <div class="winhand">
-                    {#each w.concealed as t}<Tile kind={t.kind} red={t.red} size={26} />{/each}
-                    <span class="wtile"><Tile kind={w.winTile.kind} red={w.winTile.red} size={26} /></span>
+                    {#each winHand(w.concealed, w.winTile) as t}
+                      {#if t.win}<span class="wtile"><Tile kind={t.kind} red={t.red} size={26} /></span>
+                      {:else}<Tile kind={t.kind} red={t.red} size={26} />{/if}
+                    {/each}
                     {#if (w.melds ?? []).length}
                       <span class="wsep"></span>
                       {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={24} reveal /></span>{/each}
@@ -247,59 +271,57 @@
   .pb { grid-area: pb; align-self: start; }
   .pl { grid-area: pl; justify-self: end; }
   .pr { grid-area: pr; justify-self: start; }
-  /* all four play areas are the same block [discards | melds], just rotated:
-     you 0, right -90, toimen 180, left 90 */
+  /* every player gets the SAME rectangular mat (--mw × --mh); the mat is simply
+     rotated to face its seat: you 0, right -90, toimen 180, left 90 */
   .pt, .pb {
     display: flex;
     justify-content: center;
+    align-items: center;
     width: 100%;
-    min-width: 0;
-    max-width: 100%;
   }
-  /* play area = discards then the open melds inline to the right (same tile size) */
-  .rotor {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 6px;
-  }
-  .rotor.top {
-    transform: rotate(180deg);
-    transform-origin: center;
-  }
-  /* side players: a tall vertical mat; the block is absolutely centred + rotated */
+  /* side lanes are exactly as wide as the rotated mat's footprint (its height),
+     so the left/right mats are the same rectangle as top/bottom, stood on end */
   .pl, .pr {
     position: relative;
-    width: 112px;
+    width: calc(var(--mh) + 6px);
     align-self: stretch;
+  }
+  /* the mat itself: fixed identical size, discards + inline melds centred inside */
+  .rotor {
+    box-sizing: border-box;
+    width: var(--mw);
+    height: var(--mh);
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 5px 7px;
+    background: #00000026;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px #ffffff0e, inset 0 0 26px #00000033;
+    overflow: hidden;
+  }
+  /* pinwheel: each equal mat is shifted along its length so the four interlock
+     around the hub (windmill) instead of overlapping at the corners */
+  .rotor.you {
+    transform: translateX(calc(-1 * var(--off)));
+  }
+  .rotor.top {
+    transform: translateX(var(--off)) rotate(180deg);
+    transform-origin: center;
   }
   .rotor.left,
   .rotor.right {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: max-content; /* don't let the narrow lane squash the pond into a square */
-    align-items: center;
   }
   .rotor.left {
-    transform: translate(-50%, -50%) rotate(90deg);
+    transform: translateY(calc(-1 * var(--off))) translate(-50%, -50%) rotate(90deg);
   }
   .rotor.right {
-    transform: translate(-50%, -50%) rotate(-90deg);
-  }
-  /* the rectangular mat that holds one player's discards + melds */
-  .pondcell {
-    padding: 5px 6px;
-    min-width: 0;
-    max-width: 100%;
-    background: #00000026;
-    border-radius: 12px;
-    box-shadow: inset 0 0 0 1px #ffffff0e, inset 0 0 26px #00000033;
-  }
-  .pt.pondcell, .pb.pondcell {
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    transform: translateY(var(--off)) translate(-50%, -50%) rotate(-90deg);
   }
 
   /* ---- central scoreboard hub: a flat compass plate ---- */
@@ -309,7 +331,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: 5px;
-    width: 176px;
+    width: 164px;
     color: #eef3f0;
     background: radial-gradient(130% 130% at 50% 0%, #19332c8c, #0b1a1596);
     border: 1px solid #ffffff14;
@@ -546,8 +568,8 @@
     padding: 0;
   }
   .wtile {
-    margin-left: 9px;
     line-height: 0;
+    transform: translateY(-3px); /* lift the winning tile a touch, in its group */
   }
   .wtile :global(.tile img) {
     filter: drop-shadow(2px 0 0 var(--gold)) drop-shadow(-2px 0 0 var(--gold))
