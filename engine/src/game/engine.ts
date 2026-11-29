@@ -684,7 +684,15 @@ export class GameEngine {
     }
     deltas[seat]! = -deltas.reduce((a, b) => a + b, 0);
     deltas[seat]! += this.state.riichiSticks * 1000;
-    const win: WinInfo = { seat, from: seat, tsumo: true, score };
+    const win: WinInfo = {
+      seat,
+      from: seat,
+      tsumo: true,
+      score,
+      concealed: h.hands[seat]!.filter((t) => t.id !== h.drawn!.id).map((t) => ({ kind: t.kind, red: t.red })),
+      winTile: { kind: h.drawn.kind, red: h.drawn.red },
+      melds: h.melds[seat]!,
+    };
     return this.endHand({
       type: 'win',
       wins: [win],
@@ -751,7 +759,15 @@ export class GameEngine {
       deltas[from]! -= pay;
       deltas[seat]! += pay;
       if (nearest) deltas[seat]! += s.riichiSticks * 1000;
-      wins.push({ seat, from, tsumo: false, score });
+      wins.push({
+        seat,
+        from,
+        tsumo: false,
+        score,
+        concealed: this.state.hand.hands[seat]!.map((t) => ({ kind: t.kind, red: t.red })),
+        winTile: { kind: tile.kind, red: tile.red },
+        melds: this.state.hand.melds[seat]!,
+      });
     });
     const renchan = rons.includes(s.dealer);
     return { type: 'win', wins, deltas, renchan };

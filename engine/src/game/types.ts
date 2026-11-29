@@ -118,6 +118,10 @@ export interface WinInfo {
   from: number; // discarder, or seat itself for tsumo
   tsumo: boolean;
   score: ScoreResult;
+  /** the winning hand for display: concealed tiles (sorted), the winning tile, and melds */
+  concealed: { kind: number; red: boolean }[];
+  winTile: { kind: number; red: boolean };
+  melds: CalledMeld[];
 }
 
 export interface Standing {

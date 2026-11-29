@@ -106,8 +106,15 @@
           {#each r.wins as w}
             <div class="win">
               <div class="who">{seatOf(w.seat).name} · {w.tsumo ? 'tsumo' : 'ron'}</div>
+              {#if w.concealed}
+                <div class="winhand">
+                  {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={20} /></span>{/each}
+                  {#each w.concealed as t}<Tile kind={t.kind} red={t.red} size={22} />{/each}
+                  <span class="wtile"><Tile kind={w.winTile.kind} red={w.winTile.red} size={22} /></span>
+                </div>
+              {/if}
               <div class="score-line">
-                {#if w.score.limit}{w.score.han} han · {w.score.limit}{:else}{w.score.han} han / {w.score.fu} fu{/if} · {w.score.points.toLocaleString()}
+                {#if w.score.limit}{w.score.han} han · {w.score.limit}{:else}{w.score.han} han / {w.score.fu} fu{/if} · <b>{w.score.points.toLocaleString()}</b>
               </div>
               <div class="yaku">{#each w.score.yaku as y}<span class="chip">{y.name} {y.han}</span>{/each}</div>
             </div>
@@ -392,7 +399,37 @@
   .standings .fp.neg { color: var(--bad); }
   .win { margin: 6px 0 12px; }
   .who { font-weight: 800; font-size: 18px; }
+  .winhand {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    align-items: flex-end;
+    margin: 10px 0;
+    padding: 8px;
+    border-radius: 12px;
+    background: #0c1813;
+    box-shadow: inset 0 1px 0 #ffffff0d;
+  }
+  .wmeld {
+    margin-right: 6px;
+    line-height: 0;
+  }
+  .wmeld :global(.melds) {
+    border-bottom: none;
+    margin: 0;
+    padding: 0;
+  }
+  .wtile {
+    margin-left: 9px;
+    line-height: 0;
+  }
+  .wtile :global(.tile) {
+    outline: 2px solid var(--gold);
+    outline-offset: 1px;
+    border-radius: 7px;
+  }
   .score-line { color: var(--text); margin: 4px 0 8px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .score-line b { font-size: 18px; color: var(--gold); }
   .yaku { display: flex; gap: 5px; flex-wrap: wrap; }
   .yaku .chip {
     background: var(--panel-2);

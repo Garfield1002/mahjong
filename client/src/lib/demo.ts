@@ -115,6 +115,15 @@ export const demoResult: PlayerView = {
         seat: 0,
         from: 1,
         tsumo: false,
+        concealed: [
+          { kind: 1, red: false }, { kind: 2, red: false }, { kind: 3, red: false },
+          { kind: 11, red: false }, { kind: 12, red: false }, { kind: 13, red: false },
+          { kind: 19, red: false }, { kind: 20, red: false }, { kind: 21, red: false },
+          { kind: 22, red: false }, { kind: 23, red: false },
+          { kind: 6, red: false }, { kind: 6, red: false },
+        ],
+        winTile: { kind: 6, red: false },
+        melds: [],
         score: {
           agari: true,
           yaku: [
