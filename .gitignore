@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+# Corpus datasets are large and not redistributed — keep them local only.
+corpus/data/
+*.mjlog
+*.mjai.jsonl
+!corpus/fixtures/*.mjai.jsonl
+.env
+.env.*

@@ -1,0 +1,113 @@
+/**
+ * Corpus verification CLI.
+ *
+ *   npm run corpus                      # runs against the bundled fixtures
+ *   npm run corpus -- path/to/logs      # a .mjai.jsonl file or a directory of them
+ *   npm run corpus -- logs --max 20     # show up to 20 mismatch details
+ *
+ * Download the real dataset (CC BY 4.0, Houou room) from
+ *   https://github.com/NikkeTryHard/tenhou-to-mjai/releases
+ * and point this at the extracted .mjai.jsonl files. Only derived test
+ * fixtures are committed; raw logs are gitignored and never redistributed.
+ */
+
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseGames } from './mjai.js';
+import { replayGame, type HoraCheck } from './replay.js';
+
+function collectFiles(path: string): string[] {
+  const s = statSync(path);
+  if (s.isFile()) return [path];
+  const out: string[] = [];
+  for (const name of readdirSync(path)) {
+    if (name.endsWith('.jsonl') || name.endsWith('.mjai')) out.push(join(path, name));
+  }
+  return out.sort();
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  let maxDetails = 10;
+  const mi = args.indexOf('--max');
+  if (mi >= 0) {
+    maxDetails = Number(args[mi + 1] ?? 10);
+    args.splice(mi, 2);
+  }
+  const here = dirname(fileURLToPath(import.meta.url));
+  const target = args[0] ?? join(here, '..', 'fixtures');
+
+  const files = collectFiles(target);
+  if (files.length === 0) {
+    console.error(`no .jsonl/.mjai files found at ${target}`);
+    process.exit(1);
+  }
+
+  let games = 0;
+  let horas = 0;
+  let fuHanChecked = 0;
+  let fuHanMatch = 0;
+  let pointsChecked = 0;
+  let pointsMatch = 0;
+  let noYaku = 0;
+  const mismatches: HoraCheck[] = [];
+
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    for (const game of parseGames(text)) {
+      games++;
+      let checks: HoraCheck[];
+      try {
+        checks = replayGame(game);
+      } catch (e) {
+        console.error(`replay error in ${file}: ${(e as Error).message}`);
+        continue;
+      }
+      for (const c of checks) {
+        horas++;
+        if (!c.engine.agari) noYaku++;
+        if (c.fuHanChecked) {
+          fuHanChecked++;
+          if (c.fuHanMatch) fuHanMatch++;
+          else mismatches.push(c);
+        }
+        if (c.pointsChecked) {
+          pointsChecked++;
+          if (c.pointsMatch) pointsMatch++;
+          else if (!c.fuHanChecked) mismatches.push(c);
+        }
+      }
+    }
+  }
+
+  const pct = (a: number, b: number) => (b === 0 ? 'n/a' : `${((100 * a) / b).toFixed(2)}%`);
+
+  console.log('\n=== Corpus verification ===');
+  console.log(`files:            ${files.length}`);
+  console.log(`games:            ${games}`);
+  console.log(`horas (wins):     ${horas}`);
+  console.log(`fu/han checked:   ${fuHanChecked}   agree: ${fuHanMatch} (${pct(fuHanMatch, fuHanChecked)})`);
+  console.log(`points checked:   ${pointsChecked}   agree: ${pointsMatch} (${pct(pointsMatch, pointsChecked)})`);
+  if (noYaku > 0) console.log(`engine found NO yaku on ${noYaku} logged win(s) — scorer gaps`);
+
+  if (mismatches.length) {
+    console.log(`\n--- first ${Math.min(maxDetails, mismatches.length)} mismatch(es) ---`);
+    for (const m of mismatches.slice(0, maxDetails)) {
+      console.log(
+        `  [${m.kyoku}] winner ${m.winner} ${m.winType}: ` +
+          `engine ${m.engine.han}han/${m.engine.fu}fu/${m.engine.points}pts ` +
+          `[${m.engine.yaku.map((y) => `${y.name}:${y.han}`).join(', ') || 'no yaku'}]`,
+      );
+      for (const n of m.notes) console.log(`      ${n}`);
+    }
+  }
+
+  const ok =
+    (fuHanChecked === 0 || fuHanMatch === fuHanChecked) &&
+    (pointsChecked === 0 || pointsMatch === pointsChecked);
+  console.log(ok ? '\nAll checked hands agree ✅' : '\nMismatches found ❌');
+  process.exit(ok ? 0 : 1);
+}
+
+main();
