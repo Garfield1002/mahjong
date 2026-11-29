@@ -89,7 +89,7 @@ export const demoView: PlayerView = {
       score: 28000,
       handCount: 10,
       riichi: false,
-      melds: [{ type: 'pon', tiles: [33, 33, 33], low: 33, aka: 0 }],
+      melds: [{ type: 'pon', tiles: [33, 33, 33], low: 33, aka: 0, from: 3, takenKind: 33 }],
       discards: [d(0), d(9), d(26), d(27)],
     },
     {
@@ -98,7 +98,7 @@ export const demoView: PlayerView = {
       score: 24000,
       handCount: 13,
       riichi: false,
-      melds: [],
+      melds: [{ type: 'chi', tiles: [21, 22, 23], low: 21, from: 2, takenKind: 22 }],
       discards: [d(19), d(20), d(1), d(3, { calledBy: 2 }), d(12)],
     },
   ],

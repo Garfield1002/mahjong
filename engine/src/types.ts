@@ -11,6 +11,10 @@ export interface CalledMeld {
   low: number;
   /** red fives contained in this meld */
   aka?: number;
+  /** seat the called tile was taken from (absolute); undefined for a concealed ankan */
+  from?: number;
+  /** kind of the called tile, so the display can show it sideways */
+  takenKind?: number;
 }
 
 /** One element of a decomposed winning hand. */

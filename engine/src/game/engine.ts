@@ -520,6 +520,8 @@ export class GameEngine {
         tiles: [tile.kind, tile.kind, tile.kind],
         low: tile.kind,
         aka: used.filter((t) => t.red).length + (tile.red ? 1 : 0),
+        from,
+        takenKind: tile.kind,
       };
       kind = 'pon';
     } else if (caller.type === 'daiminkan') {
@@ -529,6 +531,8 @@ export class GameEngine {
         tiles: [tile.kind, tile.kind, tile.kind, tile.kind],
         low: tile.kind,
         aka: used.filter((t) => t.red).length + (tile.red ? 1 : 0),
+        from,
+        takenKind: tile.kind,
       };
       kind = 'daiminkan';
     } else {
@@ -542,6 +546,8 @@ export class GameEngine {
         tiles: kinds,
         low: Math.min(...kinds),
         aka: [...ua, ...ub].filter((t) => t.red).length + (tile.red ? 1 : 0),
+        from,
+        takenKind: tile.kind,
       };
       kind = 'chi';
     }
