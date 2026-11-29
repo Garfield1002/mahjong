@@ -3,6 +3,7 @@
   import { auto, queuedDiscard } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder } from '../lib/hand';
   import { uiScale } from '../lib/ui';
+  import { face } from '../lib/tiles';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
@@ -79,6 +80,8 @@
   $: inRiichi = self?.riichi ?? false;
 
   $: playing = view.phase === 'playing';
+  $: premoveTile = hand.find((t) => t.id === $queuedDiscard);
+  $: premoveName = premoveTile ? `${face(premoveTile.kind).main}${face(premoveTile.kind).sub}` : '';
 
   function tileEnabled(id: number): boolean {
     if (!playing) return false;
@@ -130,12 +133,25 @@
       <button class="btn call" on:click={() => onAct({ type: 'kakan', seat: view.you, kind: k })}>Kakan</button>
     {/each}
     <span class="sep"></span>
-    <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>Auto-win</button>
-    <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>Auto-pass</button>
-    <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>Auto-kiri</button>
-    {#if $handOrder}<button class="achip" on:click={resetOrder} title="reset to auto-sort">↕ Sort</button>{/if}
-    {#if $queuedDiscard != null}<span class="queued">premove ✓</span>{/if}
+    <div class="autogroup">
+      <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>Auto-win</button>
+      <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>Auto-pass</button>
+      <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>Auto-discard</button>
+    </div>
   </div>
+
+  {#if $queuedDiscard != null || $handOrder}
+    <div class="status">
+      {#if $queuedDiscard != null}
+        <span class="premove-tag">⟲ Premove{premoveName ? ` ${premoveName}` : ''} — fires on your turn · tap it to cancel</span>
+      {/if}
+      {#if $handOrder}
+        <button class="linkbtn" on:click={resetOrder}>↕ Auto-sort</button>
+      {/if}
+    </div>
+  {/if}
+
+  <div class="handhint">drag to rearrange · tap to discard</div>
 
   <div class="hand" bind:this={handEl}>
     {#each ordered as t (t.id)}
@@ -208,8 +224,40 @@
     z-index: 5;
   }
   .slot.premove {
-    outline: 2px solid var(--accent);
+    outline: 2px solid #4aa3df;
     outline-offset: 1px;
+    border-radius: 8px;
+  }
+  .autogroup {
+    display: inline-flex;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .status {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .premove-tag {
+    color: #4aa3df;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .linkbtn {
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .handhint {
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.65;
   }
   .drawn {
     margin-left: 16px;
@@ -253,10 +301,5 @@
   .achip.on::before {
     background: #042018;
     border-color: #042018;
-  }
-  .queued {
-    font-size: 12px;
-    color: var(--warn);
-    font-weight: 600;
   }
 </style>
