@@ -221,6 +221,39 @@ describe('scoreHand', () => {
     expect(r.points).toBe(64000);
   });
 
+  it('scores kokushi 13-wait as a double yakuman', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('119m 19p 19s 1234567z'),
+      winTile: kindOf('m', 1), // the tile that paired up -> 13-sided wait
+      winType: 'ron',
+    } as ScoreInput);
+    expect(r.yakuman).toBe(2);
+    expect(names(r)).toContain('Kokushi musou juusan menmachi');
+  });
+
+  it('scores suuankou tanki as a double yakuman', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('111m 333m 555p 777s 99m'),
+      winTile: kindOf('m', 9), // completes the pair -> tanki
+      winType: 'tsumo',
+    } as ScoreInput);
+    expect(r.yakuman).toBe(2);
+    expect(names(r)).toContain('Suuankou tanki');
+  });
+
+  it('scores pure nine gates (junsei chuuren) as a double yakuman', () => {
+    const r = scoreHand({
+      ...base,
+      concealed: counts('11123456789995m'),
+      winTile: kindOf('m', 5),
+      winType: 'tsumo',
+    } as ScoreInput);
+    expect(r.yakuman).toBe(2);
+    expect(names(r)).toContain('Junsei chuuren poutou');
+  });
+
   it('counts dora + aka together into han', () => {
     const r = scoreHand({
       ...base,

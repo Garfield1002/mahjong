@@ -162,11 +162,20 @@ function chooseBest(input: ScoreInput, ctx: Ctx): Eval | null {
 
   // --- Yakuman via kokushi (special shape) ---
   if (ctx.menzen && input.melds.length === 0 && isKokushi(input.concealed)) {
+    // 13-wait (juusan menmachi): the winning tile is the one that paired up
+    const thirteenWait = input.concealed[input.winTile] === 2;
+    const mult = thirteenWait ? 2 : 1;
     candidates.push({
-      yaku: [{ name: 'Kokushi musou', han: 13, yakuman: true }],
-      han: 13,
+      yaku: [
+        {
+          name: thirteenWait ? 'Kokushi musou juusan menmachi' : 'Kokushi musou',
+          han: 13 * mult,
+          yakuman: true,
+        },
+      ],
+      han: 13 * mult,
       fu: 0,
-      yakuman: 1,
+      yakuman: mult,
     });
   }
 
@@ -595,20 +604,36 @@ function detectYakuman(
   if (parts.every((p) => partTiles(p).every((t) => GREEN_KINDS.has(t)))) {
     out.push({ name: 'Ryuuiisou', han: 13, yakuman: true });
   }
-  // suuankou
+  // suuankou (tanki wait = double)
   if (ctx.menzen && countAnkou(parts, input, winIndex, shape) === 4) {
-    out.push({ name: 'Suuankou', han: 13, yakuman: true });
+    const tanki = parts[winIndex]?.type === 'pair' && shape === 'tanki';
+    out.push({ name: tanki ? 'Suuankou tanki' : 'Suuankou', han: tanki ? 26 : 13, yakuman: true });
   }
   // suukantsu
   if (parts.filter((p) => p.type === 'kantsu').length === 4) {
     out.push({ name: 'Suukantsu', han: 13, yakuman: true });
   }
-  // chuuren poutou (concealed chinitsu nine-gates)
+  // chuuren poutou (concealed chinitsu nine-gates; pure 9-wait = double)
   if (ctx.menzen && input.melds.length === 0 && isChuuren(ctx.fullCounts)) {
-    out.push({ name: 'Chuuren poutou', han: 13, yakuman: true });
+    const pure = isPureChuuren(ctx.fullCounts, input.winTile);
+    out.push({ name: pure ? 'Junsei chuuren poutou' : 'Chuuren poutou', han: pure ? 26 : 13, yakuman: true });
   }
 
   return out;
+}
+
+/** Pure nine gates: removing the winning tile leaves exactly 1112345678999. */
+function isPureChuuren(fullCounts: number[], winKind: number): boolean {
+  const c = fullCounts.slice();
+  if (c[winKind]! < 1) return false;
+  c[winKind]!--;
+  for (const base of [0, 9, 18]) {
+    const need = [3, 1, 1, 1, 1, 1, 1, 1, 3];
+    let ok = true;
+    for (let r = 0; r < 9; r++) if (c[base + r]! !== need[r]!) ok = false;
+    if (ok) return true;
+  }
+  return false;
 }
 
 function isChuuren(fullCounts: number[]): boolean {
