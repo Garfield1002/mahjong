@@ -58,13 +58,19 @@ process. One warm machine keeps paused (in-memory) games alive; SQLite persisten
 
 ## Corpus: validating the scorer against real games
 
-The scorer is hand-written (per the design decision) and validated against real
-Tenhou Houou-room games. Golden source:
+The scorer is hand-written (per the design decision). It is validated two ways:
 
-> **[`NikkeTryHard/tenhou-to-mjai`](https://github.com/NikkeTryHard/tenhou-to-mjai/releases)** — Houou room, 2009–2025, **CC BY 4.0**, mjai (JSON-lines) format.
+1. **Direct golden tests** — 23 curated hand→score cases in `engine/src/score.test.ts`
+   covering common yaku, every major yakuman (incl. the special-wait double
+   yakuman), fu corners, the Tenhou kiriage-off mangan cap, and dora/aka.
+2. **Autoplay conservation** — the engine tests play thousands of full games;
+   every win routes through the scorer and points must conserve to 100000, so a
+   mis-score surfaces as a broken invariant.
+
+For cross-validation against an external authority, point the harness at any
+**mjai** (JSON-lines) game logs:
 
 ```bash
-# download + extract a year of logs into corpus/data/ (gitignored), then:
 npm run corpus -- corpus/data              # a directory of .mjai.jsonl
 npm run corpus -- corpus/data --max 30     # show up to 30 mismatch details
 ```
@@ -73,6 +79,12 @@ The harness replays each game, reconstructs the full hand state at every win, ru
 the engine scorer, and compares **fu/han** (when the log provides them) and the
 **point transfer** against the logged result — reporting an agreement percentage
 and the first mismatches so scorer gaps surface immediately.
+
+> **On the dataset:** the previously-referenced `NikkeTryHard/tenhou-to-mjai`
+> pre-built release is no longer published (the repo is now a Rust converter, with
+> no bundled logs), so real Houou logs must be produced by running that converter
+> over Tenhou `.mjlog` files you obtain yourself (respect Tenhou's ToS; single-
+> threaded). The bundled `corpus/fixtures/` prove the pipeline end-to-end meanwhile.
 
 **Licensing:** only derived test fixtures are committed; raw logs stay local
 (`corpus/data/` is gitignored) and are never redistributed. Attribute the dataset

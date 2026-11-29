@@ -13,6 +13,8 @@
   export let onNext: () => void = () => {};
 
   $: z = (n: number) => Math.round(n * $uiScale);
+  // per-seat colour so each pond reads as belonging to its player
+  const TONES = { you: '#3f9e78', right: '#5b86b5', top: '#b9933f', left: '#9166b5' };
 
   $: you = view.you;
   $: right = (you + 1) % 4;
@@ -26,14 +28,14 @@
 <div class="wrap">
   <div class="board">
     <!-- edge nameplates -->
-    <div class="edge n"><Plate s={seatOf(top)} windKind={windKind(top)} dealer={top === view.dealer} isTurn={isTurn(top)} compact /></div>
-    <div class="edge w"><Plate s={seatOf(left)} windKind={windKind(left)} dealer={left === view.dealer} isTurn={isTurn(left)} compact /></div>
-    <div class="edge e"><Plate s={seatOf(right)} windKind={windKind(right)} dealer={right === view.dealer} isTurn={isTurn(right)} compact /></div>
+    <div class="edge n"><Plate s={seatOf(top)} windKind={windKind(top)} dealer={top === view.dealer} isTurn={isTurn(top)} tone={TONES.top} compact /></div>
+    <div class="edge w"><Plate s={seatOf(left)} windKind={windKind(left)} dealer={left === view.dealer} isTurn={isTurn(left)} tone={TONES.left} compact /></div>
+    <div class="edge e"><Plate s={seatOf(right)} windKind={windKind(right)} dealer={right === view.dealer} isTurn={isTurn(right)} tone={TONES.right} compact /></div>
 
     <!-- center pond square -->
     <div class="square">
-      <div class="pt"><MeldRow melds={seatOf(top).melds} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(22)} perRow={6} /></div>
-      <div class="pl"><MeldRow melds={seatOf(left).melds} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={2} /></div>
+      <div class="pt pondcell" style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(22)} perRow={6} /></div>
+      <div class="pl pondcell" style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={2} /></div>
 
       <div class="info">
         <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
@@ -48,8 +50,8 @@
         <div class="wall">{view.wallRemaining} tiles left</div>
       </div>
 
-      <div class="pr"><MeldRow melds={seatOf(right).melds} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={2} /></div>
-      <div class="pb"><Pond discards={seatOf(you).discards} size={z(22)} perRow={6} /><MeldRow melds={seatOf(you).melds} size={z(18)} /></div>
+      <div class="pr pondcell" style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={2} /></div>
+      <div class="pb pondcell" style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(22)} perRow={6} /><MeldRow melds={seatOf(you).melds} size={z(18)} /></div>
     </div>
   </div>
 
@@ -170,6 +172,12 @@
     flex-direction: column;
     gap: 4px;
     align-items: center;
+  }
+  .pondcell {
+    border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+    border-radius: 10px;
+    padding: 4px 5px;
+    background: color-mix(in srgb, var(--tone) 8%, transparent);
   }
 
   .info {

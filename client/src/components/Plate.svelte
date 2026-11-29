@@ -10,9 +10,10 @@
   export let isTurn = false;
   export let you = false;
   export let compact = false;
+  export let tone = 'var(--line)';
 </script>
 
-<div class="plate" class:turn={isTurn} class:you class:compact class:riichi={s.riichi}>
+<div class="plate" class:turn={isTurn} class:you class:compact class:riichi={s.riichi} style="--tone:{tone}">
   <span class="wind" class:dealer>{windKanji(windKind)}</span>
   <div class="who">
     <div class="name">{s.name}</div>
@@ -83,6 +84,7 @@
     height: 26px;
     border-radius: 8px;
     background: var(--panel-2);
+    box-shadow: inset 0 0 0 2px var(--tone);
     font-weight: 700;
     font-size: 15px;
     font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, serif;
