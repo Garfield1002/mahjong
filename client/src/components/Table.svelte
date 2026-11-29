@@ -46,10 +46,12 @@
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
         </div>
         <div class="hmid">
-          <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
-            <span class="w" class:dealer={left === view.dealer}>{windKanji(windKind(left))}</span>
-            <span class="n">{seatOf(left).name}</span>
-            <span class="s">{seatOf(left).score.toLocaleString()}</span>
+          <div class="pside">
+            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
+              <span class="w" class:dealer={left === view.dealer}>{windKanji(windKind(left))}</span>
+              <span class="n">{seatOf(left).name}</span>
+              <span class="s">{seatOf(left).score.toLocaleString()}</span>
+            </div>
           </div>
           <div class="core">
             <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
@@ -64,10 +66,12 @@
               </div>
             {/if}
           </div>
-          <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
-            <span class="w" class:dealer={right === view.dealer}>{windKanji(windKind(right))}</span>
-            <span class="n">{seatOf(right).name}</span>
-            <span class="s">{seatOf(right).score.toLocaleString()}</span>
+          <div class="pside">
+            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
+              <span class="w" class:dealer={right === view.dealer}>{windKanji(windKind(right))}</span>
+              <span class="n">{seatOf(right).name}</span>
+              <span class="s">{seatOf(right).score.toLocaleString()}</span>
+            </div>
           </div>
         </div>
         <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi} style="--tone:{TONES.you}">
@@ -150,13 +154,15 @@
   }
   .board {
     position: relative;
-    flex: 1 1 auto;
-    max-height: 720px;
+    flex: 0 0 auto;
+    align-self: center;
+    width: min(100%, 440px, 58vh);
+    aspect-ratio: 1 / 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px 10px;
-    margin: 10px;
+    padding: 10px;
+    margin: 8px auto 4px;
     background:
       radial-gradient(135% 100% at 50% 30%, #ffffff0c, transparent 45%),
       radial-gradient(120% 95% at 50% 36%, var(--felt-core), var(--felt-edge) 78%);
@@ -180,10 +186,8 @@
   .square {
     position: relative;
     z-index: 1;
-  }
-  .square {
-    width: min(100%, 460px);
-    height: min(calc(100% - 150px), 520px);
+    width: 100%;
+    height: 100%;
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr auto 1fr;
@@ -196,17 +200,12 @@
   }
   @media (min-width: 760px) {
     .board {
-      max-height: 880px;
-    }
-    .square {
-      width: min(100%, 620px);
-      height: min(calc(100% - 160px), 720px);
+      width: min(100%, 560px, 66vh);
     }
   }
   @media (min-width: 1000px) {
-    .square {
-      width: min(100%, 760px);
-      height: min(calc(100% - 170px), 840px);
+    .board {
+      width: min(100%, 680px, 72vh);
     }
   }
   .pt { grid-area: pt; align-self: start; }
@@ -237,48 +236,67 @@
     box-shadow: inset 0 1px 0 #ffffff0d;
   }
 
-  /* ---- central scoreboard hub: all four players + round/dora/wall ---- */
+  /* ---- central scoreboard hub: four players oriented toward their seats ---- */
   .hub {
     grid-area: hub;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 3px;
-    width: 196px;
+    gap: 4px;
+    width: 188px;
     color: #f0f4f1;
     background: linear-gradient(180deg, #16302a97, #0a1915b0);
     border: 1px solid #ffffff1c;
     border-radius: 16px;
-    padding: 5px;
+    padding: 6px;
     box-shadow: 0 10px 26px #0008, inset 0 1px 0 #ffffff14;
   }
   .hmid {
     display: flex;
     align-items: stretch;
-    gap: 3px;
+    justify-content: space-between;
+    gap: 4px;
+    min-height: 92px;
+  }
+  /* narrow flow columns; the rotated block is centred inside and taken out of flow */
+  .pside {
+    position: relative;
+    width: 26px;
+    flex: none;
   }
   .pseat {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 5px;
-    border-radius: 10px;
-    padding: 4px 6px;
+    border-radius: 9px;
+    padding: 4px 7px;
     background: #ffffff0a;
-    min-width: 0;
+    white-space: nowrap;
+  }
+  .pseat.t,
+  .pseat.b {
+    justify-content: center;
+  }
+  .pseat.t {
+    transform: rotate(180deg);
   }
   .pseat.l,
   .pseat.r {
-    flex: 1;
-    flex-direction: column;
-    gap: 1px;
-    text-align: center;
-    padding: 5px 3px;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+  }
+  .pseat.l {
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .pseat.r {
+    transform: translate(-50%, -50%) rotate(-90deg);
   }
   .pseat .w {
     display: inline-grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 21px;
+    height: 21px;
     flex: none;
     border-radius: 6px;
     background: radial-gradient(120% 120% at 50% 20%, #33443d, #1d2a25);
@@ -296,11 +314,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 100%;
-  }
-  .pseat.t .n,
-  .pseat.b .n {
-    flex: 1;
+    max-width: 70px;
   }
   .pseat .s {
     font-size: 12px;
@@ -309,7 +323,7 @@
     font-variant-numeric: tabular-nums;
   }
   .pseat.turn {
-    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
     box-shadow: inset 0 0 0 1px var(--accent);
   }
   .pseat.riichi {
@@ -320,9 +334,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 3px;
-    padding: 4px 2px;
-    flex: none;
+    padding: 2px;
+    flex: 1;
+    min-width: 0;
   }
   .round {
     font-size: 15px;

@@ -15,12 +15,13 @@
   $: ordered = orderConcealed(hand.filter((t) => t.id !== drawnId), $handOrder);
   $: drawn = hand.find((t) => t.id === drawnId);
 
-  // one row, always: size tiles to the available width so 14 never wrap
+  // two rows of larger tiles: size so ceil(count/2) fit per row
   let handW = 0;
   $: tileCount = ordered.length + (drawn ? 1 : 0);
+  $: perRow = Math.max(1, Math.ceil(tileCount / 2));
   $: handSize = handW
-    ? Math.max(21, Math.min(48, Math.floor((handW - (tileCount - 1) * 3 - (drawn ? 12 : 0) - 4) / Math.max(tileCount, 1))))
-    : 30;
+    ? Math.max(38, Math.min(58, Math.floor((handW - (perRow - 1) * 4 - 28) / perRow)))
+    : 46;
 
   // drag-to-rearrange (and tap-to-act / tap-to-premove)
   let handEl: HTMLElement;
@@ -299,11 +300,12 @@
   }
   .hand {
     display: flex;
-    gap: 3px;
+    gap: 4px;
     align-items: flex-end;
     justify-content: center;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     width: 100%;
+    row-gap: 6px;
   }
   .slot {
     touch-action: none;
@@ -321,13 +323,13 @@
     border-radius: 8px;
   }
   .drawn {
-    margin-left: 12px;
+    margin-left: 10px;
     position: relative;
   }
   .drawn::before {
     content: '';
     position: absolute;
-    left: -8px;
+    left: -7px;
     top: 14%;
     bottom: 14%;
     width: 3px;

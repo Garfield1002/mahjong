@@ -6,7 +6,7 @@
   export let size = 18;
   export let owner = 0; // seat that owns these melds, to orient the called tile
 
-  $: h = Math.round(size * 1.4);
+  $: h = Math.round(size * (4 / 3));
 
   interface Cell { kind: number; side: boolean; back?: boolean }
 
