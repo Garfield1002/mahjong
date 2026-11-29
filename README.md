@@ -53,8 +53,17 @@ fly deploy               # build the image and ship
 ```
 
 Single container: builds the client, serves it + the game WebSocket from one Node
-process. One warm machine keeps paused (in-memory) games alive; SQLite persistence
-(milestone 3) will remove that requirement.
+process. One warm machine keeps paused (in-memory) games alive.
+
+**Deploy-readiness is verified** (short of `fly deploy` itself, which needs a Fly
+account): the exact container entrypoint (`node --import tsx server/src/index.ts`
+serving `client/dist`) has been smoke-tested with a real headless browser —
+`node tools/verify-prod.mjs` loads the *served* client, joins a table over
+WebSocket and renders the lobby with zero console errors — and
+`node tools/verify-prod-game.mjs` runs four live WebSocket clients through a full
+game to completion with conserved scores. Both pass. The `npm ci` + `npm run
+build:client` build steps are likewise verified. The one remaining command is
+yours: `fly deploy` (it builds remotely, so no local Docker is needed).
 
 ## Corpus: validating the scorer against real games
 
