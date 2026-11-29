@@ -286,7 +286,9 @@
     width: calc(var(--mh) + 6px);
     align-self: stretch;
   }
-  /* the mat itself: fixed identical size, discards + inline melds centred inside */
+  /* no mat outlines: each pond is just its discards + inline melds, centred in
+     front of its seat. A fixed footprint keeps the four evenly placed, but it's
+     invisible — no background, border or shadow. */
   .rotor {
     box-sizing: border-box;
     width: var(--mw);
@@ -296,21 +298,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 5px 7px;
-    background: #00000026;
-    border-radius: 12px;
-    box-shadow: inset 0 0 0 1px #ffffff0e, inset 0 0 26px #00000033;
-    overflow: hidden;
-  }
-  /* the user's own pond: no mat rectangle — their discards just sit at the
-     bottom, since their hand is right below and the box is redundant */
-  .rotor.you {
-    background: none;
-    box-shadow: none;
-    border-radius: 0;
-    width: auto;
-    height: auto;
-    padding: 0;
+    padding: 4px 6px;
     overflow: visible;
   }
   .rotor.top {
