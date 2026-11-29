@@ -21,12 +21,18 @@
 <style>
   .melds {
     display: flex;
-    gap: 5px;
+    gap: 6px;
     flex-wrap: wrap;
     justify-content: center;
+    padding-bottom: 3px;
+    border-bottom: 1px dashed #ffffff26;
+    margin-bottom: 2px;
   }
   .meld {
     display: flex;
     gap: 1px;
+    padding: 2px;
+    border-radius: 6px;
+    background: #ffffff16;
   }
 </style>

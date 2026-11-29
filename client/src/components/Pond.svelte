@@ -21,6 +21,7 @@
     flex-wrap: wrap;
     gap: 3px;
     width: var(--w);
+    max-width: 100%;
     align-content: flex-start;
   }
   .slot {

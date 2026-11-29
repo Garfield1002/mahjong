@@ -897,9 +897,11 @@ export class GameEngine {
       s.riichiSticks = 0;
     }
     const sorted = [...SEATS].sort((a, b) => s.scores[b]! - s.scores[a]! || a - b);
+    // oka: the start→return gap pooled to 1st, so final points are zero-sum
+    const oka = ((s.rules.returnPoints - s.rules.startPoints) * 4) / 1000;
     return sorted.map((seat, i) => {
       const raw = (s.scores[seat]! - s.rules.returnPoints) / 1000;
-      const finalPoints = raw + s.rules.uma[i]!;
+      const finalPoints = raw + s.rules.uma[i]! + (i === 0 ? oka : 0);
       return { seat, score: s.scores[seat]!, placement: i + 1, finalPoints };
     });
   }

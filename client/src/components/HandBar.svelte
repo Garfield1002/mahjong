@@ -7,7 +7,8 @@
   export let view: PlayerView;
   export let onAct: (a: Action) => void;
 
-  $: handSize = Math.round(46 * $uiScale);
+  // cap the hand scale so all 14 tiles stay on one row on wider screens
+  $: handSize = Math.round(46 * Math.min($uiScale, 1.12));
 
   let riichiArmed = false;
 
@@ -51,7 +52,7 @@
 </script>
 
 <div class="handbar">
-  <div class="actions">
+  <div class="controls">
     {#if canTsumo}
       <button class="btn win" on:click={() => onAct({ type: 'tsumo', seat: view.you })}>Tsumo</button>
     {/if}
@@ -81,9 +82,7 @@
     {#each kakanKinds as k}
       <button class="btn call" on:click={() => onAct({ type: 'kakan', seat: view.you, kind: k })}>Kakan</button>
     {/each}
-  </div>
-
-  <div class="autorow">
+    <span class="sep"></span>
     <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>Auto-win</button>
     <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>Auto-pass</button>
     <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>Auto-kiri</button>
@@ -107,15 +106,22 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+    gap: 8px;
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
   }
-  .actions {
+  .controls {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: center;
     min-height: 0;
+  }
+  .sep {
+    width: 1px;
+    align-self: stretch;
+    background: var(--line);
+    margin: 2px 2px;
   }
   .hand {
     display: flex;
@@ -139,19 +145,12 @@
     border-radius: 3px;
     background: var(--accent);
   }
-  .autorow {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
   .achip {
     border: 1px solid var(--muted);
     background: transparent;
     color: var(--text);
     border-radius: 999px;
-    padding: 8px 14px;
+    padding: 7px 11px;
     font-size: 12px;
     font-weight: 600;
     display: inline-flex;
@@ -160,9 +159,9 @@
   }
   .achip::before {
     content: '';
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
     border: 1.5px solid var(--muted);
     background: transparent;
   }

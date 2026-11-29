@@ -11,6 +11,7 @@
   export let view: PlayerView;
   export let onAct: (a: Action) => void = () => {};
   export let onNext: () => void = () => {};
+  export let onNewGame: () => void = () => location.reload();
 
   $: z = (n: number) => Math.round(n * $uiScale);
   // per-seat colour so each pond reads as belonging to its player
@@ -76,13 +77,16 @@
               </tr>
             {/each}
           </table>
+          <button class="btn primary next" on:click={onNewGame}>New game</button>
         {:else if view.lastResult}
           {@const r = view.lastResult}
           <h2>{r.type === 'win' ? 'Win' : r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
           {#each r.wins as w}
             <div class="win">
               <div class="who">{seatOf(w.seat).name} · {w.tsumo ? 'tsumo' : 'ron'}</div>
-              <div class="score-line">{w.score.han} han / {w.score.fu} fu{#if w.score.limit} · {w.score.limit}{/if} · {w.score.points.toLocaleString()}</div>
+              <div class="score-line">
+                {#if w.score.limit}{w.score.han} han · {w.score.limit}{:else}{w.score.han} han / {w.score.fu} fu{/if} · {w.score.points.toLocaleString()}
+              </div>
               <div class="yaku">{#each w.score.yaku as y}<span class="chip">{y.name} {y.han}</span>{/each}</div>
             </div>
           {/each}
@@ -139,8 +143,8 @@
   .edge.e { right: 6px; top: 50%; transform: translateY(-50%); }
 
   .square {
-    width: min(400px, calc(100% - 120px));
-    height: min(calc(100% - 178px), 400px);
+    width: min(380px, calc(100% - 150px));
+    height: min(calc(100% - 208px), 400px);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr auto 1fr;
@@ -173,11 +177,17 @@
     gap: 4px;
     align-items: center;
   }
+  .pt, .pl, .pr, .pb {
+    min-width: 0;
+    max-width: 100%;
+  }
   .pondcell {
     border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
     border-radius: 10px;
     padding: 4px 5px;
     background: color-mix(in srgb, var(--tone) 8%, transparent);
+    min-width: 0;
+    max-width: 100%;
   }
 
   .info {
@@ -186,8 +196,8 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    max-width: 118px;
-    background: #0000002e;
+    max-width: 106px;
+    background: #00000044;
     border: 1px solid #ffffff14;
     border-radius: 12px;
     padding: 7px 9px;
@@ -230,8 +240,11 @@
   .selfbar {
     display: flex;
     justify-content: center;
-    padding: 2px 10px 0;
-    margin-top: -2px;
+    padding: 0 10px;
+  }
+  .selfbar :global(.plate) {
+    width: 100%;
+    max-width: 420px;
   }
 
   .overlay {

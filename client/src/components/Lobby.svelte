@@ -208,16 +208,18 @@
   }
   .seg {
     display: flex;
+    width: 168px;
     background: var(--panel-2);
     border: 1px solid var(--line);
     border-radius: 9px;
     overflow: hidden;
   }
   .segbtn {
+    flex: 1;
     border: 0;
     background: transparent;
     color: var(--muted);
-    padding: 7px 14px;
+    padding: 7px 10px;
     font-size: 13px;
     font-weight: 600;
     border-right: 1px solid var(--line);

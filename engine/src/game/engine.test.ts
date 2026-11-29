@@ -117,6 +117,8 @@ describe('game engine — full match flow', () => {
       for (let p = 1; p < 4; p++) expect(st[p - 1]!.score).toBeGreaterThanOrEqual(st[p]!.score);
       // every seat represented exactly once
       expect(new Set(st.map((x) => x.seat)).size).toBe(4);
+      // final points (uma + oka) are zero-sum
+      expect(Math.round(st.reduce((a, x) => a + x.finalPoints, 0))).toBe(0);
     }
   });
 

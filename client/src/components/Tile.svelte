@@ -35,7 +35,7 @@
       <rect x="16" y="16" width="68" height="100" rx="9" fill="none" stroke="#ffffff33" stroke-width="3" />
       <circle cx="50" cy="66" r="12" fill="#ffffff2e" />
     {:else}
-      <rect x="2" y="2" width="96" height="128" rx="14" fill="var(--tile)" stroke={red ? '#e53935' : 'var(--tile-edge)'} stroke-width={red ? 4 : 2.5} />
+      <rect x="2" y="2" width="96" height="128" rx="14" fill="var(--tile)" stroke="var(--tile-edge)" stroke-width="2.5" />
       {#if kind >= 27}
         <text x="50" y="82" text-anchor="middle" font-size="74" font-weight="700" fill={mainColor}
           font-family="'Hiragino Kaku Gothic ProN','Yu Gothic',Meiryo,serif">{f.main}</text>
@@ -58,6 +58,7 @@
     border: 0;
     background: none;
     display: inline-block;
+    flex: none;
     line-height: 0;
     filter: drop-shadow(0 2px 3px var(--tile-shadow));
     transition: transform 0.08s ease, filter 0.1s ease;

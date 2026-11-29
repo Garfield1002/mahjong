@@ -126,15 +126,15 @@ export const demoResult: PlayerView = {
           han: 5,
           fu: 30,
           yakuman: 0,
-          points: 8000,
-          payments: { ron: 8000, riichiSticks: 1000 },
-          dealer: false,
+          points: 12000,
+          payments: { ron: 12000, riichiSticks: 1000 },
+          dealer: true,
           limit: 'Mangan',
         },
       },
     ],
-    deltas: [9000, -8000, 0, 0],
-    renchan: false,
+    deltas: [13000, -12000, 0, 0],
+    renchan: true,
   },
 };
 
@@ -142,9 +142,9 @@ export const demoStandings: PlayerView = {
   ...demoView,
   phase: 'game_end',
   standings: [
-    { seat: 0, score: 41200, placement: 1, finalPoints: 31 },
+    { seat: 0, score: 41000, placement: 1, finalPoints: 51 },
     { seat: 2, score: 28000, placement: 2, finalPoints: 8 },
-    { seat: 3, score: 19800, placement: 3, finalPoints: -20 },
+    { seat: 3, score: 20000, placement: 3, finalPoints: -20 },
     { seat: 1, score: 11000, placement: 4, finalPoints: -39 },
   ],
 };
