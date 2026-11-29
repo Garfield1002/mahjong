@@ -14,6 +14,16 @@
   export let onNewGame: () => void = () => location.reload();
 
   $: z = (n: number) => Math.round(n * $uiScale);
+
+  // The four play areas are ONE rectangle (--wm long × --hm thick), rotated per
+  // seat. Its length is capped by BOTH the board width (top/bottom) and the board
+  // height (the sides stood on end must fit between the top & bottom bars), so on
+  // a short board the rectangles aren't full width — the height is the limit.
+  let boardW = 0;
+  let boardH = 0;
+  const HM = 96;
+  $: wm = Math.max(160, Math.min(boardW - 12, boardH - 2 * HM - 18));
+
   // per-seat colour so each pond reads as belonging to its player
   const TONES = { you: '#3f9e78', right: '#5b86b5', top: '#b9933f', left: '#9166b5' };
 
@@ -56,9 +66,9 @@
 </script>
 
 <div class="wrap">
-  <div class="board" class:droptarget={$discardArmed}>
+  <div class="board" class:droptarget={$discardArmed} bind:clientWidth={boardW} bind:clientHeight={boardH}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--wm:376px;--hm:104px">
+    <div class="square" style="--wm:{wm}px;--hm:{HM}px">
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
       <div class="area you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(130)} /></div>
@@ -267,9 +277,9 @@
     display: flex;
     flex-direction: row;
     align-items: flex-start; /* top of the rectangle */
-    justify-content: space-between; /* discards on the left, melds on the right */
-    gap: 10px;
-    padding: 7px 12px;
+    justify-content: flex-start; /* discards on the left, melds just to their right */
+    gap: 16px;
+    padding: 6px 11px;
     background: #0000002b;
     border-radius: 14px;
     overflow: hidden;
