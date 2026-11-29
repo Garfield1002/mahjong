@@ -21,12 +21,15 @@
   // a short board the rectangles aren't full width — the height is the limit.
   let boardW = 0;
   let boardH = 0;
-  // thickness scales with the tile size so 3 full rows of 6 always fit (even with
-  // big tiles on high-DPI phones) — this is what was overflowing before
-  $: HM = z(104);
-  // leave generous margins so the rectangles breathe (gaps from the edges, from
-  // each other at the corners, and from the hub)
-  $: wm = Math.max(z(150), Math.min(boardW - 28, boardH - 2 * HM - z(48)));
+  const HUB_W = 150; // keep in sync with .hub width
+  // Discard tile size — smaller than the hand so a full pond fits the frame.
+  $: PT = z(15);
+  // Thickness holds 3 rows of discards, but is CAPPED so the two side bars plus
+  // the hub always fit the board width — the sides can never reach the centre.
+  $: HM = Math.max(z(40), Math.min(Math.round(PT * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
+  // Length is capped by board width (top/bottom) and board height (side bars),
+  // with margins so the rectangles breathe.
+  $: wm = Math.max(z(140), Math.min(boardW - 28, boardH - 2 * HM - z(40)));
 
   // per-seat colour so each pond reads as belonging to its player
   const TONES = { you: '#3f9e78', right: '#5b86b5', top: '#b9933f', left: '#9166b5' };
@@ -75,10 +78,10 @@
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
-      <div class="area you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(130)} /></div>
-      <div class="area top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(130)} /></div>
-      <div class="area left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(130)} /></div>
-      <div class="area right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(130)} /></div>
+      <div class="area you"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={z(90)} /></div>
+      <div class="area top"><Pond discards={seatOf(top).discards} size={PT} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={z(90)} /></div>
+      <div class="area left"><Pond discards={seatOf(left).discards} size={PT} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={z(90)} /></div>
+      <div class="area right"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={z(90)} /></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -321,7 +324,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: 5px;
-    width: 164px;
+    width: 150px;
     color: #eef3f0;
     background: radial-gradient(130% 130% at 50% 0%, #19332c8c, #0b1a1596);
     border: 1px solid #ffffff14;

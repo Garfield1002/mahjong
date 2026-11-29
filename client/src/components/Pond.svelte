@@ -27,6 +27,7 @@
     gap: 3px;
     align-content: flex-start;
     justify-content: flex-start;
+    flex: none; /* don't let the parent squeeze it below 6-wide */
     max-width: var(--max);
   }
   .slot {
