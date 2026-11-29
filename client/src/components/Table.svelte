@@ -36,7 +36,7 @@
   <div class="board">
     <!-- discards around a central scoreboard hub -->
     <div class="square">
-      <div class="pt pondcell"><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} /><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} /></div>
+      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} /></div></div>
       <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} /></div></div>
 
       <div class="hub">
@@ -78,7 +78,7 @@
       </div>
 
       <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} /></div></div>
-      <div class="pb pondcell"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} /></div>
+      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} /></div></div>
     </div>
   </div>
 
@@ -227,30 +227,36 @@
   .pb { grid-area: pb; align-self: start; }
   .pl { grid-area: pl; justify-self: end; }
   .pr { grid-area: pr; justify-self: start; }
-  /* you + toimen: an upright row of discards + melds */
+  /* all four play areas are the same block [discards | melds], just rotated:
+     you 0, right -90, toimen 180, left 90 */
   .pt, .pb {
     display: flex;
-    flex-direction: row;
-    align-items: flex-end;
     justify-content: center;
-    gap: 5px;
     min-width: 0;
     max-width: 100%;
   }
-  /* side players: a fixed-width lane; the whole play area is rotated as one block */
+  .rotor {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 5px;
+  }
+  .rotor.top {
+    transform: rotate(180deg);
+    transform-origin: center;
+  }
+  /* side players: a fixed-width lane; the block is absolutely centred + rotated */
   .pl, .pr {
     position: relative;
     width: 80px;
     align-self: stretch;
   }
-  .rotor {
+  .rotor.left,
+  .rotor.right {
     position: absolute;
     top: 50%;
     left: 50%;
-    display: flex;
-    flex-direction: row;
     align-items: center;
-    gap: 5px;
   }
   .rotor.left {
     transform: translate(-50%, -50%) rotate(90deg);
