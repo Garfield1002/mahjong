@@ -104,3 +104,47 @@ export const demoView: PlayerView = {
   ],
   legal,
 };
+
+export const demoResult: PlayerView = {
+  ...demoView,
+  phase: 'hand_end',
+  lastResult: {
+    type: 'win',
+    wins: [
+      {
+        seat: 0,
+        from: 1,
+        tsumo: false,
+        score: {
+          agari: true,
+          yaku: [
+            { name: 'Riichi', han: 1 },
+            { name: 'Pinfu', han: 1 },
+            { name: 'Tanyao', han: 1 },
+            { name: 'Dora', han: 2 },
+          ],
+          han: 5,
+          fu: 30,
+          yakuman: 0,
+          points: 8000,
+          payments: { ron: 8000, riichiSticks: 1000 },
+          dealer: false,
+          limit: 'Mangan',
+        },
+      },
+    ],
+    deltas: [9000, -8000, 0, 0],
+    renchan: false,
+  },
+};
+
+export const demoStandings: PlayerView = {
+  ...demoView,
+  phase: 'game_end',
+  standings: [
+    { seat: 0, score: 41200, placement: 1, finalPoints: 31 },
+    { seat: 2, score: 28000, placement: 2, finalPoints: 8 },
+    { seat: 3, score: 19800, placement: 3, finalPoints: -20 },
+    { seat: 1, score: 11000, placement: 4, finalPoints: -39 },
+  ],
+};

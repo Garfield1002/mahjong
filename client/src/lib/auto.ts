@@ -7,7 +7,7 @@
  */
 
 import { writable, get } from 'svelte/store';
-import { view, sendAction } from './net';
+import { view, sendAction, sendNext } from './net';
 import type { PlayerView } from '@mahjong/shared';
 
 export interface AutoSettings {
@@ -21,6 +21,7 @@ export const auto = writable<AutoSettings>({ win: false, passCalls: false, tsumo
 export const queuedDiscard = writable<number | null>(null);
 
 let lastKey = '';
+let nextScheduled = false;
 
 export function installAutoPlay(): void {
   view.subscribe((v) => {
@@ -30,9 +31,18 @@ export function installAutoPlay(): void {
 
 function react(v: PlayerView): void {
   if (v.phase !== 'playing') {
-    if (v.phase !== 'playing') queuedDiscard.set(null);
+    queuedDiscard.set(null);
+    // after a hand result, auto-advance so the game never stalls on the overlay
+    if (v.phase === 'hand_end' && !nextScheduled) {
+      nextScheduled = true;
+      setTimeout(() => {
+        nextScheduled = false;
+        sendNext();
+      }, 5000);
+    }
     return;
   }
+  nextScheduled = false;
   const a = get(auto);
   const key = `${v.turn}|${v.sub}|${v.wallRemaining}|${v.claim ? v.claim.kinds.join(',') : ''}`;
   if (key === lastKey) return;

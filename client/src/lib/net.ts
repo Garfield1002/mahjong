@@ -67,3 +67,7 @@ export function setRules(rules: Record<string, unknown>): void {
 export function sendAction(a: Action): void {
   ws?.send(JSON.stringify({ t: 'action', action: a }));
 }
+
+export function sendNext(): void {
+  ws?.send(JSON.stringify({ t: 'next' }));
+}

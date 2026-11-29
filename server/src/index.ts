@@ -21,6 +21,30 @@ let store: Store | null = null;
 const CLAIM_MS = Number(process.env.CLAIM_MS ?? 8000);
 const claimTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+// hand-result pause: after a hand ends, hold on the result until all connected
+// players signal 'next' (or a fallback timeout), so everyone sees the breakdown.
+const HAND_END_MS = Number(process.env.HAND_END_MS ?? 7000);
+const handEndTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const readyNext = new Map<string, Set<number>>();
+
+function doAdvance(t: Table): void {
+  const prev = handEndTimers.get(t.id);
+  if (prev) clearTimeout(prev);
+  handEndTimers.delete(t.id);
+  readyNext.delete(t.id);
+  if (!t.engine || t.engine.getState().phase !== 'hand_end') return;
+  t.advanceHand();
+  store?.save(t);
+  t.broadcastViews();
+  scheduleClaimTimer(t);
+}
+
+function scheduleHandAdvance(t: Table): void {
+  if (handEndTimers.has(t.id)) return;
+  readyNext.set(t.id, new Set());
+  handEndTimers.set(t.id, setTimeout(() => doAdvance(t), HAND_END_MS));
+}
+
 function scheduleClaimTimer(t: Table): void {
   const prev = claimTimers.get(t.id);
   if (prev) clearTimeout(prev);
@@ -230,7 +254,22 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       }
       store?.save(t);
       t.broadcastViews();
-      scheduleClaimTimer(t);
+      if (t.engine?.getState().phase === 'hand_end') scheduleHandAdvance(t);
+      else scheduleClaimTimer(t);
+      return;
+    }
+
+    case 'next': {
+      const ctx = ctxOf.get(ws);
+      if (!ctx) return;
+      const t = tables.get(ctx.tableId);
+      if (!t || t.engine?.getState().phase !== 'hand_end') return;
+      const ready = readyNext.get(t.id) ?? new Set<number>();
+      ready.add(ctx.seat);
+      readyNext.set(t.id, ready);
+      // advance once every connected player is ready
+      const connected = t.lobby().players.filter((p) => p.connected).map((p) => p.seat);
+      if (connected.every((s) => ready.has(s))) doAdvance(t);
       return;
     }
   }

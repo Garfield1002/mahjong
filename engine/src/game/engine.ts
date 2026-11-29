@@ -279,6 +279,7 @@ export class GameEngine {
   }
 
   apply(action: Action): GameEvent[] {
+    if (action.type === 'advance') return this.advanceHand();
     const s = this.state;
     if (s.phase !== 'playing') throw new Error('game not in playing phase');
     const h = s.hand;
@@ -391,7 +392,7 @@ export class GameEngine {
 
   // ---- claims ----
 
-  private recordClaim(action: Action): GameEvent[] {
+  private recordClaim(action: Exclude<Action, { type: 'advance' }>): GameEvent[] {
     const h = this.state.hand;
     const claims = h.claims!;
     const seat = action.seat;
@@ -829,9 +830,16 @@ export class GameEngine {
     if (result.type === 'win') s.riichiSticks = 0;
     s.lastResult = result;
     s.phase = 'hand_end';
-    const events: GameEvent[] = [{ type: 'hand_end', result }];
-    events.push(...this.advance(result));
-    return events;
+    // Stop here so observers can see the result; advanceHand() continues.
+    return [{ type: 'hand_end', result }];
+  }
+
+  /** Advance to the next hand (or end the match). Only valid at phase 'hand_end'. */
+  advanceHand(): GameEvent[] {
+    if (this.state.phase !== 'hand_end') return [];
+    const result = this.state.lastResult!;
+    this.state.lastResult = undefined;
+    return this.advance(result);
   }
 
   /** Advance dealer/round after a hand, or end the game. */

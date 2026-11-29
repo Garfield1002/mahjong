@@ -2,8 +2,8 @@
   import Table from './components/Table.svelte';
   import Lobby from './components/Lobby.svelte';
   import { onMount } from 'svelte';
-  import { demoView, demoLobby } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules } from './lib/net';
+  import { demoView, demoLobby, demoResult, demoStandings } from './lib/demo';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext } from './lib/net';
   import { installAutoPlay } from './lib/auto';
   import { installScale } from './lib/ui';
 
@@ -52,6 +52,10 @@
     onStart={() => {}}
     onRules={onDemoRules}
   />
+{:else if isDemo && demoKind === 'result'}
+  <Table view={demoResult} onAct={() => {}} />
+{:else if isDemo && demoKind === 'standings'}
+  <Table view={demoStandings} onAct={() => {}} />
 {:else if isDemo}
   <Table view={demoView} onAct={() => {}} />
 {:else if !joined}
@@ -69,7 +73,7 @@
     </div>
   </div>
 {:else if $view}
-  <Table view={$view} onAct={sendAction} />
+  <Table view={$view} onAct={sendAction} onNext={sendNext} />
 {:else}
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} />
 {/if}

@@ -37,11 +37,14 @@ export interface ActionMsg {
   t: 'action';
   action: Action;
 }
+export interface NextMsg {
+  t: 'next';
+}
 export interface PingMsg {
   t: 'ping';
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | PingMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | PingMsg;
 
 // ---- server -> client ----
 

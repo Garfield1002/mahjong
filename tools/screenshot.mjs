@@ -41,6 +41,8 @@ const shots = [
   { name: 'mobile-light', width: 390, height: 844, scheme: 'light', path: '/?demo' },
   { name: 'tablet-dark', width: 834, height: 1112, scheme: 'dark', path: '/?demo' },
   { name: 'mobile-lobby-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=lobby' },
+  { name: 'mobile-result-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=result' },
+  { name: 'mobile-standings-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=standings' },
 ];
 
 const { mkdir } = await import('node:fs/promises');

@@ -9,7 +9,11 @@ const stub = () => ({ sent: [] as unknown[], send(s: string) { this.sent.push(JS
 
 function advance(t: Table, steps: number) {
   const eng = t.engine!;
-  for (let i = 0; i < steps && eng.getState().phase === 'playing'; i++) {
+  for (let i = 0; i < steps && eng.getState().phase !== 'game_end'; i++) {
+    if (eng.getState().phase === 'hand_end') {
+      t.advanceHand();
+      continue;
+    }
     const h = eng.getState().hand;
     if (h.sub === 'action') {
       const legal = eng.legalActions(h.turn);

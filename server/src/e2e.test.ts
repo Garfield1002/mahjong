@@ -36,6 +36,10 @@ function playOneGame(url: string): Promise<Standing[]> {
         for (const b of bots) b.ws.close();
         return;
       }
+      if (view.phase === 'hand_end') {
+        send(bot.ws, { t: 'next' });
+        return;
+      }
       if (view.phase !== 'playing') return;
       const key = `${view.turn}|${view.sub}|${view.wallRemaining}|${view.claim ? view.claim.kinds.join(',') : ''}`;
       if (key === bot.lastKey) return;

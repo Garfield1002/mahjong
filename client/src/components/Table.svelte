@@ -10,6 +10,7 @@
 
   export let view: PlayerView;
   export let onAct: (a: Action) => void = () => {};
+  export let onNext: () => void = () => {};
 
   $: z = (n: number) => Math.round(n * $uiScale);
 
@@ -86,6 +87,7 @@
           {#if r.type === 'draw'}
             <div class="tenpai">tenpai: {(r.tenpai ?? []).map((s) => seatOf(s).name).join(', ') || 'none'}</div>
           {/if}
+          <button class="btn primary next" on:click={onNext}>Next hand ▸</button>
         {/if}
       </div>
     </div>
@@ -255,4 +257,5 @@
   .yaku { display: flex; gap: 5px; flex-wrap: wrap; }
   .yaku .chip { background: var(--panel-2); border-color: var(--line); color: var(--text); }
   .tenpai { color: var(--muted); margin-top: 8px; }
+  .next { width: 100%; margin-top: 16px; padding: 12px; }
 </style>

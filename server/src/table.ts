@@ -113,6 +113,7 @@ export class Table {
   /** Apply a validated action from the given seat; returns an error string or null. */
   applyAction(seat: number, action: Action): string | null {
     if (!this.engine) return 'game not started';
+    if (action.type === 'advance') return 'use next, not action';
     if (action.seat !== seat) return 'cannot act for another seat';
     try {
       this.engine.apply(action);
@@ -121,6 +122,13 @@ export class Table {
     } catch (e) {
       return (e as Error).message;
     }
+  }
+
+  /** Advance to the next hand after a result (event-sourced, so replay reproduces it). */
+  advanceHand(): void {
+    if (!this.engine || this.engine.getState().phase !== 'hand_end') return;
+    this.engine.apply({ type: 'advance' });
+    this.actionLog.push({ type: 'advance' });
   }
 
   /** Auto-pass every claimant that hasn't responded (claim-window timeout). */

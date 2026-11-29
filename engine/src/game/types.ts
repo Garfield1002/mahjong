@@ -140,7 +140,8 @@ export type Action =
   | { type: 'pon'; seat: number }
   | { type: 'daiminkan'; seat: number }
   | { type: 'chi'; seat: number; tiles: [number, number] }
-  | { type: 'pass'; seat: number };
+  | { type: 'pass'; seat: number }
+  | { type: 'advance' };
 
 export type ClaimResponse =
   | { type: 'ron' }

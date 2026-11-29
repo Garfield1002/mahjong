@@ -6,8 +6,12 @@ import type { Action } from './types.js';
 function autoPlay(seed: string, rules = {}): GameEngine {
   const eng = GameEngine.newGame(seed, rules);
   let guard = 0;
-  while (eng.getState().phase === 'playing') {
+  while (eng.getState().phase !== 'game_end') {
     if (++guard > 50000) throw new Error('loop guard tripped');
+    if (eng.getState().phase === 'hand_end') {
+      eng.advanceHand();
+      continue;
+    }
     const h = eng.getState().hand;
     if (h.sub === 'action') {
       const seat = h.turn;
@@ -44,8 +48,12 @@ function autoPlay(seed: string, rules = {}): GameEngine {
 function autoPlayAggressive(seed: string): GameEngine {
   const eng = GameEngine.newGame(seed);
   let guard = 0;
-  while (eng.getState().phase === 'playing') {
+  while (eng.getState().phase !== 'game_end') {
     if (++guard > 100000) throw new Error('loop guard');
+    if (eng.getState().phase === 'hand_end') {
+      eng.advanceHand();
+      continue;
+    }
     const h = eng.getState().hand;
     if (h.sub === 'action') {
       const legal = eng.legalActions(h.turn);
@@ -115,10 +123,14 @@ describe('game engine — full match flow', () => {
   it('respects conservation mid-game at every hand boundary', () => {
     const eng = GameEngine.newGame('mid-check');
     let guard = 0;
-    while (eng.getState().phase === 'playing') {
+    while (eng.getState().phase !== 'game_end') {
       if (++guard > 50000) throw new Error('guard');
       const s = eng.getState();
       expect(total(s.scores, s.riichiSticks)).toBe(100000);
+      if (s.phase === 'hand_end') {
+        eng.advanceHand();
+        continue;
+      }
       const h = s.hand;
       if (h.sub === 'action') {
         const legal = eng.legalActions(h.turn);

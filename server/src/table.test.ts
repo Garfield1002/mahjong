@@ -69,7 +69,11 @@ describe('Table', () => {
     const eng = t.engine!;
     // discard first-legal until a claim window opens
     let opened = false;
-    for (let i = 0; i < 3000 && eng.getState().phase === 'playing'; i++) {
+    for (let i = 0; i < 3000 && eng.getState().phase !== 'game_end'; i++) {
+      if (eng.getState().phase === 'hand_end') {
+        t.advanceHand();
+        continue;
+      }
       const h = eng.getState().hand;
       if (h.sub === 'claim') {
         opened = true;
