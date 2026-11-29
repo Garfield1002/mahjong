@@ -17,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
 const CLIENT_DIR = process.env.CLIENT_DIR ?? resolve(here, '../../client/dist');
 
-const tables = new Map<string, Table>();
+export const tables = new Map<string, Table>();
 
 function getOrCreateTable(id: string): Table {
   let t = tables.get(id);
@@ -78,16 +78,6 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
   }
 }
 
-const server = createServer((req, res) => {
-  serveStatic(req, res).catch(() => {
-    res.writeHead(500);
-    res.end('server error');
-  });
-});
-
-// ---- websocket ----
-const wss = new WebSocketServer({ server, path: WS_PATH });
-
 function send(ws: WebSocket, msg: object): void {
   try {
     ws.send(JSON.stringify(msg));
@@ -96,7 +86,26 @@ function send(ws: WebSocket, msg: object): void {
   }
 }
 
-wss.on('connection', (ws: WebSocket) => {
+/** Attach the game WebSocket server onto an http server. */
+export function attachGameServer(server: ReturnType<typeof createServer>): WebSocketServer {
+  const wss = new WebSocketServer({ server, path: WS_PATH });
+  wss.on('connection', onConnection);
+  return wss;
+}
+
+/** Build the full server (static + ws) without listening. */
+export function createGameServer() {
+  const server = createServer((req, res) => {
+    serveStatic(req, res).catch(() => {
+      res.writeHead(500);
+      res.end('server error');
+    });
+  });
+  const wss = attachGameServer(server);
+  return { server, wss, tables };
+}
+
+function onConnection(ws: WebSocket): void {
   ws.on('message', (data) => {
     let msg: ClientMsg;
     try {
@@ -120,7 +129,7 @@ wss.on('connection', (ws: WebSocket) => {
   ws.on('error', () => {
     /* handled on close */
   });
-});
+}
 
 function handle(ws: WebSocket, msg: ClientMsg): void {
   switch (msg.t) {
@@ -180,7 +189,17 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
   }
 }
 
-server.listen(PORT, () => {
-  console.log(`mahjong server on http://localhost:${PORT}  (ws ${WS_PATH})`);
-  console.log(`serving client from ${CLIENT_DIR}`);
-});
+/** Start listening (used when run directly, not under test). */
+export function start(port = PORT) {
+  const { server } = createGameServer();
+  server.listen(port, () => {
+    console.log(`mahjong server on http://localhost:${port}  (ws ${WS_PATH})`);
+    console.log(`serving client from ${CLIENT_DIR}`);
+  });
+  return server;
+}
+
+// run only when executed directly (not when imported by tests)
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  start();
+}
