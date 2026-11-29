@@ -142,7 +142,10 @@
         </button>
       {/each}
       {#if canPass}
-        <button class="call pass" on:click={() => onAct({ type: 'pass', seat: view.you })}>Pass</button>
+        <button class="call pass" on:click={() => onAct({ type: 'pass', seat: view.you })}>
+          <span class="plabel">Pass</span>
+          <span class="ptimer"></span>
+        </button>
       {/if}
     </div>
   {/if}
@@ -225,12 +228,29 @@
     justify-content: center;
     min-height: 0;
   }
+  /* floating call prompt — hovers in the open felt instead of shoving the hand */
   .calls {
+    position: fixed;
+    left: 50%;
+    top: 54%;
+    transform: translate(-50%, -50%);
+    z-index: 46;
     display: flex;
-    gap: 8px;
+    gap: 10px;
     flex-wrap: wrap;
     justify-content: center;
     align-items: stretch;
+    padding: 12px 14px;
+    background: linear-gradient(180deg, #1b2621f3, #0d1512f8);
+    border: 1px solid #ffffff22;
+    border-radius: 16px;
+    box-shadow: 0 18px 44px #000b, inset 0 1px 0 #ffffff1a;
+    backdrop-filter: blur(8px);
+    animation: callpop 0.22s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+  }
+  @keyframes callpop {
+    from { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }
+    to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
   }
   .call {
     display: flex;
@@ -247,11 +267,32 @@
     border-color: var(--bad);
   }
   .call.pass {
+    position: relative;
+    overflow: hidden;
     justify-content: center;
     border-color: var(--line);
     color: var(--muted);
     font-weight: 700;
-    padding: 0 18px;
+    padding: 0 20px;
+  }
+  .plabel {
+    font-size: 13px;
+    letter-spacing: 0.3px;
+  }
+  /* the claim timer: a bar that depletes over the auto-pass window */
+  .ptimer {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    width: 100%;
+    background: var(--warn);
+    transform-origin: left center;
+    animation: deplete 8s linear forwards;
+  }
+  @keyframes deplete {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
   }
   .ctiles {
     display: flex;

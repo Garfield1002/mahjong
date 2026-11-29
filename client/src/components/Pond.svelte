@@ -5,12 +5,23 @@
   export let discards: Discard[] = [];
   export let size = 26;
   export let perRow = 6;
+  export let rotate = 0; // 0 for you/toimen (upright), ±90 for the side players
+
+  $: h = Math.round(size * (4 / 3));
+  // a sideways tile swaps its footprint so the grid still packs tightly
+  $: slotW = rotate ? h : size;
+  $: slotH = rotate ? size : h;
 </script>
 
-<div class="pond" style="--w:{perRow * (size + 3)}px">
+<div class="pond" style="--w:{perRow * (slotW + 3)}px">
   {#each discards as d}
-    <div class="slot" class:riichi={d.riichi} class:called={d.calledBy !== undefined}>
-      <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
+    <div
+      class="slot"
+      class:riichi={d.riichi}
+      class:called={d.calledBy !== undefined}
+      style="width:{slotW}px;height:{slotH}px"
+    >
+      <Tile kind={d.kind} red={d.red} {size} {rotate} dim={d.calledBy !== undefined} />
     </div>
   {/each}
 </div>
@@ -26,11 +37,9 @@
   }
   .slot {
     position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     min-width: 0;
-    border-radius: 6px;
   }
   .slot.riichi {
     box-shadow: 0 0 0 2px var(--warn);

@@ -105,6 +105,18 @@ export const demoView: PlayerView = {
   legal,
 };
 
+// a pon claim window (to preview the floating call prompt)
+export const demoCall: PlayerView = {
+  ...demoView,
+  sub: 'claim',
+  turn: 1,
+  claim: { tile: { kind: 10, red: false, id: 777 }, from: 1, kinds: ['pon'] },
+  legal: [
+    { type: 'pon', seat: 0 },
+    { type: 'pass', seat: 0 },
+  ],
+};
+
 export const demoResult: PlayerView = {
   ...demoView,
   phase: 'hand_end',

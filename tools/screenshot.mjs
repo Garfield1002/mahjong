@@ -42,6 +42,7 @@ const shots = [
   { name: 'tablet-dark', width: 834, height: 1112, scheme: 'dark', path: '/?demo' },
   { name: 'mobile-lobby-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=lobby' },
   { name: 'mobile-result-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=result' },
+  { name: 'mobile-call-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=call' },
   { name: 'mobile-standings-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=standings' },
   { name: 'mobile-features-dark', width: 390, height: 844, scheme: 'dark', path: '/?demo=features' },
 ];

@@ -3,7 +3,7 @@
   import MeldRow from './MeldRow.svelte';
   import HandBar from './HandBar.svelte';
   import Tile from './Tile.svelte';
-  import { windName, windKanji } from '../lib/tiles';
+  import { windName } from '../lib/tiles';
   import { uiScale } from '../lib/ui';
   import type { PlayerView, Action } from '@mahjong/shared';
 
@@ -25,6 +25,7 @@
   // that the function body reads `view`. As consts they'd never re-run when a new
   // view arrives, so ponds/plates/turn-highlight would freeze until a reload.
   $: windKind = (seat: number) => 27 + ((seat - view.dealer + 4) % 4);
+  $: seatLetter = (seat: number) => windName(windKind(seat)).charAt(0); // E/S/W/N
   $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
   $: seatOf = (i: number) => view.seats[i];
   // only draw the pond's frame once a seat has something in it, so the opening
@@ -37,17 +38,17 @@
     <!-- discards around a central scoreboard hub -->
     <div class="square">
       <div class="pt pondcell" class:filled={hasPond(top)} style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} owner={top} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(20)} perRow={6} /></div>
-      <div class="pl pondcell" class:filled={hasPond(left)} style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} owner={left} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={3} /></div>
+      <div class="pl pondcell" class:filled={hasPond(left)} style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} owner={left} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(17)} perRow={3} rotate={90} /></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
-          <span class="w" class:dealer={top === view.dealer}>{windKanji(windKind(top))}</span>
+          <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
         </div>
         <div class="hmid">
           <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
-            <span class="w" class:dealer={left === view.dealer}>{windKanji(windKind(left))}</span>
+            <span class="w" class:dealer={left === view.dealer}>{seatLetter(left)}</span>
             <span class="n">{seatOf(left).name}</span>
             <span class="s">{seatOf(left).score.toLocaleString()}</span>
           </div>
@@ -65,19 +66,19 @@
             {/if}
           </div>
           <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
-            <span class="w" class:dealer={right === view.dealer}>{windKanji(windKind(right))}</span>
+            <span class="w" class:dealer={right === view.dealer}>{seatLetter(right)}</span>
             <span class="n">{seatOf(right).name}</span>
             <span class="s">{seatOf(right).score.toLocaleString()}</span>
           </div>
         </div>
         <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi} style="--tone:{TONES.you}">
-          <span class="w" class:dealer={you === view.dealer}>{windKanji(windKind(you))}</span>
+          <span class="w" class:dealer={you === view.dealer}>{seatLetter(you)}</span>
           <span class="n">{seatOf(you).name}</span>
           <span class="s">{seatOf(you).score.toLocaleString()}</span>
         </div>
       </div>
 
-      <div class="pr pondcell" class:filled={hasPond(right)} style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} owner={right} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={3} /></div>
+      <div class="pr pondcell" class:filled={hasPond(right)} style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} owner={right} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(17)} perRow={3} rotate={-90} /></div>
       <div class="pb pondcell" class:filled={hasPond(you)} style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(20)} perRow={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(18)} /></div>
     </div>
   </div>
@@ -142,7 +143,7 @@
   .wrap {
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: space-between;
     height: 100%;
     max-width: 560px;
     margin: 0 auto;
@@ -167,7 +168,7 @@
     align-items: center;
     justify-content: center;
     padding: 10px;
-    margin: 8px auto 4px;
+    margin: 6px auto 0;
     background:
       radial-gradient(135% 100% at 50% 30%, #ffffff0c, transparent 45%),
       radial-gradient(120% 95% at 50% 36%, var(--felt-core), var(--felt-edge) 78%);
@@ -187,6 +188,16 @@
     opacity: 0.05;
     mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  /* diagonals from the centre to the corners — split the felt into four player mats */
+  .board::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(to top right, transparent calc(50% - 0.6px), #ffffff14 50%, transparent calc(50% + 0.6px)),
+      linear-gradient(to bottom right, transparent calc(50% - 0.6px), #ffffff14 50%, transparent calc(50% + 0.6px));
   }
   .square {
     position: relative;
@@ -275,26 +286,18 @@
     padding: 3px 2px;
     text-align: center;
   }
-  /* only the wind glyph rotates toward its seat — names and scores stay upright */
-  .pseat.t .w {
-    transform: rotate(180deg);
-  }
-  .pseat.l .w {
-    transform: rotate(90deg);
-  }
-  .pseat.r .w {
-    transform: rotate(-90deg);
-  }
+  /* seat position badge: E / S / W / N, tinted to the player's tone */
   .pseat .w {
     display: inline-grid;
     place-items: center;
-    width: 21px;
-    height: 21px;
+    width: 20px;
+    height: 20px;
     flex: none;
     border-radius: 6px;
+    color: #eef3f0;
     background: radial-gradient(120% 120% at 50% 20%, #33443d, #1d2a25);
     box-shadow: inset 0 0 0 1.5px var(--tone);
-    font: 700 13px/1 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, serif;
+    font: 800 12px/1 ui-sans-serif, system-ui, sans-serif;
   }
   .pseat .w.dealer {
     background: linear-gradient(180deg, #f4cf74, #d7a73f);
