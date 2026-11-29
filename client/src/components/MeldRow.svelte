@@ -6,6 +6,7 @@
   export let size = 18;
   export let owner = 0; // seat that owns these melds, to orient the called tile
   export let reveal = false; // show concealed-kan tiles face-up (win display)
+  export let maxWidth = 0; // if set, melds wrap (e.g. 2 per row) instead of running wide
 
   $: h = Math.round(size * (4 / 3));
 
@@ -38,7 +39,7 @@
 </script>
 
 {#if melds.length}
-  <div class="melds" style="--h:{h}px">
+  <div class="melds" style="--h:{h}px{maxWidth ? `;max-width:${maxWidth}px` : ''}">
     {#each melds as m, mi (mi)}
       <div class="meld">
         {#each cells(m) as c, i (i)}

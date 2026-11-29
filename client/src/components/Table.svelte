@@ -3,7 +3,7 @@
   import MeldRow from './MeldRow.svelte';
   import HandBar from './HandBar.svelte';
   import Tile from './Tile.svelte';
-  import { windName } from '../lib/tiles';
+  import { windName, doraFromIndicator, yakuEnglish } from '../lib/tiles';
   import { uiScale } from '../lib/ui';
   import { discardArmed } from '../lib/hand';
   import type { PlayerView, Action } from '@mahjong/shared';
@@ -37,8 +37,8 @@
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
     <div class="square">
-      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} /></div></div>
-      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} /></div></div>
+      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} maxWidth={z(130)} /></div></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -82,8 +82,8 @@
         </div>
       </div>
 
-      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} /></div></div>
-      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} /></div></div>
+      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} maxWidth={z(130)} /></div></div>
+      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} maxWidth={z(130)} /></div></div>
     </div>
   </div>
 
@@ -129,11 +129,18 @@
                 {/if}
                 <div class="dorarow">
                   <span class="dlabel">Dora</span>
-                  {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={22} />{/each}
+                  {#each view.doraIndicators as ind (ind)}<Tile kind={doraFromIndicator(ind)} size={24} />{/each}
                 </div>
                 <div class="ledger">
                   {#each w.score.yaku as y}
-                    <div class="lrow"><span class="ly">{y.name}</span><span class="dots"></span><span class="lh">{y.han}<small>han</small></span></div>
+                    <div class="lrow">
+                      <span class="ly">
+                        <span class="yn">{y.name}</span>
+                        {#if yakuEnglish(y.name)}<span class="yen">{yakuEnglish(y.name)}</span>{/if}
+                      </span>
+                      <span class="dots"></span>
+                      <span class="lh">{y.han}<small>han</small></span>
+                    </div>
                   {/each}
                 </div>
                 <div class="scoreline">
@@ -547,11 +554,13 @@
     filter: drop-shadow(2px 0 0 var(--gold)) drop-shadow(-2px 0 0 var(--gold))
       drop-shadow(0 2px 0 var(--gold)) drop-shadow(0 -2px 0 var(--gold));
   }
-  .ledger { display: flex; flex-direction: column; gap: 3px; margin: 12px 0 2px; }
-  .lrow { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
-  .ly { color: var(--text); font-weight: 600; white-space: nowrap; }
-  .dots { flex: 1; border-bottom: 1px dotted #ffffff33; transform: translateY(-3px); }
-  .lh { color: #cfe0d8; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ledger { display: flex; flex-direction: column; gap: 7px; margin: 12px 0 2px; }
+  .lrow { display: flex; align-items: center; gap: 8px; }
+  .ly { display: flex; flex-direction: column; white-space: nowrap; }
+  .yn { font-size: 13px; font-weight: 700; color: var(--text); }
+  .yen { font-size: 10px; color: var(--muted); margin-top: 1px; letter-spacing: 0.2px; }
+  .dots { flex: 1; border-bottom: 1px dotted #ffffff33; align-self: center; }
+  .lh { color: #cfe0d8; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; }
   .lh small { font-size: 10px; font-weight: 600; opacity: 0.6; margin-left: 2px; }
   .dorarow {
     display: flex;
