@@ -8,28 +8,53 @@ See [`SPEC.md`](./SPEC.md) for the full design and ruleset.
 | Milestone | State |
 |---|---|
 | **1. Engine core + corpus harness** | ✅ done |
-| 2. Vertical slice (networked game loop) | ⏳ next |
-| 3. Reconnect + SQLite persistence | — |
-| 4. Lobby + invite links + rule toggles | — |
-| 5. Claim window + rich auto-actions | — |
-| 6. Clean Svelte UI (SVG tiles, pond, score breakdown) | — |
-| 7. Deploy to Fly.io | — |
+| **2. Vertical slice (networked game loop)** | ✅ done — plays full games over WebSockets |
+| 3. Reconnect + SQLite persistence | ◑ reconnect-by-token done (in-memory); SQLite snapshot TODO |
+| 4. Lobby + invite links + rule toggles | ◑ lobby + invite links done; host rule-picker TODO |
+| 5. Claim window timer + rich auto-actions | — |
+| **6. Clean Svelte UI (SVG tiles, pond, score breakdown)** | ✅ done (v1; iterating via screenshot reviews) |
+| **7. Deploy (Dockerfile + Fly)** | ✅ config done |
 
 ## Layout (npm workspaces)
 
 ```
-engine/   pure, framework-free game logic: tiles, wall, shanten, agari, scoring
+engine/   pure, framework-free game logic: tiles, wall, shanten, agari, scoring, state machine
+shared/   wire protocol (ClientMsg/ServerMsg, PlayerView) shared by server + client
 corpus/   mjai log parser + replay harness that validates the scorer against real logs
+server/   authoritative Node WebSocket server + table manager; serves the client
+client/   Svelte + Vite UI: SVG tiles, table board, hand bar, lobby
+tools/    screenshot.mjs — headless-chromium harness for adversarial UI/UX review
 ```
 
 ## Develop
 
 ```bash
 npm install
-npm test          # all unit tests (engine + corpus)
-npm run typecheck # strict tsc over both packages
-npm run corpus    # verify the scorer against the bundled fixtures
+npm test            # all unit + integration tests (engine, corpus, server e2e)
+npm run typecheck   # strict tsc over engine/corpus/server
+npm run corpus      # verify the scorer against the bundled fixtures
+
+npm run dev:server  # game server on :8787 (tsx watch)
+npm run dev:client  # Vite dev server (proxies /ws to :8787); open the printed URL
+
+npm run build:client && npm start   # production: server serves the built client
+
+node tools/screenshot.mjs .shots    # capture UI screenshots (mobile/tablet, light/dark, ?demo)
 ```
+
+Open the client, pick a name, share the `#<table>` link with three friends — the
+game starts when four are in. Try `/?demo` for a static demo of the table UI.
+
+## Deploy
+
+```bash
+fly launch --no-deploy   # once, to create the app
+fly deploy               # build the image and ship
+```
+
+Single container: builds the client, serves it + the game WebSocket from one Node
+process. One warm machine keeps paused (in-memory) games alive; SQLite persistence
+(milestone 3) will remove that requirement.
 
 ## Corpus: validating the scorer against real games
 

@@ -1,0 +1,18 @@
+# Fly.io deploy config. `fly launch --no-deploy` then `fly deploy`.
+app = "riichi-mahjong"
+primary_region = "cdg"
+
+[build]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # keep one machine warm so in-memory, paused games survive between visits
+  # (until SQLite persistence lands; see SPEC.md milestone 3)
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
