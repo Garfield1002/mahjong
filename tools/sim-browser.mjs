@@ -70,6 +70,8 @@ while (Date.now() - t0 < 60000) {
   if (!Number.isNaN(wall)) minWall = Math.min(minWall, wall);
   const rnd = (snap.match(/(East|South)\s*\d/) || [])[0];
   if (rnd) hands.add(rnd);
+  // the result screen now waits for a tap — click Next to keep playing
+  try { await page.locator('button.next').click({ timeout: 400 }); } catch {}
   // re-enable autos in case a new hand reset the controls / overlay intervened
   if (Date.now() - t0 > 2000) await enableAutos().catch(() => {});
   if (errors.length) break;

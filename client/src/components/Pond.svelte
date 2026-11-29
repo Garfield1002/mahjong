@@ -3,17 +3,20 @@
   import type { Discard } from '@mahjong/engine';
 
   export let discards: Discard[] = [];
-  export let size = 26;
-  export let perRow = 6;
-  export let rotate = 0; // 0 for you/toimen (upright), ±90 for the side players
+  export let size = 18;
+  export let perRun = 6; // tiles per row (upright) or per column (rotated)
+  export let rotate = 0; // 0 = you/toimen (upright); +90 left, -90 right (sideways)
 
   $: h = Math.round(size * (4 / 3));
+  $: vertical = rotate !== 0;
   // a sideways tile swaps its footprint so the grid still packs tightly
-  $: slotW = rotate ? h : size;
-  $: slotH = rotate ? size : h;
+  $: slotW = vertical ? h : size;
+  $: slotH = vertical ? size : h;
+  $: mirror = rotate < 0; // right-hand pond builds its columns toward the centre
+  $: extent = perRun * ((vertical ? slotH : slotW) + 3);
 </script>
 
-<div class="pond" style="--w:{perRow * (slotW + 3)}px">
+<div class="pond" class:vertical class:mirror style="--extent:{extent}px">
   {#each discards as d}
     <div
       class="slot"
@@ -31,9 +34,19 @@
     display: flex;
     flex-wrap: wrap;
     gap: 3px;
-    width: fit-content;
-    max-width: min(var(--w), 100%);
     align-content: flex-start;
+  }
+  .pond:not(.vertical) {
+    width: fit-content;
+    max-width: min(var(--extent), 100%);
+  }
+  .pond.vertical {
+    flex-direction: column;
+    height: fit-content;
+    max-height: var(--extent);
+  }
+  .pond.vertical.mirror {
+    flex-wrap: wrap-reverse;
   }
   .slot {
     position: relative;

@@ -29,7 +29,7 @@
 <style>
   .feed {
     position: fixed;
-    top: 42%;
+    top: 56%;
     left: 50%;
     transform: translateX(-50%);
     display: flex;

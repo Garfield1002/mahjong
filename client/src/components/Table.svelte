@@ -30,15 +30,14 @@
   $: seatOf = (i: number) => view.seats[i];
   // only draw the pond's frame once a seat has something in it, so the opening
   // board isn't a ring of empty outlined pills
-  $: hasPond = (i: number) => seatOf(i).discards.length > 0 || seatOf(i).melds.length > 0;
 </script>
 
 <div class="wrap">
   <div class="board">
     <!-- discards around a central scoreboard hub -->
     <div class="square">
-      <div class="pt pondcell" class:filled={hasPond(top)} style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} owner={top} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(20)} perRow={6} /></div>
-      <div class="pl pondcell" class:filled={hasPond(left)} style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} owner={left} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(17)} perRow={3} rotate={90} /></div>
+      <div class="pt pondcell" style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} /><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} rotate={0} /></div>
+      <div class="pl pondcell" style="--tone:{TONES.left}"><Pond discards={seatOf(left).discards} size={z(18)} perRun={6} rotate={90} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} /></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -78,8 +77,8 @@
         </div>
       </div>
 
-      <div class="pr pondcell" class:filled={hasPond(right)} style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} owner={right} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(17)} perRow={3} rotate={-90} /></div>
-      <div class="pb pondcell" class:filled={hasPond(you)} style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(20)} perRow={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(18)} /></div>
+      <div class="pr pondcell" style="--tone:{TONES.right}"><Pond discards={seatOf(right).discards} size={z(18)} perRun={6} rotate={-90} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} /></div>
+      <div class="pb pondcell" style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} rotate={0} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} /></div>
     </div>
   </div>
 
@@ -224,17 +223,16 @@
       width: min(100%, 680px, 72vh);
     }
   }
-  .pt { grid-area: pt; align-self: start; }
-  .pb { grid-area: pb; align-self: end; display: flex; flex-direction: column; gap: 4px; }
+  .pt { grid-area: pt; align-self: end; }
+  .pb { grid-area: pb; align-self: start; }
   .pl { grid-area: pl; justify-self: end; }
   .pr { grid-area: pr; justify-self: start; }
-  .pt, .pl, .pr {
+  .pt, .pb, .pl, .pr {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     gap: 4px;
     align-items: center;
-  }
-  .pt, .pl, .pr, .pb {
+    justify-content: center;
     min-width: 0;
     max-width: 100%;
   }

@@ -89,6 +89,21 @@
       : [];
   $: canPass = playing && view.sub === 'claim' && view.legal.some((a) => a.type === 'pass');
 
+  // hide the call overlay the instant the player acts, so it never lingers while
+  // the result is in flight or others are still deciding
+  let claimActed = false;
+  $: claimKey = view.sub === 'claim' && view.claim ? `${view.claim.from}:${view.claim.tile.id}` : '';
+  let lastClaimKey = '';
+  $: if (claimKey !== lastClaimKey) {
+    lastClaimKey = claimKey;
+    claimActed = false;
+  }
+  $: showCalls = claimActions.length > 0 && !claimActed;
+  function doClaim(a: Action) {
+    claimActed = true;
+    onAct(a);
+  }
+
   interface PTile { kind: number; red: boolean; taken: boolean; }
   function preview(a: Action): PTile[] {
     const ct = claimTile;
@@ -128,11 +143,11 @@
 </script>
 
 <div class="handbar">
-  {#if claimActions.length > 0}
+  {#if showCalls}
     <!-- pick the exact meld to call -->
     <div class="calls">
       {#each claimActions as a}
-        <button class="call {a.type === 'ron' ? 'ron' : ''}" on:click={() => onAct(a)}>
+        <button class="call {a.type === 'ron' ? 'ron' : ''}" on:click={() => doClaim(a)}>
           <span class="ctiles">
             {#each preview(a) as p}
               <span class="ct" class:taken={p.taken}><Tile kind={p.kind} red={p.red} size={20} /></span>
@@ -142,7 +157,7 @@
         </button>
       {/each}
       {#if canPass}
-        <button class="call pass" on:click={() => onAct({ type: 'pass', seat: view.you })}>
+        <button class="call pass" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
           <span class="plabel">Pass</span>
           <span class="ptimer"></span>
         </button>
@@ -228,12 +243,12 @@
     justify-content: center;
     min-height: 0;
   }
-  /* floating call prompt — hovers in the open felt instead of shoving the hand */
+  /* floating call prompt — sits just above the hand, clear of the mat/hub */
   .calls {
     position: fixed;
     left: 50%;
-    top: 54%;
-    transform: translate(-50%, -50%);
+    bottom: 236px;
+    transform: translateX(-50%);
     z-index: 46;
     display: flex;
     gap: 10px;
@@ -241,16 +256,21 @@
     justify-content: center;
     align-items: stretch;
     padding: 12px 14px;
-    background: linear-gradient(180deg, #1b2621f3, #0d1512f8);
+    background: linear-gradient(180deg, #1b2621f6, #0d1512fa);
     border: 1px solid #ffffff22;
     border-radius: 16px;
-    box-shadow: 0 18px 44px #000b, inset 0 1px 0 #ffffff1a;
+    box-shadow: 0 18px 44px #000c, inset 0 1px 0 #ffffff1a;
     backdrop-filter: blur(8px);
-    animation: callpop 0.22s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+    animation: callpop 0.18s cubic-bezier(0.2, 1.2, 0.3, 1) both;
   }
   @keyframes callpop {
-    from { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }
-    to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    from { transform: translateX(-50%) scale(0.92); opacity: 0; }
+    to { transform: translateX(-50%) scale(1); opacity: 1; }
+  }
+  /* tiles inside call/kan buttons are decoration — never let them eat the tap */
+  .call :global(.tile),
+  .kan :global(.tile) {
+    pointer-events: none;
   }
   .call {
     display: flex;

@@ -44,7 +44,10 @@ function doAdvance(t: Table): void {
 function scheduleHandAdvance(t: Table): void {
   if (handEndTimers.has(t.id)) return;
   readyNext.set(t.id, new Set(t.botSeats())); // bots are always ready to advance
-  handEndTimers.set(t.id, setTimeout(() => doAdvance(t), HAND_END_MS));
+  // with a human at the table, wait for their Next tap (the result screen stays);
+  // only a bot-only table auto-advances so it never stalls
+  const hasHuman = t.seats.some((s) => s && !s.isBot && s.connected);
+  if (!hasHuman) handEndTimers.set(t.id, setTimeout(() => doAdvance(t), HAND_END_MS));
 }
 
 function scheduleClaimTimer(t: Table): void {
