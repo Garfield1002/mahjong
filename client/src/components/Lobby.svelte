@@ -127,6 +127,7 @@
     color: var(--text);
     padding: 10px 12px;
     font-size: 13px;
+    text-overflow: ellipsis;
   }
   .seats {
     list-style: none;
@@ -206,26 +207,27 @@
     font-size: 13px;
     color: var(--muted);
   }
+  /* inset track with concentric pills — the selected fill nests inside the
+     container radius instead of butting square corners against a rounded box */
   .seg {
     display: flex;
+    gap: 3px;
     width: 168px;
     background: var(--panel-2);
     border: 1px solid var(--line);
-    border-radius: 9px;
-    overflow: hidden;
+    border-radius: 10px;
+    padding: 3px;
   }
   .segbtn {
     flex: 1;
     border: 0;
     background: transparent;
     color: var(--muted);
-    padding: 7px 10px;
+    padding: 6px 10px;
     font-size: 13px;
     font-weight: 600;
-    border-right: 1px solid var(--line);
-  }
-  .segbtn:last-child {
-    border-right: 0;
+    border-radius: 7px;
+    transition: background 0.12s ease, color 0.12s ease;
   }
   .segbtn.on {
     background: var(--accent);

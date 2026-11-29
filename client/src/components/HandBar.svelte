@@ -199,11 +199,19 @@
     justify-content: center;
     min-height: 0;
   }
+  /* the divider only makes sense when the action button and the auto-group sit
+     on one line; on narrow screens the group wraps, so hide the dangling pipe */
   .sep {
-    width: 1px;
-    align-self: stretch;
-    background: var(--line);
-    margin: 2px 2px;
+    display: none;
+  }
+  @media (min-width: 680px) {
+    .sep {
+      display: block;
+      width: 1px;
+      align-self: stretch;
+      background: var(--line);
+      margin: 2px 2px;
+    }
   }
   .hand {
     display: flex;
@@ -273,33 +281,21 @@
     border-radius: 3px;
     background: var(--accent);
   }
+  /* one affordance for on/off: outlined pill = off, filled accent = on.
+     (the old inner checkbox became a dark square on green when active, which
+     read as an empty/indeterminate box — the opposite of "checked".) */
   .achip {
-    border: 1px solid var(--muted);
+    border: 1px solid var(--line);
     background: transparent;
-    color: var(--text);
+    color: var(--muted);
     border-radius: 999px;
-    padding: 7px 11px;
+    padding: 7px 13px;
     font-size: 12px;
     font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .achip::before {
-    content: '';
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-    border: 1.5px solid var(--muted);
-    background: transparent;
   }
   .achip.on {
     background: var(--accent);
     border-color: transparent;
     color: #042018;
-  }
-  .achip.on::before {
-    background: #042018;
-    border-color: #042018;
   }
 </style>

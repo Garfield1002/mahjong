@@ -33,11 +33,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: var(--panel);
-    border: 1px solid var(--line);
+    /* raised card that reads as a surface in BOTH themes (dark cards used to
+       vanish into the felt, leaving opponents looking like loose text) */
+    background: var(--panel-2);
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
     border-radius: 12px;
     padding: 5px 10px 5px 5px;
-    box-shadow: 0 2px 8px #0003;
+    box-shadow: 0 2px 10px #0004;
     transition: box-shadow 0.2s ease, border-color 0.2s ease;
   }
   .plate.turn {

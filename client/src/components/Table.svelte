@@ -146,7 +146,7 @@
 
   .square {
     width: min(380px, calc(100% - 150px));
-    height: min(calc(100% - 208px), 400px);
+    height: min(calc(100% - 196px), 460px);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr auto 1fr;
@@ -158,15 +158,18 @@
     place-items: center;
   }
   @media (min-width: 760px) {
+    .board {
+      max-height: 880px;
+    }
     .square {
       width: min(560px, calc(100% - 170px));
-      height: min(calc(100% - 210px), 560px);
+      height: min(calc(100% - 200px), 700px);
     }
   }
   @media (min-width: 1000px) {
     .square {
       width: min(680px, calc(100% - 210px));
-      height: min(calc(100% - 230px), 680px);
+      height: min(calc(100% - 210px), 820px);
     }
   }
   .pt { grid-area: pt; align-self: start; }
@@ -199,8 +202,11 @@
     align-items: center;
     gap: 4px;
     max-width: 106px;
-    background: #00000044;
-    border: 1px solid #ffffff14;
+    /* a dark glass panel in BOTH themes, so all its text is light-on-dark and
+       stays legible (dark theme text used to go faint over light felt) */
+    color: #eef2f0;
+    background: #00000066;
+    border: 1px solid #ffffff1f;
     border-radius: 12px;
     padding: 7px 9px;
   }
@@ -215,7 +221,7 @@
     align-items: center;
     gap: 1px;
     font-size: 11px;
-    color: var(--muted);
+    color: #ffffffb0;
     font-variant-numeric: tabular-nums;
   }
   .dora {
@@ -247,7 +253,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    background: #000000a8;
+    background: #000000f2;
     display: grid;
     place-items: center;
     padding: 20px;
