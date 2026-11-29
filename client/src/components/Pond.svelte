@@ -20,8 +20,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: 3px;
-    width: var(--w);
-    max-width: 100%;
+    width: fit-content;
+    max-width: min(var(--w), 100%);
     align-content: flex-start;
   }
   .slot {

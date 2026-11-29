@@ -42,26 +42,25 @@
 
     <!-- center pond square -->
     <div class="square">
-      <div class="pt pondcell" class:filled={hasPond(top)} style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(22)} perRow={6} /></div>
-      <div class="pl pondcell" class:filled={hasPond(left)} style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={2} /></div>
+      <div class="pt pondcell" class:filled={hasPond(top)} style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(20)} perRow={6} /></div>
+      <div class="pl pondcell" class:filled={hasPond(left)} style="--tone:{TONES.left}"><MeldRow melds={seatOf(left).melds} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={3} /></div>
 
       <div class="info">
         <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
+        <div class="dora">
+          {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(24)} />{/each}
+        </div>
+        <div class="wall"><b>{view.wallRemaining}</b><span>left</span></div>
         {#if view.honba > 0 || view.riichiSticks > 0}
           <div class="meta">
-            {#if view.honba > 0}<span>honba {view.honba}</span>{/if}
-            {#if view.riichiSticks > 0}<span>sticks {view.riichiSticks}</span>{/if}
+            {#if view.honba > 0}<span>{view.honba}<small>本</small></span>{/if}
+            {#if view.riichiSticks > 0}<span>{view.riichiSticks}<small>供</small></span>{/if}
           </div>
         {/if}
-        <div class="dora">
-          <span class="dora-label">dora</span>
-          {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(22)} />{/each}
-        </div>
-        <div class="wall">{view.wallRemaining} tiles left</div>
       </div>
 
-      <div class="pr pondcell" class:filled={hasPond(right)} style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={2} /></div>
-      <div class="pb pondcell" class:filled={hasPond(you)} style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(22)} perRow={6} /><MeldRow melds={seatOf(you).melds} size={z(18)} /></div>
+      <div class="pr pondcell" class:filled={hasPond(right)} style="--tone:{TONES.right}"><MeldRow melds={seatOf(right).melds} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={3} /></div>
+      <div class="pb pondcell" class:filled={hasPond(you)} style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(20)} perRow={6} /><MeldRow melds={seatOf(you).melds} size={z(18)} /></div>
     </div>
   </div>
 
@@ -137,8 +136,10 @@
     justify-content: center;
     padding: 12px 10px;
     margin: 10px;
-    background: radial-gradient(130% 130% at 50% 45%, var(--felt), var(--felt-edge));
-    border-radius: 18px;
+    background: radial-gradient(118% 92% at 50% 34%, var(--felt-core), var(--felt-edge) 80%);
+    border-radius: 22px;
+    border: 1px solid #ffffff12;
+    box-shadow: inset 0 0 90px #00000055, inset 0 2px 0 #ffffff12, 0 12px 34px #0007;
     min-height: 0;
     overflow: hidden;
   }
@@ -146,13 +147,13 @@
     position: absolute;
     z-index: 2;
   }
-  .edge.n { top: 10px; left: 50%; transform: translateX(-50%); }
-  .edge.s { bottom: 10px; left: 50%; transform: translateX(-50%); }
-  .edge.w { left: 6px; top: 50%; transform: translateY(-50%); }
-  .edge.e { right: 6px; top: 50%; transform: translateY(-50%); }
+  .edge.n { top: 12px; left: 50%; transform: translateX(-50%); }
+  .edge.s { bottom: 12px; left: 50%; transform: translateX(-50%); }
+  .edge.w { left: 8px; top: 50%; transform: translateY(-50%); }
+  .edge.e { right: 8px; top: 50%; transform: translateY(-50%); }
 
   .square {
-    width: min(380px, calc(100% - 150px));
+    width: min(344px, calc(100% - 150px));
     height: min(calc(100% - 196px), 460px);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -195,15 +196,16 @@
   }
   .pondcell {
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: 11px;
     padding: 4px 5px;
     min-width: 0;
     max-width: 100%;
   }
   /* frame only appears once the seat has discards/melds — no empty pills */
   .pondcell.filled {
-    border-color: color-mix(in srgb, var(--tone) 55%, transparent);
-    background: color-mix(in srgb, var(--tone) 8%, transparent);
+    border-color: color-mix(in srgb, var(--tone) 50%, transparent);
+    background: color-mix(in srgb, var(--tone) 11%, transparent);
+    box-shadow: inset 0 1px 0 #ffffff0d;
   }
 
   .info {
@@ -211,45 +213,56 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    max-width: 106px;
-    /* a dark glass panel in BOTH themes, so all its text is light-on-dark and
-       stays legible (dark theme text used to go faint over light felt) */
-    color: #eef2f0;
-    background: #00000066;
-    border: 1px solid #ffffff1f;
-    border-radius: 12px;
-    padding: 7px 9px;
+    gap: 5px;
+    min-width: 80px;
+    max-width: 108px;
+    /* dark glass medallion, legible in both themes */
+    color: #f0f4f1;
+    background: linear-gradient(180deg, #0e221cd0, #081512a8);
+    border: 1px solid #ffffff22;
+    border-radius: 15px;
+    padding: 9px 11px;
+    box-shadow: 0 8px 20px #0007, inset 0 1px 0 #ffffff16;
   }
   .round {
     font-size: 15px;
     font-weight: 800;
+    letter-spacing: 0.3px;
     white-space: nowrap;
-  }
-  .meta {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-    font-size: 11px;
-    color: #ffffffb0;
-    font-variant-numeric: tabular-nums;
   }
   .dora {
     display: flex;
     gap: 3px;
     align-items: center;
   }
-  .dora-label {
+  .wall {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
     font-size: 10px;
     text-transform: uppercase;
-    letter-spacing: 1px;
-    color: #ffffffa0;
+    letter-spacing: 0.5px;
+    color: #ffffff90;
   }
-  .wall {
-    font-size: 11px;
-    color: #ffffffb0;
+  .wall b {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: 0;
     font-variant-numeric: tabular-nums;
+  }
+  .meta {
+    display: flex;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffffc0;
+    font-variant-numeric: tabular-nums;
+  }
+  .meta small {
+    font-size: 9px;
+    opacity: 0.7;
+    margin-left: 1px;
   }
 
   .selfbar {
@@ -271,24 +284,31 @@
     z-index: 20;
   }
   .panel {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 20px 22px;
-    min-width: 280px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 82%, #fff 4%), var(--panel));
+    border: 1px solid #ffffff1f;
+    border-radius: 20px;
+    padding: 22px 24px;
+    min-width: 284px;
     max-width: 440px;
-    box-shadow: 0 20px 60px #000a;
+    box-shadow: 0 28px 70px #000b, inset 0 1px 0 #ffffff14;
   }
-  .panel h2 { margin: 0 0 12px; font-size: 19px; }
+  .panel h2 {
+    margin: 0 0 14px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
   .standings { width: 100%; border-collapse: collapse; }
   .standings td { padding: 7px 6px; border-top: 1px solid var(--line); }
   .standings .pl { color: var(--muted); width: 24px; }
   .standings .sc { text-align: right; font-variant-numeric: tabular-nums; }
   .standings .fp { text-align: right; font-weight: 700; color: var(--accent); width: 56px; }
   .standings .fp.neg { color: var(--bad); }
-  .win { margin: 10px 0; }
-  .who { font-weight: 700; }
-  .score-line { color: var(--muted); margin: 3px 0 6px; font-variant-numeric: tabular-nums; }
+  .win { margin: 6px 0 12px; }
+  .who { font-weight: 800; font-size: 18px; }
+  .score-line { color: var(--text); margin: 4px 0 8px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .yaku { display: flex; gap: 5px; flex-wrap: wrap; }
   .yaku .chip {
     background: var(--panel-2);

@@ -1,20 +1,23 @@
 <script lang="ts">
-  import { fly, fade } from 'svelte/transition';
+  import { scale, fade } from 'svelte/transition';
   import { flip } from 'svelte/animate';
+  import { backOut } from 'svelte/easing';
   import Tile from './Tile.svelte';
   import { toasts } from '../lib/net';
 </script>
 
 <div class="feed">
   {#each $toasts as t (t.id)}
+    {@const parts = t.text.split(' · ')}
     <div
       class="toast {t.tone}"
-      in:fly={{ y: -8, duration: 160 }}
-      out:fade={{ duration: 220 }}
-      animate:flip={{ duration: 160 }}
+      in:scale={{ duration: 220, start: 0.8, easing: backOut }}
+      out:fade={{ duration: 240 }}
+      animate:flip={{ duration: 180 }}
     >
-      <span class="label">{t.text}</span>
-      {#if t.tile != null}<Tile kind={t.tile} size={20} />{/if}
+      {#if parts.length > 1}<span class="who">{parts[0]}</span>{/if}
+      <span class="act">{parts[parts.length - 1]}</span>
+      {#if t.tile != null}<span class="tl"><Tile kind={t.tile} size={26} /></span>{/if}
     </div>
   {/each}
 </div>
@@ -22,46 +25,56 @@
 <style>
   .feed {
     position: fixed;
-    /* clear the top player's nameplate so a callout never covers a name */
-    top: calc(92px + env(safe-area-inset-top));
+    top: 27%;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    z-index: 40;
+    gap: 8px;
+    z-index: 45;
     pointer-events: none;
   }
   .toast {
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 6px 10px 6px 12px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text);
-    background: color-mix(in srgb, var(--panel) 92%, transparent);
-    border: 1px solid var(--line);
-    box-shadow: 0 6px 20px #0006;
-    backdrop-filter: blur(6px);
+    gap: 9px;
+    padding: 9px 15px;
+    border-radius: 14px;
+    color: #fff;
+    background: linear-gradient(180deg, #202c27f2, #141d19f2);
+    box-shadow: 0 10px 30px #0008, inset 0 1px 0 #ffffff1c;
+    backdrop-filter: blur(8px);
     white-space: nowrap;
+    border: 1px solid #ffffff1f;
   }
-  /* each tone borrows its accent so a call/riichi/dora reads at a glance */
+  .toast .who {
+    font-weight: 700;
+    font-size: 14px;
+    opacity: 0.9;
+  }
+  .toast .act {
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+  }
+  /* the action word takes the tone colour */
+  .toast.call .act {
+    color: var(--gold);
+  }
   .toast.riichi {
-    border-color: #e5484d;
-    box-shadow: 0 0 0 1px #e5484d55, 0 6px 20px #0006;
+    border-color: #e5484d66;
+    box-shadow: 0 10px 30px #0008, 0 0 0 1px #e5484d55, inset 0 1px 0 #ffffff1c;
   }
-  .toast.call {
-    border-color: var(--warn);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent), 0 6px 20px #0006;
+  .toast.riichi .act {
+    color: #ff7a7e;
   }
-  .toast.dora {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 6px 20px #0006;
+  .toast.dora .act {
+    color: var(--accent);
   }
-  .label {
-    letter-spacing: 0.2px;
+  .tl {
+    line-height: 0;
+    filter: drop-shadow(0 2px 4px #0006);
   }
 </style>

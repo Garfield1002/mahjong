@@ -2,15 +2,10 @@
   import Tile from './Tile.svelte';
   import { auto, queuedDiscard } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder } from '../lib/hand';
-  import { uiScale } from '../lib/ui';
-  import { face } from '../lib/tiles';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
   export let onAct: (a: Action) => void;
-
-  // cap the hand scale so all 14 tiles stay on one row on wider screens
-  $: handSize = Math.round(46 * Math.min($uiScale, 1.12));
 
   let riichiArmed = false;
 
@@ -19,6 +14,13 @@
   $: drawnId = self?.drawnId;
   $: ordered = orderConcealed(hand.filter((t) => t.id !== drawnId), $handOrder);
   $: drawn = hand.find((t) => t.id === drawnId);
+
+  // one row, always: size tiles to the available width so 14 never wrap
+  let handW = 0;
+  $: tileCount = ordered.length + (drawn ? 1 : 0);
+  $: handSize = handW
+    ? Math.max(21, Math.min(48, Math.floor((handW - (tileCount - 1) * 3 - (drawn ? 12 : 0) - 4) / Math.max(tileCount, 1))))
+    : 30;
 
   // drag-to-rearrange (and tap-to-act / tap-to-premove)
   let handEl: HTMLElement;
@@ -75,13 +77,36 @@
   $: ankanKinds = view.legal.filter((a) => a.type === 'ankan').map((a: any) => a.kind);
   $: kakanKinds = view.legal.filter((a) => a.type === 'kakan').map((a: any) => a.kind);
 
-  $: claim = view.claim;
-  $: chiOptions = view.legal.filter((a) => a.type === 'chi');
+  $: playing = view.phase === 'playing';
   $: inRiichi = self?.riichi ?? false;
 
-  $: playing = view.phase === 'playing';
-  $: premoveTile = hand.find((t) => t.id === $queuedDiscard);
-  $: premoveName = premoveTile ? `${face(premoveTile.kind).main}${face(premoveTile.kind).sub}` : '';
+  // ---- claim (call) options with concrete tile previews ----
+  $: claimTile = view.claim?.tile;
+  $: claimActions =
+    playing && view.sub === 'claim'
+      ? view.legal.filter((a) => a.type === 'chi' || a.type === 'pon' || a.type === 'daiminkan' || a.type === 'ron')
+      : [];
+  $: canPass = playing && view.sub === 'claim' && view.legal.some((a) => a.type === 'pass');
+
+  interface PTile { kind: number; red: boolean; taken: boolean; }
+  function preview(a: Action): PTile[] {
+    const ct = claimTile;
+    if (!ct) return [];
+    const got = (kind: number, n: number): PTile[] =>
+      hand.filter((t) => t.kind === kind).slice(0, n).map((t) => ({ kind: t.kind, red: !!t.red, taken: false }));
+    if (a.type === 'chi') {
+      const mine = (a.tiles as number[]).map((id) => {
+        const t = hand.find((x) => x.id === id)!;
+        return { kind: t.kind, red: !!t.red, taken: false };
+      });
+      return [...mine, { kind: ct.kind, red: !!ct.red, taken: true }].sort((x, y) => x.kind - y.kind);
+    }
+    if (a.type === 'pon') return [...got(ct.kind, 2), { kind: ct.kind, red: !!ct.red, taken: true }];
+    if (a.type === 'daiminkan') return [...got(ct.kind, 3), { kind: ct.kind, red: !!ct.red, taken: true }];
+    if (a.type === 'ron') return [{ kind: ct.kind, red: !!ct.red, taken: true }];
+    return [];
+  }
+  const callLabel = (t: string) => (t === 'daiminkan' ? 'Kan' : t === 'ron' ? 'Ron' : t === 'pon' ? 'Pon' : 'Chi');
 
   function tileEnabled(id: number): boolean {
     if (!playing) return false;
@@ -95,65 +120,64 @@
       else onAct({ type: 'discard', seat: view.you, tileId: id });
       riichiArmed = false;
     } else {
-      // queue (toggle) a discard for when it becomes your turn
       queuedDiscard.update((q) => (q === id ? null : id));
     }
   }
 </script>
 
 <div class="handbar">
-  <div class="controls">
-    {#if canTsumo}
-      <button class="btn win" on:click={() => onAct({ type: 'tsumo', seat: view.you })}>Tsumo</button>
-    {/if}
-    {#if claim}
-      {#if claim.kinds.includes('ron')}
-        <button class="btn win" on:click={() => onAct({ type: 'ron', seat: view.you })}>Ron</button>
-      {/if}
-      {#if claim.kinds.includes('pon')}
-        <button class="btn call" on:click={() => onAct({ type: 'pon', seat: view.you })}>Pon</button>
-      {/if}
-      {#if claim.kinds.includes('daiminkan')}
-        <button class="btn call" on:click={() => onAct({ type: 'daiminkan', seat: view.you })}>Kan</button>
-      {/if}
-      {#each chiOptions as c}
-        <button class="btn call" on:click={() => onAct(c)}>Chi</button>
+  {#if claimActions.length > 0}
+    <!-- pick the exact meld to call -->
+    <div class="calls">
+      {#each claimActions as a}
+        <button class="call {a.type === 'ron' ? 'ron' : ''}" on:click={() => onAct(a)}>
+          <span class="ctiles">
+            {#each preview(a) as p}
+              <span class="ct" class:taken={p.taken}><Tile kind={p.kind} red={p.red} size={20} /></span>
+            {/each}
+          </span>
+          <span class="clabel">{callLabel(a.type)}</span>
+        </button>
       {/each}
-      <button class="btn" on:click={() => onAct({ type: 'pass', seat: view.you })}>Pass</button>
-    {/if}
-    {#if isMyTurn && canRiichi && !inRiichi}
-      <button class="btn {riichiArmed ? 'primary' : 'call'}" on:click={() => (riichiArmed = !riichiArmed)}>
-        {riichiArmed ? 'Riichi ✓ pick tile' : 'Riichi'}
-      </button>
-    {/if}
-    {#each ankanKinds as k}
-      <button class="btn call" on:click={() => onAct({ type: 'ankan', seat: view.you, kind: k })}>Ankan</button>
-    {/each}
-    {#each kakanKinds as k}
-      <button class="btn call" on:click={() => onAct({ type: 'kakan', seat: view.you, kind: k })}>Kakan</button>
-    {/each}
-    <span class="sep"></span>
-    <div class="autogroup">
-      <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>Auto-win</button>
-      <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>Auto-pass</button>
-      <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>Auto-discard</button>
-    </div>
-  </div>
-
-  {#if $queuedDiscard != null || $handOrder}
-    <div class="status">
-      {#if $queuedDiscard != null}
-        <span class="premove-tag">⟲ Premove{premoveName ? ` ${premoveName}` : ''} — fires on your turn · tap it to cancel</span>
-      {/if}
-      {#if $handOrder}
-        <button class="linkbtn" on:click={resetOrder}>↕ Auto-sort</button>
+      {#if canPass}
+        <button class="call pass" on:click={() => onAct({ type: 'pass', seat: view.you })}>Pass</button>
       {/if}
     </div>
   {/if}
 
-  <div class="handhint">drag to rearrange · tap to discard</div>
+  <div class="controls">
+    {#if canTsumo}
+      <button class="btn win" on:click={() => onAct({ type: 'tsumo', seat: view.you })}>Tsumo</button>
+    {/if}
+    {#if isMyTurn && canRiichi && !inRiichi}
+      <button class="btn {riichiArmed ? 'primary' : 'call'}" on:click={() => (riichiArmed = !riichiArmed)}>
+        {riichiArmed ? 'pick a tile' : 'Riichi'}
+      </button>
+    {/if}
+    {#each ankanKinds as k}
+      <button class="btn call kan" on:click={() => onAct({ type: 'ankan', seat: view.you, kind: k })}>
+        <Tile kind={k} size={18} /> Kan
+      </button>
+    {/each}
+    {#each kakanKinds as k}
+      <button class="btn call kan" on:click={() => onAct({ type: 'kakan', seat: view.you, kind: k })}>
+        <Tile kind={k} size={18} /> Kan
+      </button>
+    {/each}
 
-  <div class="hand" bind:this={handEl}>
+    <div class="autos">
+      <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>win</button>
+      <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>pass</button>
+      <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>auto</button>
+      {#if $handOrder}<button class="achip" on:click={resetOrder}>↕ sort</button>{/if}
+    </div>
+  </div>
+
+  {#if $queuedDiscard != null}
+    <div class="premove">premove set · tap the tile again to cancel</div>
+  {/if}
+
+  <div class="hand" bind:this={handEl} bind:clientWidth={handW}>
     {#each ordered as t (t.id)}
       <div
         class="slot"
@@ -188,8 +212,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
+    gap: 7px;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
   }
   .controls {
     display: flex;
@@ -199,27 +223,87 @@
     justify-content: center;
     min-height: 0;
   }
-  /* the divider only makes sense when the action button and the auto-group sit
-     on one line; on narrow screens the group wraps, so hide the dangling pipe */
-  .sep {
-    display: none;
+  .calls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: stretch;
   }
-  @media (min-width: 680px) {
-    .sep {
-      display: block;
-      width: 1px;
-      align-self: stretch;
-      background: var(--line);
-      margin: 2px 2px;
-    }
+  .call {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    background: var(--panel-2);
+    border: 1px solid var(--warn);
+    border-radius: 12px;
+    padding: 6px 10px 4px;
+    color: var(--text);
+  }
+  .call.ron {
+    border-color: var(--bad);
+  }
+  .call.pass {
+    justify-content: center;
+    border-color: var(--line);
+    color: var(--muted);
+    font-weight: 700;
+    padding: 0 18px;
+  }
+  .ctiles {
+    display: flex;
+    gap: 2px;
+  }
+  .ct.taken {
+    outline: 2px solid var(--warn);
+    outline-offset: 1px;
+    border-radius: 4px;
+  }
+  .call.ron .ct.taken {
+    outline-color: var(--bad);
+  }
+  .clabel {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+  }
+  .kan {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .autos {
+    display: inline-flex;
+    gap: 6px;
+  }
+  .achip {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: lowercase;
+  }
+  .achip.on {
+    background: var(--accent);
+    border-color: transparent;
+    color: #042018;
+  }
+  .premove {
+    font-size: 11px;
+    color: #4aa3df;
+    font-weight: 600;
   }
   .hand {
     display: flex;
     gap: 3px;
     align-items: flex-end;
     justify-content: center;
-    flex-wrap: wrap;
-    max-width: 100%;
+    flex-wrap: nowrap;
+    width: 100%;
   }
   .slot {
     touch-action: none;
@@ -231,71 +315,23 @@
     transform: translateY(-6px) scale(1.04);
     z-index: 5;
   }
-  .slot.premove {
+  .slot.premove :global(.tile) {
     outline: 2px solid #4aa3df;
     outline-offset: 1px;
     border-radius: 8px;
   }
-  .autogroup {
-    display: inline-flex;
-    gap: 8px;
-    flex-wrap: nowrap;
-  }
-  .status {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-  .premove-tag {
-    color: #4aa3df;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .linkbtn {
-    background: transparent;
-    border: 1px solid var(--line);
-    color: var(--text);
-    border-radius: 999px;
-    padding: 5px 12px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .handhint {
-    font-size: 11px;
-    color: var(--muted);
-    opacity: 0.65;
-  }
   .drawn {
-    margin-left: 16px;
+    margin-left: 12px;
     position: relative;
   }
   .drawn::before {
     content: '';
     position: absolute;
-    left: -9px;
-    top: 12%;
-    bottom: 12%;
+    left: -8px;
+    top: 14%;
+    bottom: 14%;
     width: 3px;
     border-radius: 3px;
     background: var(--accent);
-  }
-  /* one affordance for on/off: outlined pill = off, filled accent = on.
-     (the old inner checkbox became a dark square on green when active, which
-     read as an empty/indeterminate box — the opposite of "checked".) */
-  .achip {
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--muted);
-    border-radius: 999px;
-    padding: 7px 13px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .achip.on {
-    background: var(--accent);
-    border-color: transparent;
-    color: #042018;
   }
 </style>
