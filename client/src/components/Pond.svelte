@@ -22,18 +22,18 @@
 
 <style>
   .pond {
-    display: grid;
-    grid-template-columns: repeat(var(--cols), var(--tw));
-    grid-auto-rows: var(--th);
+    display: flex;
+    flex-wrap: wrap;
     gap: 3px;
-    justify-content: start;
-    align-content: start;
-    /* fixed-width rectangle (always 6 wide) that grows row by row from the hub
-       side outward — stays anchored whether it holds 2 tiles or 18 */
-    width: calc(var(--cols) * var(--tw) + (var(--cols) - 1) * 3px);
+    align-content: flex-start;
+    justify-content: flex-start;
+    /* shrink to the actual tiles (no empty reserved columns) but wrap after 6,
+       so the discards hug their corner with no gap before the melds */
+    max-width: calc(var(--cols) * var(--tw) + (var(--cols) - 1) * 3px);
   }
   .slot {
     position: relative;
+    flex: none;
     width: var(--tw);
     height: var(--th);
     display: grid;

@@ -58,7 +58,7 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--mws:{z(110)}px;--mh:{z(106)}px;--anchor:{z(86)}px">
+    <div class="square" style="--mws:{z(132)}px;--mh:{z(106)}px;--anchor:{z(84)}px;--sw:{z(152)}px">
       <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
       <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
 
@@ -309,19 +309,24 @@
     transform: rotate(180deg);
     transform-origin: center;
   }
-  /* side bars: anchor the (rotated) discards near the top of the bar */
+  /* side bars: rotate-and-anchor to the top-left of the bar. rotate() then
+     translate(-100%) with a top-left origin lands the block's corner exactly at
+     (top,left) regardless of its size — no centering guesswork, no clipping. */
   .rotor.left,
   .rotor.right {
     position: absolute;
-    top: var(--anchor);
-    left: 50%;
+    top: 6px;
+    left: 6px;
     width: max-content;
+    align-items: flex-start;
+    justify-content: flex-start;
+    transform-origin: top left;
   }
   .rotor.left {
-    transform: translate(-50%, -50%) rotate(90deg);
+    transform: rotate(90deg) translateY(-100%);
   }
   .rotor.right {
-    transform: translate(-50%, -50%) rotate(-90deg);
+    transform: rotate(-90deg) translateX(-100%);
   }
 
   /* ---- central scoreboard hub: a flat compass plate ---- */
