@@ -40,10 +40,12 @@
 
       <div class="info">
         <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
-        <div class="meta">
-          {#if view.honba > 0}<span class="chip">honba {view.honba}</span>{/if}
-          {#if view.riichiSticks > 0}<span class="chip">sticks {view.riichiSticks}</span>{/if}
-        </div>
+        {#if view.honba > 0 || view.riichiSticks > 0}
+          <div class="meta">
+            {#if view.honba > 0}<span>honba {view.honba}</span>{/if}
+            {#if view.riichiSticks > 0}<span>sticks {view.riichiSticks}</span>{/if}
+          </div>
+        {/if}
         <div class="dora">
           <span class="dora-label">dora</span>
           {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(22)} />{/each}
@@ -209,16 +211,12 @@
   }
   .meta {
     display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .chip {
-    background: #00000033;
-    border: 1px solid #ffffff1f;
-    border-radius: 999px;
-    padding: 1px 8px;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
     font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .dora {
     display: flex;
@@ -244,7 +242,6 @@
   }
   .selfbar :global(.plate) {
     width: 100%;
-    max-width: 420px;
   }
 
   .overlay {
@@ -276,7 +273,15 @@
   .who { font-weight: 700; }
   .score-line { color: var(--muted); margin: 3px 0 6px; font-variant-numeric: tabular-nums; }
   .yaku { display: flex; gap: 5px; flex-wrap: wrap; }
-  .yaku .chip { background: var(--panel-2); border-color: var(--line); color: var(--text); }
+  .yaku .chip {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 12px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
   .tenpai { color: var(--muted); margin-top: 8px; }
   .next { width: 100%; margin-top: 16px; padding: 12px; }
 </style>

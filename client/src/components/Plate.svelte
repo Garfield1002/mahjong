@@ -72,6 +72,28 @@
   .plate.compact .who {
     align-items: center;
   }
+  /* self bar: a justified ledger line — name left, score at the far edge */
+  .plate.you {
+    width: 100%;
+    padding: 9px 16px 9px 9px;
+    gap: 12px;
+  }
+  .plate.you .who {
+    flex: 1;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .plate.you .name {
+    font-size: 16px;
+    max-width: none;
+  }
+  .plate.you .score {
+    font-size: 20px;
+    color: var(--text);
+    letter-spacing: 0.5px;
+  }
   .plate.compact .name {
     max-width: 48px;
     font-size: 12px;
