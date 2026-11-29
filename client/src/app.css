@@ -32,8 +32,8 @@
     --warn: #b9832a;
     --bad: #c0472f;
     --tile: #f9f5ea;
-    --tile-edge: #cdc3a6;
-    --tile-shadow: rgba(0, 0, 0, 0.22);
+    --tile-edge: #b4a781;
+    --tile-shadow: rgba(0, 0, 0, 0.3);
     --back: #1d7e78;
     --back-2: #145a55;
     color-scheme: light;
@@ -81,8 +81,15 @@ button {
   transform: translateY(1px);
 }
 .btn:disabled {
-  opacity: 0.4;
-  cursor: default;
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* a disabled primary should read as clearly inert, not a faded accent */
+.btn.primary:disabled {
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  opacity: 1;
 }
 .btn.primary {
   background: var(--accent);

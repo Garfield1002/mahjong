@@ -1,10 +1,13 @@
 <script lang="ts">
   import Tile from './Tile.svelte';
   import { auto, queuedDiscard } from '../lib/auto';
+  import { uiScale } from '../lib/ui';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
   export let onAct: (a: Action) => void;
+
+  $: handSize = Math.round(46 * $uiScale);
 
   let riichiArmed = false;
 
@@ -89,11 +92,11 @@
 
   <div class="hand">
     {#each ordered as t (t.id)}
-      <Tile kind={t.kind} red={t.red} size={46} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} on:click={() => tapTile(t.id)} />
+      <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} on:click={() => tapTile(t.id)} />
     {/each}
     {#if drawn}
       <div class="drawn">
-        <Tile kind={drawn.kind} red={drawn.red} size={46} clickable={tileEnabled(drawn.id)} selected={$queuedDiscard === drawn.id} on:click={() => tapTile(drawn.id)} />
+        <Tile kind={drawn.kind} red={drawn.red} size={handSize} clickable={tileEnabled(drawn.id)} selected={$queuedDiscard === drawn.id} on:click={() => tapTile(drawn.id)} />
       </div>
     {/if}
   </div>
@@ -123,7 +126,18 @@
     max-width: 100%;
   }
   .drawn {
-    margin-left: 14px;
+    margin-left: 16px;
+    position: relative;
+  }
+  .drawn::before {
+    content: '';
+    position: absolute;
+    left: -9px;
+    top: 12%;
+    bottom: 12%;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--accent);
   }
   .autorow {
     display: flex;

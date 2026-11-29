@@ -5,10 +5,13 @@
   import HandBar from './HandBar.svelte';
   import Tile from './Tile.svelte';
   import { windName } from '../lib/tiles';
+  import { uiScale } from '../lib/ui';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
   export let onAct: (a: Action) => void = () => {};
+
+  $: z = (n: number) => Math.round(n * $uiScale);
 
   $: you = view.you;
   $: right = (you + 1) % 4;
@@ -28,8 +31,8 @@
 
     <!-- center pond square -->
     <div class="square">
-      <div class="pt"><MeldRow melds={seatOf(top).melds} /><Pond discards={seatOf(top).discards} size={22} perRow={6} /></div>
-      <div class="pl"><MeldRow melds={seatOf(left).melds} size={15} /><Pond discards={seatOf(left).discards} size={16} perRow={2} /></div>
+      <div class="pt"><MeldRow melds={seatOf(top).melds} size={z(18)} /><Pond discards={seatOf(top).discards} size={z(22)} perRow={6} /></div>
+      <div class="pl"><MeldRow melds={seatOf(left).melds} size={z(15)} /><Pond discards={seatOf(left).discards} size={z(16)} perRow={2} /></div>
 
       <div class="info">
         <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
@@ -39,13 +42,13 @@
         </div>
         <div class="dora">
           <span class="dora-label">dora</span>
-          {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={22} />{/each}
+          {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(22)} />{/each}
         </div>
         <div class="wall">{view.wallRemaining} tiles left</div>
       </div>
 
-      <div class="pr"><MeldRow melds={seatOf(right).melds} size={15} /><Pond discards={seatOf(right).discards} size={16} perRow={2} /></div>
-      <div class="pb"><Pond discards={seatOf(you).discards} size={22} perRow={6} /><MeldRow melds={seatOf(you).melds} /></div>
+      <div class="pr"><MeldRow melds={seatOf(right).melds} size={z(15)} /><Pond discards={seatOf(right).discards} size={z(16)} perRow={2} /></div>
+      <div class="pb"><Pond discards={seatOf(you).discards} size={z(22)} perRow={6} /><MeldRow melds={seatOf(you).melds} size={z(18)} /></div>
     </div>
   </div>
 
@@ -93,13 +96,25 @@
   .wrap {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     height: 100%;
     max-width: 560px;
     margin: 0 auto;
   }
+  @media (min-width: 760px) {
+    .wrap {
+      max-width: 760px;
+    }
+  }
+  @media (min-width: 1000px) {
+    .wrap {
+      max-width: 920px;
+    }
+  }
   .board {
     position: relative;
-    flex: 1;
+    flex: 1 1 auto;
+    max-height: 720px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -131,6 +146,18 @@
       '.  pb .';
     gap: 4px;
     place-items: center;
+  }
+  @media (min-width: 760px) {
+    .square {
+      width: min(560px, calc(100% - 170px));
+      height: min(calc(100% - 210px), 560px);
+    }
+  }
+  @media (min-width: 1000px) {
+    .square {
+      width: min(680px, calc(100% - 210px));
+      height: min(calc(100% - 230px), 680px);
+    }
   }
   .pt { grid-area: pt; align-self: start; }
   .pb { grid-area: pb; align-self: end; display: flex; flex-direction: column; gap: 4px; }

@@ -5,8 +5,10 @@
   import { demoView, demoLobby } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules } from './lib/net';
   import { installAutoPlay } from './lib/auto';
+  import { installScale } from './lib/ui';
 
   onMount(() => {
+    installScale();
     if (!isDemo) installAutoPlay();
   });
 

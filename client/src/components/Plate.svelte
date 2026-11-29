@@ -1,6 +1,7 @@
 <script lang="ts">
   import Tile from './Tile.svelte';
   import { windKanji } from '../lib/tiles';
+  import { uiScale } from '../lib/ui';
   import type { SeatView } from '@mahjong/engine';
 
   export let s: SeatView;
@@ -19,7 +20,7 @@
   </div>
   {#if !you}
     <div class="count">
-      <Tile back kind={0} size={15} />
+      <Tile back kind={0} size={Math.round(15 * $uiScale)} />
       <span>{s.handCount}</span>
     </div>
   {/if}
