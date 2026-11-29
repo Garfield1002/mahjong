@@ -4,18 +4,33 @@
 
   export let discards: Discard[] = [];
   export let size = 24;
-  export let cols = 6; // tiles per row
-  export let rows = 3; // rows reserved, so every pond is the same fixed rectangle
+  // which way this player's tiles face: up = you, down = toimen, left/right = sides
+  export let orient: 'up' | 'down' | 'left' | 'right' = 'up';
+  export let cols = 6; // tiles per row (or per column for the side seats)
 
-  $: h = Math.round(size * (4 / 3));
+  const ROT = { up: 0, down: 180, left: 90, right: -90 } as const;
+  $: rot = ROT[orient];
+  $: vertical = orient === 'left' || orient === 'right';
+  $: tw = size;
+  $: th = Math.round(size * (4 / 3));
+  // a rotated (side) tile occupies a landscape slot; up/down stay portrait
+  $: sw = vertical ? th : tw;
+  $: sh = vertical ? tw : th;
+  // cap the run: 6 across for up/down, 6 down for the sides
+  $: run = `calc(${cols} * ${vertical ? sh : sw}px + ${cols - 1} * 3px)`;
 </script>
 
-<!-- a fixed cols×rows rectangle (same for every player); tiles fill left→right,
-     top→bottom, newest last. Side players are rotated as a whole block by parent -->
-<div class="pond" style="--tw:{size}px;--th:{h}px;--cols:{cols};--rows:{rows}">
+<!-- Every pond reads the same for its own player (first discard at the corner,
+     filling along then wrapping). Tiles are rotated individually to face the
+     seat; the sides stack into columns instead of rows. -->
+<div
+  class="pond"
+  class:vertical
+  style="--sw:{sw}px;--sh:{sh}px;--run:{run}"
+>
   {#each discards as d}
-    <div class="slot" class:riichi={d.riichi} class:called={d.calledBy !== undefined}>
-      <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
+    <div class="slot" class:riichi={d.riichi}>
+      <Tile kind={d.kind} red={d.red} {size} rotate={rot} dim={d.calledBy !== undefined} />
     </div>
   {/each}
 </div>
@@ -27,15 +42,20 @@
     gap: 3px;
     align-content: flex-start;
     justify-content: flex-start;
-    /* shrink to the actual tiles (no empty reserved columns) but wrap after 6,
-       so the discards hug their corner with no gap before the melds */
-    max-width: calc(var(--cols) * var(--tw) + (var(--cols) - 1) * 3px);
+  }
+  .pond:not(.vertical) {
+    flex-direction: row;
+    max-width: var(--run);
+  }
+  .pond.vertical {
+    flex-direction: column;
+    max-height: var(--run);
   }
   .slot {
     position: relative;
     flex: none;
-    width: var(--tw);
-    height: var(--th);
+    width: var(--sw);
+    height: var(--sh);
     display: grid;
     place-items: center;
   }

@@ -59,8 +59,8 @@
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--mws:{z(118)}px;--mh:{z(100)}px;--side-len:{z(300)}px">
-      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
-      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
+      <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} orient="down" /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
+      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} orient="left" /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -104,8 +104,8 @@
         </div>
       </div>
 
-      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(84)} /></div></div>
-      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(84)} /></div></div>
+      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(22)} orient="right" /><MeldRow melds={seatOf(right).melds} owner={right} size={z(22)} maxWidth={z(84)} /></div></div>
+      <div class="pb pondcell"><div class="rotor you"><Pond discards={seatOf(you).discards} size={z(22)} orient="up" /><MeldRow melds={seatOf(you).melds} owner={you} size={z(22)} maxWidth={z(84)} /></div></div>
     </div>
   </div>
 
@@ -277,66 +277,33 @@
     background: #0000002b;
     border-radius: 14px;
   }
-  /* top & bottom: full-width horizontal bars; discards anchored to the top-left */
+  /* every bar places its pond block in its own TOP-RIGHT corner. The tiles are
+     rotated per seat inside the Pond (individually), so no whole-block rotation
+     is needed here — the sides just stack into vertical columns. */
+  .pt, .pb, .pl, .pr {
+    display: flex;
+    align-items: flex-start; /* top */
+    justify-content: flex-end; /* right */
+  }
   .pt, .pb {
     grid-column: 1 / -1;
     width: 100%;
     min-height: var(--mh);
-    display: flex;
-    align-items: flex-start;
-    justify-content: flex-start;
   }
   .pt { grid-area: pt; }
   .pb { grid-area: pb; }
-  /* left & right: equal vertical bars filling the middle band */
   .pl, .pr {
-    position: relative;
     width: var(--mws);
     align-self: stretch;
   }
   .pl { grid-area: pl; }
   .pr { grid-area: pr; }
-  /* Each play area is authored the same way: a block whose discards sit at ITS
-     top-left, reading left->right, top->bottom. The WHOLE block is then rotated
-     to face its seat, so that corner lands where the seat is (you: top-left,
-     toimen: bottom-right, kamicha: top-right, shimocha: bottom-left) and every
-     player's tiles read in their own correct order. */
   .rotor {
     display: flex;
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 6px;
-    padding: 4px 6px;
-  }
-  /* top & bottom: full-width block; rotate the toimen one 180 about its centre.
-     No min-height, so the block hugs its tiles and the 180 flip keeps the toimen
-     discards at the TOP-right rather than dropping them to the bottom. */
-  .rotor.you,
-  .rotor.top {
-    width: 100%;
-  }
-  .rotor.top {
-    transform: rotate(180deg);
-    transform-origin: center;
-  }
-  /* left & right: a fixed-size block (so rotation is predictable), centred in the
-     lane and turned a quarter-turn to face the side seat */
-  .rotor.left,
-  .rotor.right {
-    position: absolute;
-    /* anchor the rotated block's top at the top of the lane (its rotated height
-       is --side-len, so its centre sits half that down) */
-    top: calc(var(--side-len) / 2 + 6px);
-    left: 50%;
-    width: var(--side-len);
-    height: var(--mws);
-  }
-  .rotor.left {
-    transform: translate(-50%, -50%) rotate(90deg);
-  }
-  .rotor.right {
-    transform: translate(-50%, -50%) rotate(-90deg);
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    padding: 2px;
   }
 
   /* ---- central scoreboard hub: a flat compass plate ---- */
