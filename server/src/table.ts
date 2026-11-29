@@ -11,6 +11,7 @@ import {
   DEFAULT_RULES,
   type RuleConfig,
   type Action,
+  type GameEvent,
 } from '@mahjong/engine';
 import type { ServerMsg, LobbyState } from '@mahjong/shared';
 
@@ -40,6 +41,8 @@ export class Table {
   started = false;
   actionLog: Action[] = [];
   seed: string;
+  /** events emitted by the most recent engine step, for the activity feed */
+  lastEvents: GameEvent[] = [];
 
   constructor(id: string, rules: Partial<RuleConfig> = {}) {
     this.id = id;
@@ -116,7 +119,7 @@ export class Table {
     if (action.type === 'advance') return 'use next, not action';
     if (action.seat !== seat) return 'cannot act for another seat';
     try {
-      this.engine.apply(action);
+      this.lastEvents = this.engine.apply(action);
       this.actionLog.push(action);
       return null;
     } catch (e) {
@@ -127,20 +130,22 @@ export class Table {
   /** Advance to the next hand after a result (event-sourced, so replay reproduces it). */
   advanceHand(): void {
     if (!this.engine || this.engine.getState().phase !== 'hand_end') return;
-    this.engine.apply({ type: 'advance' });
+    this.lastEvents = this.engine.apply({ type: 'advance' });
     this.actionLog.push({ type: 'advance' });
   }
 
   /** Auto-pass every claimant that hasn't responded (claim-window timeout). */
   autoPassClaims(): void {
     if (!this.engine) return;
+    const evs: GameEvent[] = [];
     for (const seat of this.engine.pendingClaimants()) {
       try {
-        this.engine.apply({ type: 'pass', seat });
+        evs.push(...this.engine.apply({ type: 'pass', seat }));
       } catch {
         /* ignore */
       }
     }
+    this.lastEvents = evs;
   }
 
   lobby(): LobbyState {
@@ -207,6 +212,21 @@ export class Table {
     for (let i = 0; i < 4; i++) {
       if (this.seats[i]?.connected) {
         this.send(i, { t: 'view', view: this.engine.publicView(i, names) });
+      }
+    }
+  }
+
+  /** Push the notable public events from the last step to the activity feed.
+   * Only events everyone may see (calls, riichi, new dora) — never a private
+   * draw, which would leak the drawn tile. */
+  private static PUBLIC_EVENTS = new Set<GameEvent['type']>(['call', 'riichi', 'dora']);
+  broadcastEvents(): void {
+    const evs = this.lastEvents;
+    this.lastEvents = [];
+    for (const ev of evs) {
+      if (!Table.PUBLIC_EVENTS.has(ev.type)) continue;
+      for (let i = 0; i < 4; i++) {
+        if (this.seats[i]?.connected) this.send(i, { t: 'event', event: ev });
       }
     }
   }

@@ -36,6 +36,7 @@ function doAdvance(t: Table): void {
   t.advanceHand();
   store?.save(t);
   t.broadcastViews();
+  t.broadcastEvents();
   scheduleClaimTimer(t);
 }
 
@@ -59,6 +60,7 @@ function scheduleClaimTimer(t: Table): void {
       t.autoPassClaims();
       store?.save(t);
       t.broadcastViews();
+      t.broadcastEvents();
       scheduleClaimTimer(t); // a resolved call may open a new claim window
     }, CLAIM_MS),
   );
@@ -254,6 +256,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       }
       store?.save(t);
       t.broadcastViews();
+      t.broadcastEvents();
       if (t.engine?.getState().phase === 'hand_end') scheduleHandAdvance(t);
       else scheduleClaimTimer(t);
       return;

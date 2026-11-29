@@ -1,13 +1,54 @@
 /** WebSocket client: connection + stores for lobby/view, and action senders. */
 
-import { writable } from 'svelte/store';
-import type { PlayerView, LobbyState, Action, ServerMsg } from '@mahjong/shared';
+import { get, writable } from 'svelte/store';
+import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent } from '@mahjong/shared';
 
 export const conn = writable<'idle' | 'connecting' | 'open' | 'closed'>('idle');
 export const lobby = writable<LobbyState | null>(null);
 export const view = writable<PlayerView | null>(null);
 export const mySeat = writable<number | null>(null);
 export const errorMsg = writable<string | null>(null);
+
+/** Brief activity-feed callouts: "Mika riichi", "Ken pon", "new dora". */
+export interface Toast {
+  id: number;
+  tone: 'call' | 'riichi' | 'dora';
+  text: string;
+  tile?: number;
+}
+export const toasts = writable<Toast[]>([]);
+let toastId = 0;
+
+const seatName = (seat: number): string =>
+  get(view)?.seats.find((s) => s.seat === seat)?.name ?? `Seat ${seat + 1}`;
+
+const CALL_LABEL: Record<string, string> = {
+  pon: 'pon',
+  chi: 'chi',
+  daiminkan: 'kan',
+  ankan: 'kan',
+  kakan: 'kan',
+};
+
+function pushEvent(ev: GameEvent): void {
+  let t: Toast | null = null;
+  if (ev.type === 'riichi') {
+    t = { id: ++toastId, tone: 'riichi', text: `${seatName(ev.seat)} · riichi` };
+  } else if (ev.type === 'call') {
+    t = {
+      id: ++toastId,
+      tone: 'call',
+      text: `${seatName(ev.seat)} · ${CALL_LABEL[ev.kind] ?? ev.kind}`,
+      tile: ev.tile?.kind,
+    };
+  } else if (ev.type === 'dora') {
+    t = { id: ++toastId, tone: 'dora', text: 'new dora', tile: ev.indicator };
+  }
+  if (!t) return;
+  const toast = t;
+  toasts.update((list) => [...list, toast].slice(-4));
+  setTimeout(() => toasts.update((list) => list.filter((x) => x.id !== toast.id)), 3600);
+}
 
 let ws: WebSocket | null = null;
 let table = '';
@@ -48,6 +89,9 @@ function handle(m: ServerMsg): void {
       break;
     case 'view':
       view.set(m.view);
+      break;
+    case 'event':
+      pushEvent(m.event);
       break;
     case 'error':
       errorMsg.set(m.msg);
