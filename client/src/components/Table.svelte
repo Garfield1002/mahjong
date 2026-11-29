@@ -58,7 +58,7 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--mws:{z(132)}px;--mh:{z(106)}px;--anchor:{z(84)}px;--sw:{z(152)}px">
+    <div class="square" style="--mws:{z(118)}px;--mh:{z(100)}px;--side-len:{z(300)}px">
       <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
       <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
 
@@ -296,37 +296,47 @@
   }
   .pl { grid-area: pl; }
   .pr { grid-area: pr; }
-  /* content inside a play area: the discards + open melds, inline */
+  /* Each play area is authored the same way: a block whose discards sit at ITS
+     top-left, reading left->right, top->bottom. The WHOLE block is then rotated
+     to face its seat, so that corner lands where the seat is (you: top-left,
+     toimen: bottom-right, kamicha: top-right, shimocha: bottom-left) and every
+     player's tiles read in their own correct order. */
   .rotor {
     display: flex;
     flex-direction: row;
-    align-items: center;
-    justify-content: center;
+    align-items: flex-start;
+    justify-content: flex-start;
     gap: 6px;
     padding: 4px 6px;
+  }
+  /* top & bottom: full-width block; rotate the toimen one 180 about its centre.
+     No min-height, so the block hugs its tiles and the 180 flip keeps the toimen
+     discards at the TOP-right rather than dropping them to the bottom. */
+  .rotor.you,
+  .rotor.top {
+    width: 100%;
   }
   .rotor.top {
     transform: rotate(180deg);
     transform-origin: center;
   }
-  /* side bars: rotate-and-anchor to the top-left of the bar. rotate() then
-     translate(-100%) with a top-left origin lands the block's corner exactly at
-     (top,left) regardless of its size — no centering guesswork, no clipping. */
+  /* left & right: a fixed-size block (so rotation is predictable), centred in the
+     lane and turned a quarter-turn to face the side seat */
   .rotor.left,
   .rotor.right {
     position: absolute;
-    top: 6px;
-    left: 6px;
-    width: max-content;
-    align-items: flex-start;
-    justify-content: flex-start;
-    transform-origin: top left;
+    /* anchor the rotated block's top at the top of the lane (its rotated height
+       is --side-len, so its centre sits half that down) */
+    top: calc(var(--side-len) / 2 + 6px);
+    left: 50%;
+    width: var(--side-len);
+    height: var(--mws);
   }
   .rotor.left {
-    transform: rotate(90deg) translateY(-100%);
+    transform: translate(-50%, -50%) rotate(90deg);
   }
   .rotor.right {
-    transform: rotate(-90deg) translateX(-100%);
+    transform: translate(-50%, -50%) rotate(-90deg);
   }
 
   /* ---- central scoreboard hub: a flat compass plate ---- */
