@@ -1,5 +1,6 @@
 <script lang="ts">
   import Tile from './Tile.svelte';
+  import { auto, queuedDiscard } from '../lib/auto';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
@@ -26,16 +27,23 @@
   $: chiOptions = view.legal.filter((a) => a.type === 'chi');
   $: inRiichi = self?.riichi ?? false;
 
+  $: playing = view.phase === 'playing';
+
   function tileEnabled(id: number): boolean {
-    if (!isMyTurn) return false;
-    if (riichiArmed) return riichiTiles.has(id);
-    return true;
+    if (!playing) return false;
+    if (isMyTurn && riichiArmed) return riichiTiles.has(id);
+    return true; // tappable to discard (your turn) or to queue (others' turn)
   }
-  function discard(id: number) {
+  function tapTile(id: number) {
     if (!tileEnabled(id)) return;
-    if (riichiArmed && riichiTiles.has(id)) onAct({ type: 'discard', seat: view.you, tileId: id, riichi: true });
-    else onAct({ type: 'discard', seat: view.you, tileId: id });
-    riichiArmed = false;
+    if (isMyTurn) {
+      if (riichiArmed && riichiTiles.has(id)) onAct({ type: 'discard', seat: view.you, tileId: id, riichi: true });
+      else onAct({ type: 'discard', seat: view.you, tileId: id });
+      riichiArmed = false;
+    } else {
+      // queue (toggle) a discard for when it becomes your turn
+      queuedDiscard.update((q) => (q === id ? null : id));
+    }
   }
 </script>
 
@@ -72,13 +80,20 @@
     {/each}
   </div>
 
+  <div class="autorow">
+    <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>Auto-win</button>
+    <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>Auto-pass</button>
+    <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>Auto-kiri</button>
+    {#if $queuedDiscard != null}<span class="queued">queued ✓</span>{/if}
+  </div>
+
   <div class="hand">
     {#each ordered as t (t.id)}
-      <Tile kind={t.kind} red={t.red} size={46} clickable={tileEnabled(t.id)} on:click={() => discard(t.id)} />
+      <Tile kind={t.kind} red={t.red} size={46} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} on:click={() => tapTile(t.id)} />
     {/each}
     {#if drawn}
       <div class="drawn">
-        <Tile kind={drawn.kind} red={drawn.red} size={46} clickable={tileEnabled(drawn.id)} on:click={() => discard(drawn.id)} />
+        <Tile kind={drawn.kind} red={drawn.red} size={46} clickable={tileEnabled(drawn.id)} selected={$queuedDiscard === drawn.id} on:click={() => tapTile(drawn.id)} />
       </div>
     {/if}
   </div>
@@ -109,5 +124,31 @@
   }
   .drawn {
     margin-left: 14px;
+  }
+  .autorow {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .achip {
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .achip.on {
+    background: var(--accent);
+    border-color: transparent;
+    color: #042018;
+  }
+  .queued {
+    font-size: 12px;
+    color: var(--warn);
+    font-weight: 600;
   }
 </style>

@@ -21,6 +21,16 @@ export interface Seat {
   connected: boolean;
 }
 
+export interface TableSnapshot {
+  id: string;
+  seed: string;
+  rules: RuleConfig;
+  hostToken: string | null;
+  started: boolean;
+  seats: ({ token: string; name: string } | null)[];
+  actionLog: Action[];
+}
+
 export class Table {
   readonly id: string;
   rules: RuleConfig;
@@ -123,6 +133,36 @@ export class Table {
       started: this.started,
       rules: this.rules,
     };
+  }
+
+  /** Serializable snapshot for persistence (no live sockets). */
+  snapshot(): TableSnapshot {
+    return {
+      id: this.id,
+      seed: this.seed,
+      rules: this.rules,
+      hostToken: this.hostToken,
+      started: this.started,
+      seats: this.seats.map((s) => (s ? { token: s.token, name: s.name } : null)),
+      actionLog: this.actionLog,
+    };
+  }
+
+  /** Rebuild a table from a snapshot: seats present but disconnected until they reconnect. */
+  static restore(snap: TableSnapshot): Table {
+    const t = new Table(snap.id, snap.rules);
+    t.seed = snap.seed;
+    t.rules = snap.rules;
+    t.hostToken = snap.hostToken;
+    t.actionLog = snap.actionLog;
+    t.seats = snap.seats.map((s) =>
+      s ? { token: s.token, name: s.name, ws: null, connected: false } : null,
+    );
+    if (snap.started) {
+      t.engine = GameEngine.replay(snap.seed, snap.rules, snap.actionLog);
+      t.started = true;
+    }
+    return t;
   }
 
   send(seat: number, msg: ServerMsg): void {

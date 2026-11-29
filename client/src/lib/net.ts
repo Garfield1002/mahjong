@@ -60,6 +60,10 @@ export function startGame(): void {
   ws?.send(JSON.stringify({ t: 'start' }));
 }
 
+export function setRules(rules: Record<string, unknown>): void {
+  ws?.send(JSON.stringify({ t: 'rules', rules }));
+}
+
 export function sendAction(a: Action): void {
   ws?.send(JSON.stringify({ t: 'action', action: a }));
 }

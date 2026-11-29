@@ -1,11 +1,22 @@
 <script lang="ts">
   import Table from './components/Table.svelte';
   import Lobby from './components/Lobby.svelte';
-  import { demoView } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction } from './lib/net';
+  import { onMount } from 'svelte';
+  import { demoView, demoLobby } from './lib/demo';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules } from './lib/net';
+  import { installAutoPlay } from './lib/auto';
+
+  onMount(() => {
+    if (!isDemo) installAutoPlay();
+  });
 
   const params = new URLSearchParams(location.search);
   const isDemo = params.has('demo');
+  const demoKind = params.get('demo');
+  let demoRules = demoLobby.rules;
+  const onDemoRules = (r: Record<string, unknown>) => {
+    demoRules = { ...demoRules, ...r };
+  };
 
   const randomId = () => Math.random().toString(36).slice(2, 8);
 
@@ -31,7 +42,15 @@
   $: shareUrl = `${location.origin}/#${tableId}`;
 </script>
 
-{#if isDemo}
+{#if isDemo && demoKind === 'lobby'}
+  <Lobby
+    lobby={{ ...demoLobby, rules: demoRules }}
+    you={0}
+    shareUrl={`${location.origin}/#${demoLobby.table}`}
+    onStart={() => {}}
+    onRules={onDemoRules}
+  />
+{:else if isDemo}
   <Table view={demoView} onAct={() => {}} />
 {:else if !joined}
   <div class="gate">
@@ -50,7 +69,7 @@
 {:else if $view}
   <Table view={$view} onAct={sendAction} />
 {:else}
-  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} />
+  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} />
 {/if}
 
 {#if $conn === 'closed'}

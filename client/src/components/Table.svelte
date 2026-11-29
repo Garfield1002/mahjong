@@ -120,8 +120,7 @@
 
   .square {
     width: min(360px, calc(100% - 116px));
-    aspect-ratio: 1 / 1;
-    max-height: calc(100% - 20px);
+    height: min(calc(100% - 172px), 360px);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr auto 1fr;

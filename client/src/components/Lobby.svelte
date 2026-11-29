@@ -5,6 +5,7 @@
   export let you: number | null;
   export let shareUrl: string;
   export let onStart: () => void;
+  export let onRules: (r: Record<string, unknown>) => void = () => {};
 
   let copied = false;
   function copy() {
@@ -43,12 +44,39 @@
     </ul>
 
     {#if rules}
-      <div class="rules">
-        <span class="chip">{rules.length === 'hanchan' ? 'Hanchan' : 'East only'}</span>
-        <span class="chip">{rules.aka} red five{rules.aka === 1 ? '' : 's'}/suit</span>
-        <span class="chip">{rules.kuitan ? 'kuitan' : 'no kuitan'}</span>
-        <span class="chip">start {rules.startPoints.toLocaleString()}</span>
-      </div>
+      {#if isHost && !lobby?.started}
+        <div class="ruleform">
+          <div class="rrow">
+            <span class="rlabel">Length</span>
+            <div class="seg">
+              <button class="segbtn" class:on={rules.length === 'hanchan'} on:click={() => onRules({ length: 'hanchan' })}>Hanchan</button>
+              <button class="segbtn" class:on={rules.length === 'tonpuusen'} on:click={() => onRules({ length: 'tonpuusen' })}>East</button>
+            </div>
+          </div>
+          <div class="rrow">
+            <span class="rlabel">Red fives</span>
+            <div class="seg">
+              {#each [0, 1, 2] as n}
+                <button class="segbtn" class:on={rules.aka === n} on:click={() => onRules({ aka: n })}>{n}</button>
+              {/each}
+            </div>
+          </div>
+          <div class="rrow">
+            <span class="rlabel">Open tanyao</span>
+            <div class="seg">
+              <button class="segbtn" class:on={rules.kuitan} on:click={() => onRules({ kuitan: true })}>On</button>
+              <button class="segbtn" class:on={!rules.kuitan} on:click={() => onRules({ kuitan: false })}>Off</button>
+            </div>
+          </div>
+        </div>
+      {:else}
+        <div class="rules">
+          <span class="chip">{rules.length === 'hanchan' ? 'Hanchan' : 'East only'}</span>
+          <span class="chip">{rules.aka} red five{rules.aka === 1 ? '' : 's'}/suit</span>
+          <span class="chip">{rules.kuitan ? 'kuitan' : 'no kuitan'}</span>
+          <span class="chip">start {rules.startPoints.toLocaleString()}</span>
+        </div>
+      {/if}
     {/if}
 
     <button class="btn primary big" disabled={!canStart} on:click={onStart}>
@@ -161,6 +189,45 @@
     padding: 3px 10px;
     font-size: 12px;
     color: var(--muted);
+  }
+  .ruleform {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .rrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .rlabel {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .seg {
+    display: flex;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  .segbtn {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    border-right: 1px solid var(--line);
+  }
+  .segbtn:last-child {
+    border-right: 0;
+  }
+  .segbtn.on {
+    background: var(--accent);
+    color: #042018;
   }
   .big {
     width: 100%;

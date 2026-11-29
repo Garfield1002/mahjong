@@ -12,3 +12,4 @@ corpus/data/
 
 # Screenshots (build artifacts)
 .shots/
+server/.data/

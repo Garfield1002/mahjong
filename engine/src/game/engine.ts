@@ -66,6 +66,13 @@ export class GameEngine {
     return eng;
   }
 
+  /** Reconstruct a game by replaying a recorded action log (event-sourcing). */
+  static replay(seed: string, rules: Partial<RuleConfig>, actions: Action[]): GameEngine {
+    const eng = GameEngine.newGame(seed, rules);
+    for (const a of actions) eng.apply(a);
+    return eng;
+  }
+
   // ---- hand setup ----
 
   private startHand(): GameEvent[] {
@@ -254,6 +261,13 @@ export class GameEngine {
       out.push({ type: 'pass', seat });
     }
     return out;
+  }
+
+  /** Eligible claimants who have not yet responded (for a claim-window timer). */
+  pendingClaimants(): number[] {
+    const h = this.state.hand;
+    if (h.sub !== 'claim' || !h.claims) return [];
+    return [...h.claims.eligible.keys()].filter((seat) => !h.claims!.responses.has(seat));
   }
 
   apply(action: Action): GameEvent[] {

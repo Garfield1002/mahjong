@@ -9,9 +9,9 @@ See [`SPEC.md`](./SPEC.md) for the full design and ruleset.
 |---|---|
 | **1. Engine core + corpus harness** | ✅ done |
 | **2. Vertical slice (networked game loop)** | ✅ done — plays full games over WebSockets |
-| 3. Reconnect + SQLite persistence | ◑ reconnect-by-token done (in-memory); SQLite snapshot TODO |
-| 4. Lobby + invite links + rule toggles | ◑ lobby + invite links done; host rule-picker TODO |
-| 5. Claim window timer + rich auto-actions | — |
+| **3. Reconnect + persistence** | ✅ reconnect-by-token + file snapshot (survives restart) |
+| **4. Lobby + invite links + rule toggles** | ✅ lobby, invite links, host rule-picker |
+| **5. Claim timer + rich auto-actions** | ✅ server claim-timer auto-pass + client auto-win/pass/kiri + queued discard |
 | **6. Clean Svelte UI (SVG tiles, pond, score breakdown)** | ✅ done (v1; iterating via screenshot reviews) |
 | **7. Deploy (Dockerfile + Fly)** | ✅ config done |
 

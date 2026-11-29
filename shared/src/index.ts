@@ -29,6 +29,10 @@ export interface JoinMsg {
 export interface StartMsg {
   t: 'start';
 }
+export interface RulesMsg {
+  t: 'rules';
+  rules: Partial<RuleConfig>;
+}
 export interface ActionMsg {
   t: 'action';
   action: Action;
@@ -37,7 +41,7 @@ export interface PingMsg {
   t: 'ping';
 }
 
-export type ClientMsg = JoinMsg | StartMsg | ActionMsg | PingMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | PingMsg;
 
 // ---- server -> client ----
 

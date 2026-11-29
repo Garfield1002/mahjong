@@ -1,6 +1,26 @@
 /** A canned mid-game view for demo mode (?demo) — used for UI screenshots. */
 
-import type { PlayerView, Action } from '@mahjong/shared';
+import type { PlayerView, Action, LobbyState } from '@mahjong/shared';
+
+export const demoLobby: LobbyState = {
+  table: 'k7p2qx',
+  players: [
+    { seat: 0, name: 'You', connected: true },
+    { seat: 1, name: 'Mika', connected: true },
+    { seat: 2, name: 'Ken', connected: true },
+  ],
+  host: 0,
+  started: false,
+  rules: {
+    aka: 1,
+    kuitan: true,
+    startPoints: 25000,
+    returnPoints: 30000,
+    uma: [20, 10, -10, -20],
+    length: 'hanchan',
+    tobi: true,
+  },
+};
 
 let _id = 100;
 const t = (kind: number, red = false) => ({ kind, red, id: _id++ });

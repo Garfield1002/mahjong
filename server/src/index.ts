@@ -12,6 +12,39 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMsg } from '@mahjong/shared';
 import { WS_PATH } from '@mahjong/shared';
 import { Table } from './table.js';
+import { Store } from './persist.js';
+
+let store: Store | null = null;
+
+// claim-window timers: auto-pass players who don't respond, so a slow/idle
+// seat never stalls the table. Generous default for a casual friends game.
+const CLAIM_MS = Number(process.env.CLAIM_MS ?? 8000);
+const claimTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleClaimTimer(t: Table): void {
+  const prev = claimTimers.get(t.id);
+  if (prev) clearTimeout(prev);
+  claimTimers.delete(t.id);
+  const eng = t.engine;
+  if (!eng || eng.getState().phase !== 'playing' || eng.getState().hand.sub !== 'claim') return;
+  claimTimers.set(
+    t.id,
+    setTimeout(() => {
+      claimTimers.delete(t.id);
+      if (!t.engine || t.engine.getState().hand.sub !== 'claim') return;
+      for (const seat of t.engine.pendingClaimants()) {
+        try {
+          t.engine.apply({ type: 'pass', seat });
+        } catch {
+          /* ignore */
+        }
+      }
+      store?.save(t);
+      t.broadcastViews();
+      scheduleClaimTimer(t); // a resolved call may open a new claim window
+    }, CLAIM_MS),
+  );
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -150,6 +183,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       }
       ctxOf.set(ws, { tableId: t.id, seat: res.seat, token: res.token });
       send(ws, { t: 'joined', seat: res.seat, token: res.token, table: t.id });
+      store?.save(t);
       t.broadcastLobby();
       // if the game is already running (reconnect), send the current view
       if (t.started && t.engine) {
@@ -168,8 +202,25 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         return;
       }
       t.start();
+      store?.save(t);
       t.broadcastLobby();
       t.broadcastViews();
+      scheduleClaimTimer(t);
+      return;
+    }
+
+    case 'rules': {
+      const ctx = ctxOf.get(ws);
+      if (!ctx) return;
+      const t = tables.get(ctx.tableId);
+      if (!t) return;
+      if (!t.isHost(ctx.token) || t.started) {
+        send(ws, { t: 'error', msg: 'only the host can change rules, before start' });
+        return;
+      }
+      t.rules = { ...t.rules, ...msg.rules };
+      store?.save(t);
+      t.broadcastLobby();
       return;
     }
 
@@ -183,7 +234,9 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         send(ws, { t: 'error', msg: err });
         return;
       }
+      store?.save(t);
       t.broadcastViews();
+      scheduleClaimTimer(t);
       return;
     }
   }
@@ -191,6 +244,12 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
 
 /** Start listening (used when run directly, not under test). */
 export function start(port = PORT) {
+  // enable durable snapshots and restore any in-progress games
+  store = new Store(process.env.DATA_DIR ?? resolve(here, '../.data'));
+  for (const t of store.loadAll()) {
+    tables.set(t.id, t);
+    console.log(`restored table ${t.id} (${t.started ? 'in progress' : 'lobby'})`);
+  }
   const { server } = createGameServer();
   server.listen(port, () => {
     console.log(`mahjong server on http://localhost:${port}  (ws ${WS_PATH})`);
