@@ -151,6 +151,57 @@ export class GameEngine {
     return this.state;
   }
 
+  /** Redacted snapshot for one seat: full own hand, opponents as counts only. */
+  publicView(seat: number, names: string[] = ['P1', 'P2', 'P3', 'P4']): import('./types.js').PlayerView {
+    const s = this.state;
+    const h = s.hand;
+    const seats = SEATS.map((i) => {
+      const base = {
+        seat: i,
+        name: names[i] ?? `P${i + 1}`,
+        score: s.scores[i]!,
+        handCount: h.hands[i]!.length,
+        melds: h.melds[i]!,
+        discards: h.discards[i]!,
+        riichi: h.riichi[i]!,
+      };
+      if (i === seat) {
+        return {
+          ...base,
+          hand: h.hands[i]!.map((t) => ({ kind: t.kind, red: t.red, id: t.id })),
+          ...(h.drawn ? { drawnId: h.drawn.id } : {}),
+        };
+      }
+      return base;
+    });
+    const claimView =
+      h.sub === 'claim' && h.claims?.eligible.has(seat)
+        ? {
+            tile: { kind: h.claims.tile.kind, red: h.claims.tile.red, id: h.claims.tile.id },
+            from: h.claims.from,
+            kinds: h.claims.eligible.get(seat)!,
+          }
+        : undefined;
+    return {
+      you: seat,
+      phase: s.phase,
+      roundWind: s.roundWind,
+      kyoku: s.kyoku,
+      honba: s.honba,
+      riichiSticks: s.riichiSticks,
+      dealer: s.dealer,
+      turn: h.turn,
+      sub: h.sub,
+      seats,
+      doraIndicators: this.wall.doraIndicators(),
+      wallRemaining: this.wall.liveRemaining(),
+      legal: this.legalActions(seat),
+      ...(claimView ? { claim: claimView } : {}),
+      ...(s.lastResult ? { lastResult: s.lastResult } : {}),
+      ...(s.standings ? { standings: s.standings } : {}),
+    };
+  }
+
   wallRemaining(): number {
     return this.wall.liveRemaining();
   }

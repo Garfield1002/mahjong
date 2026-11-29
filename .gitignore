@@ -9,3 +9,6 @@ corpus/data/
 !corpus/fixtures/*.mjai.jsonl
 .env
 .env.*
+
+# Screenshots (build artifacts)
+.shots/

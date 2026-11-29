@@ -1,0 +1,101 @@
+:root {
+  --bg: #0e1513;
+  --felt: #123a30;
+  --felt-edge: #0c2a22;
+  --panel: #16211d;
+  --panel-2: #1d2c27;
+  --text: #eef2f0;
+  --muted: #9fb3ac;
+  --line: #2a3a34;
+  --accent: #35c08a;
+  --warn: #e0b04a;
+  --bad: #e06a5a;
+  --tile: #f6f1e4;
+  --tile-edge: #cdc3a6;
+  --tile-shadow: rgba(0, 0, 0, 0.35);
+  --back: #16706b;
+  --back-2: #0f524e;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #e9efe9;
+    --felt: #1d6b55;
+    --felt-edge: #14513f;
+    --panel: #ffffff;
+    --panel-2: #f1f5f2;
+    --text: #15201c;
+    --muted: #5a6b64;
+    --line: #d6ddd8;
+    --accent: #11895f;
+    --warn: #b9832a;
+    --bad: #c0472f;
+    --tile: #f9f5ea;
+    --tile-edge: #cdc3a6;
+    --tile-shadow: rgba(0, 0, 0, 0.22);
+    --back: #1d7e78;
+    --back-2: #145a55;
+    color-scheme: light;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+#app {
+  height: 100%;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-weight: 600;
+  transition: transform 0.05s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #042018;
+}
+.btn.call {
+  background: var(--warn);
+  border-color: transparent;
+  color: #241a05;
+}
+.btn.win {
+  background: var(--bad);
+  border-color: transparent;
+  color: #260a06;
+}

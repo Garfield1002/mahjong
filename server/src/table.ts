@@ -1,0 +1,153 @@
+/**
+ * A single table: up to 4 seats, an authoritative GameEngine, and the action
+ * log needed to persist/replay. Pause-on-disconnect: seat state survives a lost
+ * socket and is reclaimed by token.
+ */
+
+import { randomUUID } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import {
+  GameEngine,
+  DEFAULT_RULES,
+  type RuleConfig,
+  type Action,
+} from '@mahjong/engine';
+import type { ServerMsg, LobbyState } from '@mahjong/shared';
+
+export interface Seat {
+  token: string;
+  name: string;
+  ws: WebSocket | null;
+  connected: boolean;
+}
+
+export class Table {
+  readonly id: string;
+  rules: RuleConfig;
+  seats: (Seat | null)[] = [null, null, null, null];
+  hostToken: string | null = null;
+  engine: GameEngine | null = null;
+  started = false;
+  actionLog: Action[] = [];
+  seed: string;
+
+  constructor(id: string, rules: Partial<RuleConfig> = {}) {
+    this.id = id;
+    this.rules = { ...DEFAULT_RULES, ...rules };
+    this.seed = randomUUID();
+  }
+
+  private seatOfToken(token: string): number {
+    return this.seats.findIndex((s) => s?.token === token);
+  }
+
+  /** Join (or reconnect by token). Returns the seat + token, or null if full. */
+  join(name: string, ws: WebSocket, token?: string): { seat: number; token: string } | null {
+    if (token) {
+      const existing = this.seatOfToken(token);
+      if (existing >= 0) {
+        const seat = this.seats[existing]!;
+        seat.ws = ws;
+        seat.connected = true;
+        if (name) seat.name = name;
+        return { seat: existing, token };
+      }
+    }
+    const free = this.seats.findIndex((s) => s === null);
+    if (free < 0) return null;
+    const newToken = randomUUID();
+    this.seats[free] = { token: newToken, name: name || `Player ${free + 1}`, ws, connected: true };
+    if (!this.hostToken) this.hostToken = newToken;
+    return { seat: free, token: newToken };
+  }
+
+  disconnect(ws: WebSocket): void {
+    for (const s of this.seats) {
+      if (s?.ws === ws) {
+        s.ws = null;
+        s.connected = false;
+      }
+    }
+  }
+
+  filledCount(): number {
+    return this.seats.filter((s) => s !== null).length;
+  }
+
+  connectedCount(): number {
+    return this.seats.filter((s) => s?.connected).length;
+  }
+
+  isHost(token: string): boolean {
+    return this.hostToken === token;
+  }
+
+  names(): string[] {
+    return this.seats.map((s, i) => s?.name ?? `Seat ${i + 1}`);
+  }
+
+  canStart(token: string): boolean {
+    return (
+      !this.started &&
+      this.isHost(token) &&
+      this.filledCount() === 4 &&
+      this.connectedCount() === 4
+    );
+  }
+
+  start(): void {
+    this.engine = GameEngine.newGame(this.seed, this.rules);
+    this.started = true;
+  }
+
+  /** Apply a validated action from the given seat; returns an error string or null. */
+  applyAction(seat: number, action: Action): string | null {
+    if (!this.engine) return 'game not started';
+    if (action.seat !== seat) return 'cannot act for another seat';
+    try {
+      this.engine.apply(action);
+      this.actionLog.push(action);
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }
+
+  lobby(): LobbyState {
+    return {
+      table: this.id,
+      players: this.seats.flatMap((s, i) =>
+        s ? [{ seat: i, name: s.name, connected: s.connected }] : [],
+      ),
+      host: this.seats.findIndex((s) => s?.token === this.hostToken),
+      started: this.started,
+      rules: this.rules,
+    };
+  }
+
+  send(seat: number, msg: ServerMsg): void {
+    const s = this.seats[seat];
+    if (s?.ws && s.connected) {
+      try {
+        s.ws.send(JSON.stringify(msg));
+      } catch {
+        /* ignore broken pipe */
+      }
+    }
+  }
+
+  broadcastLobby(): void {
+    const lobby = this.lobby();
+    for (let i = 0; i < 4; i++) this.send(i, { t: 'lobby', lobby });
+  }
+
+  broadcastViews(): void {
+    if (!this.engine) return;
+    const names = this.names();
+    for (let i = 0; i < 4; i++) {
+      if (this.seats[i]?.connected) {
+        this.send(i, { t: 'view', view: this.engine.publicView(i, names) });
+      }
+    }
+  }
+}

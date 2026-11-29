@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "moduleResolution": "Bundler",
+    "verbatimModuleSyntax": false,
+    "declaration": false,
+    "sourceMap": true,
+    "noEmit": true,
+    "types": ["svelte", "vite/client"],
+    "paths": {
+      "@mahjong/engine": ["../engine/src/index.ts"],
+      "@mahjong/shared": ["../shared/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.svelte"]
+}

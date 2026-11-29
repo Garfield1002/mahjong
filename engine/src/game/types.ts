@@ -146,6 +146,53 @@ export type ClaimResponse =
   | { type: 'chi'; tiles: [number, number] }
   | { type: 'pass' };
 
+// ---- redacted per-seat view (what one client is allowed to see) ----
+
+export interface TileView {
+  kind: number;
+  red: boolean;
+  id: number;
+}
+
+export interface SeatView {
+  seat: number;
+  name: string;
+  score: number;
+  handCount: number;
+  melds: CalledMeld[];
+  discards: Discard[];
+  riichi: boolean;
+  /** present only for the viewer's own seat */
+  hand?: TileView[];
+  /** id of the just-drawn tile, for the viewer */
+  drawnId?: number;
+}
+
+export interface ClaimView {
+  tile: TileView;
+  from: number;
+  kinds: ClaimKind[];
+}
+
+export interface PlayerView {
+  you: number;
+  phase: Phase;
+  roundWind: number;
+  kyoku: number;
+  honba: number;
+  riichiSticks: number;
+  dealer: number;
+  turn: number;
+  sub: SubPhase;
+  seats: SeatView[];
+  doraIndicators: number[];
+  wallRemaining: number;
+  legal: Action[];
+  claim?: ClaimView;
+  lastResult?: HandResult;
+  standings?: Standing[];
+}
+
 // ---- events (what observers learn) ----
 
 export type GameEvent =

@@ -1,0 +1,224 @@
+<script lang="ts">
+  import Plate from './Plate.svelte';
+  import Pond from './Pond.svelte';
+  import MeldRow from './MeldRow.svelte';
+  import HandBar from './HandBar.svelte';
+  import Tile from './Tile.svelte';
+  import { windName } from '../lib/tiles';
+  import type { PlayerView, Action } from '@mahjong/shared';
+
+  export let view: PlayerView;
+  export let onAct: (a: Action) => void = () => {};
+
+  $: you = view.you;
+  $: right = (you + 1) % 4;
+  $: top = (you + 2) % 4;
+  $: left = (you + 3) % 4;
+  const windKind = (seat: number) => 27 + ((seat - view.dealer + 4) % 4);
+  const isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
+  const seatOf = (i: number) => view.seats[i];
+</script>
+
+<div class="wrap">
+  <div class="board">
+    <!-- edge nameplates -->
+    <div class="edge n"><Plate s={seatOf(top)} windKind={windKind(top)} dealer={top === view.dealer} isTurn={isTurn(top)} compact /></div>
+    <div class="edge w"><Plate s={seatOf(left)} windKind={windKind(left)} dealer={left === view.dealer} isTurn={isTurn(left)} compact /></div>
+    <div class="edge e"><Plate s={seatOf(right)} windKind={windKind(right)} dealer={right === view.dealer} isTurn={isTurn(right)} compact /></div>
+
+    <!-- center pond square -->
+    <div class="square">
+      <div class="pt"><MeldRow melds={seatOf(top).melds} /><Pond discards={seatOf(top).discards} size={22} perRow={6} /></div>
+      <div class="pl"><MeldRow melds={seatOf(left).melds} size={15} /><Pond discards={seatOf(left).discards} size={16} perRow={2} /></div>
+
+      <div class="info">
+        <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
+        <div class="meta">
+          {#if view.honba > 0}<span class="chip">{view.honba}本</span>{/if}
+          {#if view.riichiSticks > 0}<span class="chip">🪙 {view.riichiSticks}</span>{/if}
+        </div>
+        <div class="dora">
+          {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={22} />{/each}
+        </div>
+        <div class="wall">{view.wallRemaining} tiles</div>
+      </div>
+
+      <div class="pr"><MeldRow melds={seatOf(right).melds} size={15} /><Pond discards={seatOf(right).discards} size={16} perRow={2} /></div>
+      <div class="pb"><Pond discards={seatOf(you).discards} size={22} perRow={6} /><MeldRow melds={seatOf(you).melds} /></div>
+    </div>
+  </div>
+
+  <div class="selfbar">
+    <Plate s={seatOf(you)} windKind={windKind(you)} dealer={you === view.dealer} isTurn={isTurn(you)} you />
+  </div>
+
+  <HandBar {view} {onAct} />
+
+  {#if view.phase !== 'playing' && (view.lastResult || view.standings)}
+    <div class="overlay">
+      <div class="panel">
+        {#if view.standings}
+          <h2>Final standings</h2>
+          <table class="standings">
+            {#each view.standings as st}
+              <tr>
+                <td class="pl">{st.placement}</td>
+                <td class="nm">{seatOf(st.seat).name}</td>
+                <td class="sc">{st.score.toLocaleString()}</td>
+                <td class="fp" class:neg={st.finalPoints < 0}>{st.finalPoints > 0 ? '+' : ''}{st.finalPoints}</td>
+              </tr>
+            {/each}
+          </table>
+        {:else if view.lastResult}
+          {@const r = view.lastResult}
+          <h2>{r.type === 'win' ? 'Win' : r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
+          {#each r.wins as w}
+            <div class="win">
+              <div class="who">{seatOf(w.seat).name} · {w.tsumo ? 'tsumo' : 'ron'}</div>
+              <div class="score-line">{w.score.han} han / {w.score.fu} fu{#if w.score.limit} · {w.score.limit}{/if} · {w.score.points.toLocaleString()}</div>
+              <div class="yaku">{#each w.score.yaku as y}<span class="chip">{y.name} {y.han}</span>{/each}</div>
+            </div>
+          {/each}
+          {#if r.type === 'draw'}
+            <div class="tenpai">tenpai: {(r.tenpai ?? []).map((s) => seatOf(s).name).join(', ') || 'none'}</div>
+          {/if}
+        {/if}
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .board {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 10px;
+    margin: 10px;
+    background: radial-gradient(130% 130% at 50% 45%, var(--felt), var(--felt-edge));
+    border-radius: 18px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .edge {
+    position: absolute;
+    z-index: 2;
+  }
+  .edge.n { top: 10px; left: 50%; transform: translateX(-50%); }
+  .edge.s { bottom: 10px; left: 50%; transform: translateX(-50%); }
+  .edge.w { left: 6px; top: 50%; transform: translateY(-50%); }
+  .edge.e { right: 6px; top: 50%; transform: translateY(-50%); }
+
+  .square {
+    width: min(360px, calc(100% - 116px));
+    aspect-ratio: 1 / 1;
+    max-height: calc(100% - 20px);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: 1fr auto 1fr;
+    grid-template-areas:
+      '.  pt .'
+      'pl info pr'
+      '.  pb .';
+    gap: 4px;
+    place-items: center;
+  }
+  .pt { grid-area: pt; align-self: start; }
+  .pb { grid-area: pb; align-self: end; display: flex; flex-direction: column; gap: 4px; }
+  .pl { grid-area: pl; justify-self: end; }
+  .pr { grid-area: pr; justify-self: start; }
+  .pt, .pl, .pr {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .info {
+    grid-area: info;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    max-width: 118px;
+    background: #0000002e;
+    border: 1px solid #ffffff14;
+    border-radius: 12px;
+    padding: 7px 9px;
+  }
+  .round {
+    font-size: 15px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .meta {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .chip {
+    background: #00000033;
+    border: 1px solid #ffffff1f;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 11px;
+  }
+  .dora {
+    display: flex;
+    gap: 2px;
+  }
+  .wall {
+    font-size: 11px;
+    color: #ffffffb0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .selfbar {
+    display: flex;
+    justify-content: center;
+    padding: 2px 10px 0;
+    margin-top: -2px;
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: #000000a8;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    z-index: 20;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px 22px;
+    min-width: 280px;
+    max-width: 440px;
+    box-shadow: 0 20px 60px #000a;
+  }
+  .panel h2 { margin: 0 0 12px; font-size: 19px; }
+  .standings { width: 100%; border-collapse: collapse; }
+  .standings td { padding: 7px 6px; border-top: 1px solid var(--line); }
+  .standings .pl { color: var(--muted); width: 24px; }
+  .standings .sc { text-align: right; font-variant-numeric: tabular-nums; }
+  .standings .fp { text-align: right; font-weight: 700; color: var(--accent); width: 56px; }
+  .standings .fp.neg { color: var(--bad); }
+  .win { margin: 10px 0; }
+  .who { font-weight: 700; }
+  .score-line { color: var(--muted); margin: 3px 0 6px; font-variant-numeric: tabular-nums; }
+  .yaku { display: flex; gap: 5px; flex-wrap: wrap; }
+  .yaku .chip { background: var(--panel-2); border-color: var(--line); color: var(--text); }
+  .tenpai { color: var(--muted); margin-top: 8px; }
+</style>

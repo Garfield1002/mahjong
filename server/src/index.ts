@@ -1,0 +1,186 @@
+/**
+ * Mahjong server: one Node process serving the static client over HTTP and the
+ * authoritative game over WebSocket. In-memory tables (SQLite persistence is a
+ * later milestone). Pause-on-disconnect; reconnect by token.
+ */
+
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { join, extname, normalize, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer, type WebSocket } from 'ws';
+import type { ClientMsg } from '@mahjong/shared';
+import { WS_PATH } from '@mahjong/shared';
+import { Table } from './table.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT ?? 8787);
+const CLIENT_DIR = process.env.CLIENT_DIR ?? resolve(here, '../../client/dist');
+
+const tables = new Map<string, Table>();
+
+function getOrCreateTable(id: string): Table {
+  let t = tables.get(id);
+  if (!t) {
+    t = new Table(id);
+    tables.set(id, t);
+  }
+  return t;
+}
+
+// ---- per-connection context ----
+interface Ctx {
+  tableId: string;
+  seat: number;
+  token: string;
+}
+const ctxOf = new WeakMap<WebSocket, Ctx>();
+
+// ---- static file serving ----
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+};
+
+async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  if (url.pathname === '/health') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, tables: tables.size }));
+    return;
+  }
+  let rel = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.(\/|\\|$))+/, '');
+  if (rel === '/' || rel === '') rel = '/index.html';
+  const filePath = join(CLIENT_DIR, rel);
+  try {
+    const s = await stat(filePath);
+    if (s.isDirectory()) throw new Error('dir');
+    const body = await readFile(filePath);
+    res.writeHead(200, { 'content-type': MIME[extname(filePath)] ?? 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    // SPA fallback
+    try {
+      const body = await readFile(join(CLIENT_DIR, 'index.html'));
+      res.writeHead(200, { 'content-type': MIME['.html']! });
+      res.end(body);
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('client not built — run `npm run build:client`');
+    }
+  }
+}
+
+const server = createServer((req, res) => {
+  serveStatic(req, res).catch(() => {
+    res.writeHead(500);
+    res.end('server error');
+  });
+});
+
+// ---- websocket ----
+const wss = new WebSocketServer({ server, path: WS_PATH });
+
+function send(ws: WebSocket, msg: object): void {
+  try {
+    ws.send(JSON.stringify(msg));
+  } catch {
+    /* ignore */
+  }
+}
+
+wss.on('connection', (ws: WebSocket) => {
+  ws.on('message', (data) => {
+    let msg: ClientMsg;
+    try {
+      msg = JSON.parse(data.toString()) as ClientMsg;
+    } catch {
+      send(ws, { t: 'error', msg: 'bad json' });
+      return;
+    }
+    handle(ws, msg);
+  });
+
+  ws.on('close', () => {
+    const ctx = ctxOf.get(ws);
+    if (!ctx) return;
+    const t = tables.get(ctx.tableId);
+    if (!t) return;
+    t.disconnect(ws);
+    t.broadcastLobby();
+  });
+
+  ws.on('error', () => {
+    /* handled on close */
+  });
+});
+
+function handle(ws: WebSocket, msg: ClientMsg): void {
+  switch (msg.t) {
+    case 'ping':
+      send(ws, { t: 'pong' });
+      return;
+
+    case 'join': {
+      if (!msg.table) {
+        send(ws, { t: 'error', msg: 'missing table id' });
+        return;
+      }
+      const t = getOrCreateTable(msg.table);
+      const res = t.join(msg.name, ws, msg.token);
+      if (!res) {
+        send(ws, { t: 'error', msg: 'table is full' });
+        return;
+      }
+      ctxOf.set(ws, { tableId: t.id, seat: res.seat, token: res.token });
+      send(ws, { t: 'joined', seat: res.seat, token: res.token, table: t.id });
+      t.broadcastLobby();
+      // if the game is already running (reconnect), send the current view
+      if (t.started && t.engine) {
+        t.send(res.seat, { t: 'view', view: t.engine.publicView(res.seat, t.names()) });
+      }
+      return;
+    }
+
+    case 'start': {
+      const ctx = ctxOf.get(ws);
+      if (!ctx) return;
+      const t = tables.get(ctx.tableId);
+      if (!t) return;
+      if (!t.canStart(ctx.token)) {
+        send(ws, { t: 'error', msg: 'cannot start (need 4 connected players; host only)' });
+        return;
+      }
+      t.start();
+      t.broadcastLobby();
+      t.broadcastViews();
+      return;
+    }
+
+    case 'action': {
+      const ctx = ctxOf.get(ws);
+      if (!ctx) return;
+      const t = tables.get(ctx.tableId);
+      if (!t) return;
+      const err = t.applyAction(ctx.seat, msg.action);
+      if (err) {
+        send(ws, { t: 'error', msg: err });
+        return;
+      }
+      t.broadcastViews();
+      return;
+    }
+  }
+}
+
+server.listen(PORT, () => {
+  console.log(`mahjong server on http://localhost:${PORT}  (ws ${WS_PATH})`);
+  console.log(`serving client from ${CLIENT_DIR}`);
+});

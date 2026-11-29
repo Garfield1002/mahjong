@@ -1,0 +1,86 @@
+/** A canned mid-game view for demo mode (?demo) — used for UI screenshots. */
+
+import type { PlayerView, Action } from '@mahjong/shared';
+
+let _id = 100;
+const t = (kind: number, red = false) => ({ kind, red, id: _id++ });
+const d = (kind: number, o: Partial<{ red: boolean; tsumogiri: boolean; riichi: boolean; calledBy: number }> = {}) => ({
+  kind,
+  red: false,
+  tsumogiri: false,
+  riichi: false,
+  ...o,
+});
+
+// your hand: 123m 456m 789m 44s 22p + drawn 0s (red five sou)
+const hand = [
+  t(0), t(1), t(2),
+  t(3), t(4), t(5),
+  t(6), t(7), t(8),
+  t(21), t(21),
+  t(10), t(10),
+];
+const drawn = t(22, true);
+hand.push(drawn);
+
+const legal: Action[] = hand.map((tile) => ({
+  type: 'discard',
+  seat: 0,
+  tileId: tile.id,
+  ...(tile.id === drawn.id ? { riichi: true } : {}),
+}));
+
+export const demoView: PlayerView = {
+  you: 0,
+  phase: 'playing',
+  roundWind: 27,
+  kyoku: 1,
+  honba: 1,
+  riichiSticks: 1,
+  dealer: 0,
+  turn: 0,
+  sub: 'action',
+  doraIndicators: [9], // 1p -> dora 2p
+  wallRemaining: 42,
+  seats: [
+    {
+      seat: 0,
+      name: 'You',
+      score: 27000,
+      handCount: 14,
+      riichi: false,
+      melds: [],
+      discards: [d(28), d(31), d(13, { tsumogiri: true }), d(18), d(33)],
+      hand,
+      drawnId: drawn.id,
+    },
+    {
+      seat: 1,
+      name: 'Mika',
+      score: 21000,
+      handCount: 13,
+      riichi: true,
+      melds: [],
+      discards: [d(8), d(17), d(2), d(30, { riichi: true }), d(5, { tsumogiri: true }), d(16)],
+    },
+    {
+      seat: 2,
+      name: 'Ken',
+      score: 28000,
+      handCount: 10,
+      riichi: false,
+      melds: [{ type: 'pon', tiles: [33, 33, 33], low: 33, aka: 0 }],
+      discards: [d(0), d(9), d(26), d(27)],
+    },
+    {
+      seat: 3,
+      name: 'Aya',
+      score: 24000,
+      handCount: 13,
+      riichi: false,
+      melds: [],
+      discards: [d(19), d(20), d(1), d(3, { calledBy: 2 }), d(12)],
+    },
+  ],
+  legal,
+};
