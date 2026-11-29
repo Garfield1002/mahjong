@@ -58,7 +58,7 @@
 <div class="wrap">
   <div class="board" class:droptarget={$discardArmed}>
     <!-- discards around a central scoreboard hub -->
-    <div class="square" style="--mw:{z(226)}px;--mh:{z(104)}px;--off:{z(58)}px">
+    <div class="square" style="--mw:{z(210)}px;--mh:{z(96)}px">
       <div class="pt pondcell"><div class="rotor top"><Pond discards={seatOf(top).discards} size={z(22)} /><MeldRow melds={seatOf(top).melds} owner={top} size={z(22)} maxWidth={z(84)} /></div></div>
       <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(22)} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(22)} maxWidth={z(84)} /></div></div>
 
@@ -269,8 +269,8 @@
   }
   .pt { grid-area: pt; align-self: end; }
   .pb { grid-area: pb; align-self: start; }
-  .pl { grid-area: pl; justify-self: end; }
-  .pr { grid-area: pr; justify-self: start; }
+  .pl { grid-area: pl; justify-self: center; }
+  .pr { grid-area: pr; justify-self: center; }
   /* every player gets the SAME rectangular mat (--mw × --mh); the mat is simply
      rotated to face its seat: you 0, right -90, toimen 180, left 90 */
   .pt, .pb {
@@ -302,13 +302,19 @@
     box-shadow: inset 0 0 0 1px #ffffff0e, inset 0 0 26px #00000033;
     overflow: hidden;
   }
-  /* pinwheel: each equal mat is shifted along its length so the four interlock
-     around the hub (windmill) instead of overlapping at the corners */
+  /* the user's own pond: no mat rectangle — their discards just sit at the
+     bottom, since their hand is right below and the box is redundant */
   .rotor.you {
-    transform: translateX(calc(-1 * var(--off)));
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+    width: auto;
+    height: auto;
+    padding: 0;
+    overflow: visible;
   }
   .rotor.top {
-    transform: translateX(var(--off)) rotate(180deg);
+    transform: rotate(180deg);
     transform-origin: center;
   }
   .rotor.left,
@@ -318,10 +324,10 @@
     left: 50%;
   }
   .rotor.left {
-    transform: translateY(calc(-1 * var(--off))) translate(-50%, -50%) rotate(90deg);
+    transform: translate(-50%, -50%) rotate(90deg);
   }
   .rotor.right {
-    transform: translateY(var(--off)) translate(-50%, -50%) rotate(-90deg);
+    transform: translate(-50%, -50%) rotate(-90deg);
   }
 
   /* ---- central scoreboard hub: a flat compass plate ---- */
