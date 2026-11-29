@@ -36,8 +36,8 @@
   <div class="board">
     <!-- discards around a central scoreboard hub -->
     <div class="square">
-      <div class="pt pondcell" style="--tone:{TONES.top}"><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} /><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} rotate={0} /></div>
-      <div class="pl pondcell" style="--tone:{TONES.left}"><Pond discards={seatOf(left).discards} size={z(18)} perRun={6} rotate={90} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} /></div>
+      <div class="pt pondcell"><MeldRow melds={seatOf(top).melds} owner={top} size={z(16)} /><Pond discards={seatOf(top).discards} size={z(18)} perRun={6} /></div>
+      <div class="pl pondcell"><div class="rotor left"><Pond discards={seatOf(left).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(left).melds} owner={left} size={z(16)} /></div></div>
 
       <div class="hub">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
@@ -77,8 +77,8 @@
         </div>
       </div>
 
-      <div class="pr pondcell" style="--tone:{TONES.right}"><Pond discards={seatOf(right).discards} size={z(18)} perRun={6} rotate={-90} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} /></div>
-      <div class="pb pondcell" style="--tone:{TONES.you}"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} rotate={0} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} /></div>
+      <div class="pr pondcell"><div class="rotor right"><Pond discards={seatOf(right).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(right).melds} owner={right} size={z(16)} /></div></div>
+      <div class="pb pondcell"><Pond discards={seatOf(you).discards} size={z(18)} perRun={6} /><MeldRow melds={seatOf(you).melds} owner={you} size={z(16)} /></div>
     </div>
   </div>
 
@@ -227,14 +227,36 @@
   .pb { grid-area: pb; align-self: start; }
   .pl { grid-area: pl; justify-self: end; }
   .pr { grid-area: pr; justify-self: start; }
-  .pt, .pb, .pl, .pr {
+  /* you + toimen: an upright row of discards + melds */
+  .pt, .pb {
     display: flex;
     flex-direction: row;
-    gap: 4px;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
+    gap: 5px;
     min-width: 0;
     max-width: 100%;
+  }
+  /* side players: a fixed-width lane; the whole play area is rotated as one block */
+  .pl, .pr {
+    position: relative;
+    width: 80px;
+    align-self: stretch;
+  }
+  .rotor {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+  }
+  .rotor.left {
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .rotor.right {
+    transform: translate(-50%, -50%) rotate(-90deg);
   }
   .pondcell {
     padding: 2px 3px;

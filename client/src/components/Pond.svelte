@@ -4,27 +4,22 @@
 
   export let discards: Discard[] = [];
   export let size = 18;
-  export let perRun = 6; // tiles per row (upright) or per column (rotated)
-  export let rotate = 0; // 0 = you/toimen (upright); +90 left, -90 right (sideways)
+  export let perRun = 6; // tiles per row before wrapping
 
   $: h = Math.round(size * (4 / 3));
-  $: vertical = rotate !== 0;
-  // a sideways tile swaps its footprint so the grid still packs tightly
-  $: slotW = vertical ? h : size;
-  $: slotH = vertical ? size : h;
-  $: mirror = rotate < 0; // right-hand pond builds its columns toward the centre
-  $: extent = perRun * ((vertical ? slotH : slotW) + 3);
 </script>
 
-<div class="pond" class:vertical class:mirror style="--extent:{extent}px">
+<!-- always an upright left-to-right, top-to-bottom grid (newest tile last);
+     side players are rotated as a whole block by the parent -->
+<div class="pond" style="--w:{perRun * (size + 3)}px">
   {#each discards as d}
     <div
       class="slot"
       class:riichi={d.riichi}
       class:called={d.calledBy !== undefined}
-      style="width:{slotW}px;height:{slotH}px"
+      style="width:{size}px;height:{h}px"
     >
-      <Tile kind={d.kind} red={d.red} {size} {rotate} dim={d.calledBy !== undefined} />
+      <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
     </div>
   {/each}
 </div>
@@ -34,19 +29,9 @@
     display: flex;
     flex-wrap: wrap;
     gap: 3px;
-    align-content: flex-start;
-  }
-  .pond:not(.vertical) {
     width: fit-content;
-    max-width: min(var(--extent), 100%);
-  }
-  .pond.vertical {
-    flex-direction: column;
-    height: fit-content;
-    max-height: var(--extent);
-  }
-  .pond.vertical.mirror {
-    flex-wrap: wrap-reverse;
+    max-width: var(--w);
+    align-content: flex-start;
   }
   .slot {
     position: relative;

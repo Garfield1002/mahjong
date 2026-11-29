@@ -15,37 +15,67 @@
   $: ordered = orderConcealed(hand.filter((t) => t.id !== drawnId), $handOrder);
   $: drawn = hand.find((t) => t.id === drawnId);
 
-  // two rows of larger tiles: size so ceil(count/2) fit per row
+  // fixed tile size: scale to a constant 7-per-row grid so tiles never resize
+  // as the hand count changes
+  const COLS = 7;
   let handW = 0;
   $: tileCount = ordered.length + (drawn ? 1 : 0);
-  $: perRow = Math.max(1, Math.ceil(tileCount / 2));
   $: handSize = handW
-    ? Math.max(38, Math.min(58, Math.floor((handW - (perRow - 1) * 4 - 28) / perRow)))
+    ? Math.max(40, Math.min(56, Math.floor((handW - (COLS - 1) * 4 - 20) / COLS)))
     : 46;
 
-  // drag-to-rearrange (and tap-to-act / tap-to-premove)
+  // drag a tile UP to discard it; drag sideways to rearrange
   let handEl: HTMLElement;
   let dragId: number | null = null;
   let dragMoved = false;
+  let vertical = false; // current gesture is a discard (upward) drag
+  let liftPx = 0; // how far the tile is lifted out of the hand
   let startX = 0;
+  let startY = 0;
+  const LIFT_DISCARD = 38; // px dragged up to commit a discard
 
   function pointerDown(e: PointerEvent, id: number) {
     if (!tileEnabled(id)) return;
     dragId = id;
     dragMoved = false;
+    vertical = false;
+    liftPx = 0;
     startX = e.clientX;
+    startY = e.clientY;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   }
   function pointerMove(e: PointerEvent) {
     if (dragId == null) return;
-    if (!dragMoved && Math.abs(e.clientX - startX) < 8) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!dragMoved && Math.hypot(dx, dy) < 7) return;
     dragMoved = true;
-    reorderTo(e.clientX);
+    if (isMyTurn && Math.abs(dy) >= Math.abs(dx)) {
+      vertical = true;
+      liftPx = Math.max(0, -dy);
+    } else {
+      vertical = false;
+      liftPx = 0;
+      reorderTo(e.clientX);
+    }
   }
   function pointerUp() {
-    if (dragId != null && !dragMoved) tapTile(dragId);
+    if (dragId != null) {
+      if (vertical && isMyTurn && liftPx > LIFT_DISCARD) discardTile(dragId);
+      else if (!dragMoved && !isMyTurn) queuedDiscard.update((q) => (q === dragId ? null : dragId));
+    }
     dragId = null;
     dragMoved = false;
+    vertical = false;
+    liftPx = 0;
+  }
+  function discardTile(id: number) {
+    if (riichiArmed && riichiTiles.has(id)) {
+      onAct({ type: 'discard', seat: view.you, tileId: id, riichi: true });
+      riichiArmed = false;
+    } else {
+      onAct({ type: 'discard', seat: view.you, tileId: id });
+    }
   }
   function reorderTo(clientX: number) {
     if (!handEl || dragId == null) return;
@@ -130,16 +160,6 @@
     if (isMyTurn && riichiArmed) return riichiTiles.has(id);
     return true; // tappable to discard (your turn) or to queue (others' turn)
   }
-  function tapTile(id: number) {
-    if (!tileEnabled(id)) return;
-    if (isMyTurn) {
-      if (riichiArmed && riichiTiles.has(id)) onAct({ type: 'discard', seat: view.you, tileId: id, riichi: true });
-      else onAct({ type: 'discard', seat: view.you, tileId: id });
-      riichiArmed = false;
-    } else {
-      queuedDiscard.update((q) => (q === id ? null : id));
-    }
-  }
 </script>
 
 <div class="handbar">
@@ -150,7 +170,7 @@
         <button class="call {a.type === 'ron' ? 'ron' : ''}" on:click={() => doClaim(a)}>
           <span class="ctiles">
             {#each preview(a) as p}
-              <span class="ct" class:taken={p.taken}><Tile kind={p.kind} red={p.red} size={20} /></span>
+              <span class="ct" class:taken={p.taken}><Tile kind={p.kind} red={p.red} size={26} /></span>
             {/each}
           </span>
           <span class="clabel">{callLabel(a.type)}</span>
@@ -194,7 +214,9 @@
   </div>
 
   {#if $queuedDiscard != null}
-    <div class="premove">premove set · tap the tile again to cancel</div>
+    <div class="premove">premove set · tap again to cancel</div>
+  {:else if isMyTurn && !showCalls}
+    <div class="hint">drag a tile up to discard</div>
   {/if}
 
   <div class="hand" bind:this={handEl} bind:clientWidth={handW}>
@@ -203,7 +225,9 @@
         class="slot"
         class:premove={$queuedDiscard === t.id}
         class:dragging={dragId === t.id}
+        class:armed={dragId === t.id && vertical && liftPx > LIFT_DISCARD}
         data-tid={t.id}
+        style={dragId === t.id && vertical ? `transform:translateY(${-liftPx}px)` : ''}
         on:pointerdown={(e) => pointerDown(e, t.id)}
         on:pointermove={pointerMove}
         on:pointerup={pointerUp}
@@ -216,6 +240,9 @@
       <div
         class="slot drawn"
         class:premove={$queuedDiscard === drawn.id}
+        class:dragging={dragId === drawn.id}
+        class:armed={dragId === drawn.id && vertical && liftPx > LIFT_DISCARD}
+        style={dragId === drawn.id && vertical ? `transform:translateY(${-liftPx}px)` : ''}
         on:pointerdown={(e) => pointerDown(e, drawn.id)}
         on:pointermove={pointerMove}
         on:pointerup={pointerUp}
@@ -272,32 +299,46 @@
   .kan :global(.tile) {
     pointer-events: none;
   }
+  /* big, filled, fully-tappable call buttons */
   .call {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    background: var(--panel-2);
-    border: 1px solid var(--warn);
-    border-radius: 12px;
-    padding: 6px 10px 4px;
-    color: var(--text);
+    justify-content: center;
+    gap: 7px;
+    min-width: 104px;
+    min-height: 86px;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 14px;
+    color: #241a05;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 94%, #fff 6%), var(--gold));
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--gold) 40%, transparent), inset 0 1px 0 #ffffff6b;
+    cursor: pointer;
+    transition: transform 0.05s ease, filter 0.1s ease;
+  }
+  .call:active {
+    transform: translateY(1px);
+    filter: brightness(0.97);
   }
   .call.ron {
-    border-color: var(--bad);
+    color: #2a0a07;
+    background: linear-gradient(180deg, #ef6a6a, #d8443f);
+    box-shadow: 0 6px 18px #d8443f66, inset 0 1px 0 #ffffff55;
   }
   .call.pass {
     position: relative;
     overflow: hidden;
-    justify-content: center;
-    border-color: var(--line);
-    color: var(--muted);
-    font-weight: 700;
-    padding: 0 20px;
+    min-width: 92px;
+    color: #cdd9d2;
+    background: linear-gradient(180deg, #2b3a33, #1a2520);
+    box-shadow: inset 0 0 0 1px #ffffff26, inset 0 1px 0 #ffffff12;
   }
   .plabel {
-    font-size: 13px;
-    letter-spacing: 0.3px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
   }
   /* the claim timer: a bar that depletes over the auto-pass window */
   .ptimer {
@@ -316,20 +357,21 @@
   }
   .ctiles {
     display: flex;
-    gap: 2px;
+    gap: 3px;
   }
   .ct.taken {
-    outline: 2px solid var(--warn);
+    outline: 2px solid #241a05;
     outline-offset: 1px;
-    border-radius: 4px;
+    border-radius: 5px;
   }
   .call.ron .ct.taken {
-    outline-color: var(--bad);
+    outline-color: #2a0a07;
   }
   .clabel {
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.3px;
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
   }
   .kan {
     display: inline-flex;
@@ -373,6 +415,12 @@
     color: #4aa3df;
     font-weight: 600;
   }
+  .hint {
+    font-size: 11px;
+    color: #ffffff5a;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
   .hand {
     display: flex;
     gap: 4px;
@@ -391,6 +439,14 @@
   .slot.dragging {
     transform: translateY(-6px) scale(1.04);
     z-index: 5;
+    transition: none; /* follow the finger without lag while dragging */
+  }
+  /* lifted far enough to discard on release */
+  .slot.armed :global(.tile) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 10px;
+    filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
   }
   .slot.premove :global(.tile) {
     outline: 2px solid #4aa3df;

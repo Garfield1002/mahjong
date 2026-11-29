@@ -54,9 +54,20 @@ async function enableAutos() {
 await enableAutos();
 const onCount = await page.locator('.achip.on').count();
 console.error(`autos on: ${onCount}`);
-// kick off: tap a hand tile to make the dealer's first discard; auto takes over after
+// kick off: drag a hand tile up to make the dealer's first discard; auto takes over
 await page.waitForTimeout(300);
-try { await page.locator('.hand .slot').first().click({ timeout: 1500 }); } catch {}
+async function dragDiscard() {
+  try {
+    const box = await page.locator('.hand .slot').first().boundingBox();
+    if (!box) return;
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy - 70, { steps: 6 });
+    await page.mouse.up();
+  } catch {}
+}
+await dragDiscard();
 
 // monitor progress: track min wall seen + round; detect a freeze (no change for 8s)
 let last = '';

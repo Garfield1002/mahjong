@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { fly, fade } from 'svelte/transition';
+  import { fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
-  import { backOut } from 'svelte/easing';
+  import { backOut, cubicIn } from 'svelte/easing';
   import Tile from './Tile.svelte';
   import { toasts } from '../lib/net';
+
+  // sweep across the whole screen: fly in from the far left, exit to the far right
+  const SWEEP = 560;
 </script>
 
 <div class="feed">
@@ -11,16 +14,16 @@
     {@const parts = t.text.split(' · ')}
     <div
       class="splash {t.tone}"
-      in:fly={{ x: -56, duration: 300, easing: backOut }}
-      out:fade={{ duration: 260 }}
-      animate:flip={{ duration: 200 }}
+      in:fly={{ x: -SWEEP, duration: 360, easing: backOut }}
+      out:fly={{ x: SWEEP, duration: 420, easing: cubicIn }}
+      animate:flip={{ duration: 220 }}
     >
       <div class="slab">
         <div class="txt">
           {#if parts.length > 1}<span class="who">{parts[0]}</span>{/if}
           <span class="act">{parts[parts.length - 1]}</span>
         </div>
-        {#if t.tile != null}<span class="tl"><Tile kind={t.tile} size={34} /></span>{/if}
+        {#if t.tile != null}<span class="tl"><Tile kind={t.tile} size={38} /></span>{/if}
       </div>
     </div>
   {/each}
@@ -47,12 +50,12 @@
   .slab {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 22px;
-    border-radius: 6px;
-    background: linear-gradient(180deg, #1c2722f5, #0e1613f7);
-    border-left: 4px solid var(--edge, var(--gold));
-    box-shadow: inset 0 1px 0 #ffffff1f, inset -1px 0 0 #ffffff0d;
+    gap: 14px;
+    padding: 13px 28px;
+    border-radius: 7px;
+    background: linear-gradient(180deg, #1c2722f7, #0e1613fa);
+    border-left: 5px solid var(--edge, var(--gold));
+    box-shadow: 0 0 0 1px #ffffff12, inset 0 1px 0 #ffffff22, inset -1px 0 0 #ffffff0d;
   }
   .txt {
     transform: skewX(7deg);
@@ -69,12 +72,12 @@
     margin-bottom: 3px;
   }
   .act {
-    font-size: 34px;
+    font-size: 42px;
     font-weight: 900;
-    letter-spacing: 1.5px;
+    letter-spacing: 2px;
     text-transform: uppercase;
     color: #fff;
-    text-shadow: 0 2px 10px #0007;
+    text-shadow: 0 2px 12px #0008;
   }
   .tl {
     transform: skewX(7deg);
