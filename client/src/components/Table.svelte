@@ -34,13 +34,14 @@
       <div class="info">
         <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
         <div class="meta">
-          {#if view.honba > 0}<span class="chip">{view.honba}本</span>{/if}
-          {#if view.riichiSticks > 0}<span class="chip">🪙 {view.riichiSticks}</span>{/if}
+          {#if view.honba > 0}<span class="chip">honba {view.honba}</span>{/if}
+          {#if view.riichiSticks > 0}<span class="chip">sticks {view.riichiSticks}</span>{/if}
         </div>
         <div class="dora">
+          <span class="dora-label">dora</span>
           {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={22} />{/each}
         </div>
-        <div class="wall">{view.wallRemaining} tiles</div>
+        <div class="wall">{view.wallRemaining} tiles left</div>
       </div>
 
       <div class="pr"><MeldRow melds={seatOf(right).melds} size={15} /><Pond discards={seatOf(right).discards} size={16} perRow={2} /></div>
@@ -93,7 +94,7 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    max-width: 760px;
+    max-width: 560px;
     margin: 0 auto;
   }
   .board {
@@ -119,8 +120,8 @@
   .edge.e { right: 6px; top: 50%; transform: translateY(-50%); }
 
   .square {
-    width: min(360px, calc(100% - 116px));
-    height: min(calc(100% - 172px), 360px);
+    width: min(400px, calc(100% - 120px));
+    height: min(calc(100% - 178px), 400px);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     grid-template-rows: 1fr auto 1fr;
@@ -174,7 +175,14 @@
   }
   .dora {
     display: flex;
-    gap: 2px;
+    gap: 3px;
+    align-items: center;
+  }
+  .dora-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #ffffffa0;
   }
   .wall {
     font-size: 11px;

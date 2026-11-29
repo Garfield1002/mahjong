@@ -68,7 +68,7 @@
       <button class="btn" on:click={() => onAct({ type: 'pass', seat: view.you })}>Pass</button>
     {/if}
     {#if isMyTurn && canRiichi && !inRiichi}
-      <button class="btn" class:primary={riichiArmed} on:click={() => (riichiArmed = !riichiArmed)}>
+      <button class="btn {riichiArmed ? 'primary' : 'call'}" on:click={() => (riichiArmed = !riichiArmed)}>
         {riichiArmed ? 'Riichi ✓ pick tile' : 'Riichi'}
       </button>
     {/if}
@@ -133,18 +133,33 @@
     justify-content: center;
   }
   .achip {
-    border: 1px solid var(--line);
-    background: var(--panel-2);
-    color: var(--muted);
+    border: 1px solid var(--muted);
+    background: transparent;
+    color: var(--text);
     border-radius: 999px;
-    padding: 4px 11px;
+    padding: 8px 14px;
     font-size: 12px;
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .achip::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid var(--muted);
+    background: transparent;
   }
   .achip.on {
     background: var(--accent);
     border-color: transparent;
     color: #042018;
+  }
+  .achip.on::before {
+    background: #042018;
+    border-color: #042018;
   }
   .queued {
     font-size: 12px;

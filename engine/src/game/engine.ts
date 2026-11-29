@@ -9,7 +9,8 @@
  * (incl. rinshan + chankan), tsumo/ron (incl. double ron + triple-ron abort),
  * exhaustive draw with noten payments, dealer rotation, honba, riichi sticks,
  * round progression, tobi, and all-last end with uma/oka standings.
- * A few rare aborts (kyuushu, four-riichi, four-kan) are TODO.
+ * Abortive draws: kyuushu kyuuhai, triple ron, four riichi, four kans
+ * (different players), and four identical opening winds.
  */
 
 import { Wall, type WallTile } from '../wall.js';

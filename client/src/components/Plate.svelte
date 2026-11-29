@@ -11,13 +11,10 @@
   export let compact = false;
 </script>
 
-<div class="plate" class:turn={isTurn} class:you class:compact>
+<div class="plate" class:turn={isTurn} class:you class:compact class:riichi={s.riichi}>
   <span class="wind" class:dealer>{windKanji(windKind)}</span>
   <div class="who">
-    <div class="name">
-      {s.name}
-      {#if s.riichi}<span class="stick" title="riichi"></span>{/if}
-    </div>
+    <div class="name">{s.name}</div>
     <div class="score">{s.score.toLocaleString()}</div>
   </div>
   {#if !you}
@@ -26,6 +23,7 @@
       <span>{s.handCount}</span>
     </div>
   {/if}
+  {#if s.riichi}<span class="riichi-badge">RIICHI</span>{/if}
 </div>
 
 <style>
@@ -43,6 +41,24 @@
   .plate.turn {
     border-color: var(--accent);
     box-shadow: 0 0 0 2px var(--accent), 0 0 18px #35c08a55;
+  }
+  .plate.riichi {
+    border-color: #e5484d;
+    box-shadow: 0 0 0 2px #e5484d, 0 0 18px #e5484d66;
+  }
+  .riichi-badge {
+    background: #e5484d;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  .plate.compact .riichi-badge {
+    padding: 1px 5px;
+    font-size: 9px;
   }
   .plate.compact {
     flex-direction: column;
@@ -106,24 +122,5 @@
     color: var(--muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
-  }
-  .stick {
-    width: 18px;
-    height: 4px;
-    border-radius: 2px;
-    background: #fff;
-    position: relative;
-    box-shadow: 0 0 0 1px #0004;
-    flex: none;
-  }
-  .stick::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: #e53935;
   }
 </style>

@@ -14,7 +14,8 @@
   const dispatch = createEventDispatcher();
   $: f = face(kind);
   $: h = size * 1.4;
-  $: mainColor = red ? '#c62828' : f.color;
+  // keep the suit colour even for red fives; the aka dot/ring signals it instead
+  $: mainColor = f.color;
 </script>
 
 <button
@@ -34,7 +35,7 @@
       <rect x="16" y="16" width="68" height="100" rx="9" fill="none" stroke="#ffffff33" stroke-width="3" />
       <circle cx="50" cy="66" r="12" fill="#ffffff2e" />
     {:else}
-      <rect x="2" y="2" width="96" height="128" rx="14" fill="var(--tile)" stroke="var(--tile-edge)" stroke-width="2.5" />
+      <rect x="2" y="2" width="96" height="128" rx="14" fill="var(--tile)" stroke={red ? '#e53935' : 'var(--tile-edge)'} stroke-width={red ? 4 : 2.5} />
       {#if kind >= 27}
         <text x="50" y="82" text-anchor="middle" font-size="74" font-weight="700" fill={mainColor}
           font-family="'Hiragino Kaku Gothic ProN','Yu Gothic',Meiryo,serif">{f.main}</text>
