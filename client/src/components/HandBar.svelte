@@ -96,9 +96,10 @@
     const got = (kind: number, n: number): PTile[] =>
       hand.filter((t) => t.kind === kind).slice(0, n).map((t) => ({ kind: t.kind, red: !!t.red, taken: false }));
     if (a.type === 'chi') {
-      const mine = (a.tiles as number[]).map((id) => {
-        const t = hand.find((x) => x.id === id)!;
-        return { kind: t.kind, red: !!t.red, taken: false };
+      // a.tiles are tile KINDS (from the engine's chiOptions), not ids
+      const mine = (a.tiles as number[]).map((k) => {
+        const t = hand.find((x) => x.kind === k);
+        return { kind: k, red: !!t?.red, taken: false };
       });
       return [...mine, { kind: ct.kind, red: !!ct.red, taken: true }].sort((x, y) => x.kind - y.kind);
     }
@@ -151,8 +152,8 @@
       <button class="btn win" on:click={() => onAct({ type: 'tsumo', seat: view.you })}>Tsumo</button>
     {/if}
     {#if isMyTurn && canRiichi && !inRiichi}
-      <button class="btn {riichiArmed ? 'primary' : 'call'}" on:click={() => (riichiArmed = !riichiArmed)}>
-        {riichiArmed ? 'pick a tile' : 'Riichi'}
+      <button class="btn rii" class:armed={riichiArmed} on:click={() => (riichiArmed = !riichiArmed)}>
+        {riichiArmed ? 'pick a tile ▸' : 'Riichi'}
       </button>
     {/if}
     {#each ankanKinds as k}
@@ -273,6 +274,19 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
+  }
+  /* riichi: the available action is the loud, filled one */
+  .rii {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), var(--gold));
+    border-color: transparent;
+    color: #241a05;
+    letter-spacing: 0.3px;
+    box-shadow: 0 2px 12px color-mix(in srgb, var(--gold) 38%, transparent), inset 0 1px 0 #ffffff55;
+  }
+  .rii.armed {
+    background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+    color: #04231a;
+    box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 1px 0 #ffffff40;
   }
   .autos {
     display: inline-flex;

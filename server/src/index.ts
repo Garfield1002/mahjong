@@ -69,8 +69,8 @@ function scheduleClaimTimer(t: Table): void {
 }
 
 // ---- random-play bots (for testing with fewer than 4 humans) ----
-const BOT_MIN_MS = 600;
-const BOT_JITTER_MS = 500;
+const BOT_MIN_MS = Number(process.env.BOT_MIN_MS ?? 600);
+const BOT_JITTER_MS = Number(process.env.BOT_JITTER_MS ?? 500);
 const botScheduled = new Set<string>(); // `${tableId}:${seat}` currently pending
 
 const rnd = (n: number) => Math.floor(Math.random() * n);
@@ -108,9 +108,16 @@ function driveBots(t: Table): void {
     setTimeout(() => {
       botScheduled.delete(key);
       if (!t.engine || t.engine.getState().phase !== 'playing') return;
-      const action = pickBotAction(t.engine.legalActions(seat));
+      const legal = t.engine.legalActions(seat);
+      const action = pickBotAction(legal);
       if (!action) return;
-      if (t.applyAction(seat, action)) return; // illegal by now; skip
+      let err = t.applyAction(seat, action);
+      if (err) {
+        // never let a bad pick hang the table: fall back to the safest legal move
+        const safe = legal.find((a) => a.type === 'pass') ?? legal.find((a) => a.type === 'discard');
+        err = safe ? t.applyAction(seat, safe) : err;
+      }
+      if (err) { driveBots(t); return; } // pathological; keep other seats moving
       store?.save(t);
       t.broadcastViews();
       t.broadcastEvents();

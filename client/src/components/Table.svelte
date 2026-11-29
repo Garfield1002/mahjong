@@ -46,12 +46,10 @@
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
         </div>
         <div class="hmid">
-          <div class="pside">
-            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
-              <span class="w" class:dealer={left === view.dealer}>{windKanji(windKind(left))}</span>
-              <span class="n">{seatOf(left).name}</span>
-              <span class="s">{seatOf(left).score.toLocaleString()}</span>
-            </div>
+          <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
+            <span class="w" class:dealer={left === view.dealer}>{windKanji(windKind(left))}</span>
+            <span class="n">{seatOf(left).name}</span>
+            <span class="s">{seatOf(left).score.toLocaleString()}</span>
           </div>
           <div class="core">
             <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
@@ -66,12 +64,10 @@
               </div>
             {/if}
           </div>
-          <div class="pside">
-            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
-              <span class="w" class:dealer={right === view.dealer}>{windKanji(windKind(right))}</span>
-              <span class="n">{seatOf(right).name}</span>
-              <span class="s">{seatOf(right).score.toLocaleString()}</span>
-            </div>
+          <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
+            <span class="w" class:dealer={right === view.dealer}>{windKanji(windKind(right))}</span>
+            <span class="n">{seatOf(right).name}</span>
+            <span class="s">{seatOf(right).score.toLocaleString()}</span>
           </div>
         </div>
         <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi} style="--tone:{TONES.you}">
@@ -106,25 +102,34 @@
           <button class="btn primary next" on:click={onNewGame}>New game</button>
         {:else if view.lastResult}
           {@const r = view.lastResult}
-          <h2>{r.type === 'win' ? 'Win' : r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
-          {#each r.wins as w}
-            <div class="win">
-              <div class="who">{seatOf(w.seat).name} · {w.tsumo ? 'tsumo' : 'ron'}</div>
-              {#if w.concealed}
-                <div class="winhand">
-                  {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={20} /></span>{/each}
-                  {#each w.concealed as t}<Tile kind={t.kind} red={t.red} size={22} />{/each}
-                  <span class="wtile"><Tile kind={w.winTile.kind} red={w.winTile.red} size={22} /></span>
+          {#if r.type === 'win'}
+            {#each r.wins as w}
+              <div class="win">
+                <div class="whorow">
+                  <span class="stamp" class:ron={!w.tsumo}>{w.tsumo ? 'TSUMO' : 'RON'}</span>
+                  <span class="who">{seatOf(w.seat).name}</span>
                 </div>
-              {/if}
-              <div class="score-line">
-                {#if w.score.limit}{w.score.han} han · {w.score.limit}{:else}{w.score.han} han / {w.score.fu} fu{/if} · <b>{w.score.points.toLocaleString()}</b>
+                {#if w.concealed}
+                  <div class="winhand">
+                    {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={24} /></span>{/each}
+                    {#each w.concealed as t}<Tile kind={t.kind} red={t.red} size={26} />{/each}
+                    <span class="wtile"><Tile kind={w.winTile.kind} red={w.winTile.red} size={26} /></span>
+                  </div>
+                {/if}
+                <div class="ledger">
+                  {#each w.score.yaku as y}
+                    <div class="lrow"><span class="ly">{y.name}</span><span class="dots"></span><span class="lh">{y.han}<small>han</small></span></div>
+                  {/each}
+                </div>
+                <div class="limit">{w.score.limit ? w.score.limit : `${w.score.han} han · ${w.score.fu} fu`}</div>
+                <div class="hero">{w.score.points.toLocaleString()}<span class="pts">pts</span></div>
               </div>
-              <div class="yaku">{#each w.score.yaku as y}<span class="chip">{y.name} {y.han}</span>{/each}</div>
-            </div>
-          {/each}
-          {#if r.type === 'draw'}
-            <div class="tenpai">tenpai: {(r.tenpai ?? []).map((s) => seatOf(s).name).join(', ') || 'none'}</div>
+            {/each}
+          {:else}
+            <h2>{r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
+            {#if r.type === 'draw'}
+              <div class="tenpai">tenpai: {(r.tenpai ?? []).map((s) => seatOf(s).name).join(', ') || 'none'}</div>
+            {/if}
           {/if}
           <button class="btn primary next" on:click={onNext}>Next hand ▸</button>
         {/if}
@@ -223,74 +228,62 @@
     max-width: 100%;
   }
   .pondcell {
-    border: 1px solid transparent;
-    border-radius: 11px;
-    padding: 4px 5px;
+    padding: 2px 3px;
     min-width: 0;
     max-width: 100%;
   }
-  /* frame only appears once the seat has discards/melds — no empty pills */
-  .pondcell.filled {
-    border-color: color-mix(in srgb, var(--tone) 50%, transparent);
-    background: color-mix(in srgb, var(--tone) 11%, transparent);
-    box-shadow: inset 0 1px 0 #ffffff0d;
-  }
 
-  /* ---- central scoreboard hub: four players oriented toward their seats ---- */
+  /* ---- central scoreboard hub: a flat compass plate ---- */
   .hub {
     grid-area: hub;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
-    width: 188px;
-    color: #f0f4f1;
-    background: linear-gradient(180deg, #16302a97, #0a1915b0);
-    border: 1px solid #ffffff1c;
-    border-radius: 16px;
-    padding: 6px;
-    box-shadow: 0 10px 26px #0008, inset 0 1px 0 #ffffff14;
+    gap: 5px;
+    width: 176px;
+    color: #eef3f0;
+    background: radial-gradient(130% 130% at 50% 0%, #19332c8c, #0b1a1596);
+    border: 1px solid #ffffff14;
+    border-radius: 14px;
+    padding: 7px 6px;
+    box-shadow: 0 8px 22px #00000066, inset 0 1px 0 #ffffff10;
   }
   .hmid {
     display: flex;
-    align-items: stretch;
+    align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    min-height: 92px;
-  }
-  /* narrow flow columns; the rotated block is centred inside and taken out of flow */
-  .pside {
-    position: relative;
-    width: 26px;
-    flex: none;
+    gap: 6px;
   }
   .pseat {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 5px;
-    border-radius: 9px;
-    padding: 4px 7px;
-    background: #ffffff0a;
-    white-space: nowrap;
+    border-radius: 8px;
+    padding: 3px 6px;
+    background: transparent;
   }
   .pseat.t,
   .pseat.b {
     justify-content: center;
   }
-  .pseat.t {
-    transform: rotate(180deg);
-  }
   .pseat.l,
   .pseat.r {
-    position: absolute;
-    top: 50%;
-    left: 50%;
+    flex: none;
+    width: 46px;
+    flex-direction: column;
+    gap: 1px;
+    padding: 3px 2px;
+    text-align: center;
   }
-  .pseat.l {
-    transform: translate(-50%, -50%) rotate(90deg);
+  /* only the wind glyph rotates toward its seat — names and scores stay upright */
+  .pseat.t .w {
+    transform: rotate(180deg);
   }
-  .pseat.r {
-    transform: translate(-50%, -50%) rotate(-90deg);
+  .pseat.l .w {
+    transform: rotate(90deg);
+  }
+  .pseat.r .w {
+    transform: rotate(-90deg);
   }
   .pseat .w {
     display: inline-grid;
@@ -309,18 +302,27 @@
     box-shadow: inset 0 0 0 1.5px #b98a2e;
   }
   .pseat .n {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 70px;
+    max-width: 62px;
+  }
+  .pseat.l .n,
+  .pseat.r .n {
+    max-width: 44px;
   }
   .pseat .s {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 800;
-    color: #cfe0d8;
+    color: #d3e2db;
     font-variant-numeric: tabular-nums;
+  }
+  /* "you" seat: a quiet ring, not a loud banner */
+  .pseat.b {
+    background: #ffffff0c;
+    box-shadow: inset 0 0 0 1px #ffffff26;
   }
   .pseat.turn {
     background: color-mix(in srgb, var(--accent) 30%, transparent);
@@ -336,7 +338,7 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 2px;
+    padding: 0 2px;
     flex: 1;
     min-width: 0;
   }
@@ -413,8 +415,24 @@
   .standings .sc { text-align: right; font-variant-numeric: tabular-nums; }
   .standings .fp { text-align: right; font-weight: 700; color: var(--accent); width: 56px; }
   .standings .fp.neg { color: var(--bad); }
-  .win { margin: 6px 0 12px; }
-  .who { font-weight: 800; font-size: 18px; }
+  .win { margin: 2px 0 10px; }
+  .whorow { display: flex; align-items: center; gap: 10px; }
+  .stamp {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 2.5px;
+    padding: 4px 11px;
+    border-radius: 7px;
+    color: #241a05;
+    background: linear-gradient(180deg, #f4cf74, #d7a73f);
+    box-shadow: 0 2px 10px #d7a73f55;
+  }
+  .stamp.ron {
+    background: linear-gradient(180deg, #ef6a6a, #d8443f);
+    color: #2a0a07;
+    box-shadow: 0 2px 10px #d8443f55;
+  }
+  .who { font-weight: 800; font-size: 16px; }
   .winhand {
     display: flex;
     flex-wrap: wrap;
@@ -444,17 +462,37 @@
     outline-offset: 1px;
     border-radius: 7px;
   }
-  .score-line { color: var(--text); margin: 4px 0 8px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .score-line b { font-size: 18px; color: var(--gold); }
-  .yaku { display: flex; gap: 5px; flex-wrap: wrap; }
-  .yaku .chip {
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 2px 9px;
+  .ledger { display: flex; flex-direction: column; gap: 3px; margin: 12px 0 2px; }
+  .lrow { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
+  .ly { color: var(--text); font-weight: 600; white-space: nowrap; }
+  .dots { flex: 1; border-bottom: 1px dotted #ffffff33; transform: translateY(-3px); }
+  .lh { color: #cfe0d8; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .lh small { font-size: 10px; font-weight: 600; opacity: 0.6; margin-left: 2px; }
+  .limit {
+    margin-top: 10px;
     font-size: 12px;
-    color: var(--text);
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  .hero {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 56px;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--gold);
     font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 26px color-mix(in srgb, var(--gold) 45%, transparent);
+    margin-top: 2px;
+    animation: heropop 0.45s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+  }
+  .pts { font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  @keyframes heropop {
+    from { transform: scale(0.72); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
   }
   .tenpai { color: var(--muted); margin-top: 8px; }
   .next { width: 100%; margin-top: 16px; padding: 12px; }
