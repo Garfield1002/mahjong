@@ -35,7 +35,7 @@ await page.waitForSelector('.achip');
 async function enableAutos() {
   for (const c of await page.locator('.achip').all()) {
     const l = (await c.innerText()).trim();
-    if (['win', 'pass', 'auto'].includes(l) && !(await c.getAttribute('class'))?.includes('on')) await c.click().catch(() => {});
+    if (['win', 'pass', 'auto'].includes(l) && !(await c.getAttribute('class'))?.split(/\s+/).includes('on')) await c.click().catch(() => {});
   }
 }
 await enableAutos();

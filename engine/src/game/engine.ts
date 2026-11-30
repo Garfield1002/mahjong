@@ -183,7 +183,9 @@ export class GameEngine {
         return {
           ...base,
           hand: h.hands[i]!.map((t) => ({ kind: t.kind, red: t.red, id: t.id })),
-          ...(h.drawn ? { drawnId: h.drawn.id } : {}),
+          // only the drawer learns its draw: tile ids encode the kind (id>>2), so
+          // sending another seat's drawnId would leak what they just drew
+          ...(h.drawn && h.hands[i]!.some((t) => t.id === h.drawn!.id) ? { drawnId: h.drawn.id } : {}),
         };
       }
       return base;

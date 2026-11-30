@@ -41,7 +41,7 @@ const myPond = () => page.locator('.area.you .slot').count();
 async function enableAutos(which) {
   for (const c of await page.locator('.achip').all()) {
     const label = (await c.innerText()).trim();
-    if (which.includes(label) && !(await c.getAttribute('class'))?.includes('on')) await c.click({ timeout: 600 }).catch(() => {});
+    if (which.includes(label) && !(await c.getAttribute('class'))?.split(/\s+/).includes('on')) await c.click({ timeout: 600 }).catch(() => {});
   }
 }
 

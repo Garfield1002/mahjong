@@ -46,7 +46,7 @@ async function enableAutos() {
   for (const c of chips) {
     const label = (await c.innerText()).trim();
     if (['win', 'pass', 'auto'].includes(label)) {
-      const on = (await c.getAttribute('class'))?.includes('on');
+      const on = (await c.getAttribute('class'))?.split(/\s+/).includes('on');
       if (!on) { try { await c.click({ timeout: 1000 }); } catch {} }
     }
   }

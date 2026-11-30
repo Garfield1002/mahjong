@@ -40,7 +40,7 @@ await page.waitForSelector('.achip');
 async function enableAutos(which = ['win', 'pass', 'auto']) {
   for (const c of await page.locator('.achip').all()) {
     const label = (await c.innerText()).trim();
-    if (which.includes(label) && !(await c.getAttribute('class'))?.includes('on')) {
+    if (which.includes(label) && !(await c.getAttribute('class'))?.split(/\s+/).includes('on')) {
       await c.click({ timeout: 800 }).catch(() => {});
     }
   }

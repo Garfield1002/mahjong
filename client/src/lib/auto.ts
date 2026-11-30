@@ -9,7 +9,7 @@
 import { writable, get } from 'svelte/store';
 import { view, sendAction } from './net';
 import type { PlayerView } from '@mahjong/shared';
-import { armedClaim, groupOfTile, syncGroups } from './groups';
+import { armedClaim, groupOfTile, syncGroups, groups } from './groups';
 
 export interface AutoSettings {
   win: boolean; // auto-declare tsumo/ron when available
@@ -29,6 +29,16 @@ export function installAutoPlay(): void {
     syncGroups(v); // first, so a drawn tile that joins a group is protected below
     react(v);
   });
+  // Settings changes act on the CURRENT state too: switching "auto" on during
+  // your own turn discards now, and arming a group's call while that tile is
+  // open for claims calls it now — not only on the next server update. (The
+  // lastKey dedupe keeps this from double-sending.)
+  const again = () => {
+    const v = get(view);
+    if (v) react(v);
+  };
+  auto.subscribe(again);
+  groups.subscribe(again);
 }
 
 function react(v: PlayerView): void {
@@ -36,7 +46,10 @@ function react(v: PlayerView): void {
     queuedDiscard.set(null);
     // after a result, hand control back to the player: the win/draw screen stays
     // until they tap Next, and auto-modes switch off so nothing plays itself
-    if (v.phase === 'hand_end') {
+    const cur = get(auto);
+    // only write when something is on: react() also runs on auto changes, so an
+    // unconditional set here would re-trigger itself forever
+    if (v.phase === 'hand_end' && (cur.win || cur.passCalls || cur.tsumogiri)) {
       auto.set({ win: false, passCalls: false, tsumogiri: false });
     }
     return;

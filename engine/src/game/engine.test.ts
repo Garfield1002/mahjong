@@ -170,6 +170,24 @@ describe('game engine — full match flow', () => {
   });
 });
 
+describe('game engine — view redaction', () => {
+  it('only the drawer sees its drawnId (ids encode the kind)', () => {
+    const eng = GameEngine.newGame('seed-redact');
+    // dealer (seat 0) has just drawn
+    expect(eng.publicView(0).seats[0]!.drawnId).toBeDefined();
+    for (const seat of [1, 2, 3]) expect(eng.publicView(seat).seats[seat]!.drawnId).toBeUndefined();
+    // after the dealer discards (and claims resolve), seat 1 draws: seat 0 must not see it
+    const disc = eng.legalActions(0).find((a) => a.type === 'discard')!;
+    eng.apply(disc);
+    while (eng.getState().hand.sub === 'claim') {
+      for (const seat of [1, 2, 3]) if (eng.legalActions(seat).length) eng.apply({ type: 'pass', seat });
+    }
+    expect(eng.getState().hand.turn).toBe(1);
+    expect(eng.publicView(1).seats[1]!.drawnId).toBeDefined();
+    for (const seat of [0, 2, 3]) expect(eng.publicView(seat).seats[seat]!.drawnId).toBeUndefined();
+  });
+});
+
 describe('game engine — blockedWin (why a win is not offered)', () => {
   let nextId = 2000;
   const wt = (kind: number, red = false): WallTile => ({ kind, red, id: nextId++ });
