@@ -408,9 +408,10 @@
           {/each}
           {#if c.worth}<span class="fu">+{c.worth.fu} fu</span>{/if}
           {#if c.it.call && c.anyLeft && !inRiichi}
+            <!-- 碰 pon / 吃 chi: outlined = suggestion, filled = will auto-call -->
             <button class="arm" class:on={c.g.armed} on:click={() => toggleArmed(c.g.id)}
-              title={c.it.call === 'chi' ? 'chi only takes from the player on your left' : ''}>
-              {c.g.armed ? `${c.it.call} ●` : `${c.it.call}?`}
+              aria-label="{c.g.armed ? 'disarm' : 'arm'} auto-{c.it.call}" aria-pressed={c.g.armed}>
+              {c.it.call === 'pon' ? '碰' : '吃'}
             </button>
           {/if}
         {:else}
@@ -886,17 +887,22 @@
     font-weight: 600;
   }
   .arm {
-    border: 1px solid var(--gc);
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1.5px solid color-mix(in srgb, var(--gc) 70%, transparent);
     background: transparent;
     color: color-mix(in srgb, var(--gc) 75%, #fff);
     border-radius: 999px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 800;
-    text-transform: capitalize;
+    font: 700 15px/1 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans CJK JP', 'Noto Sans SC', sans-serif;
     cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   }
   .arm.on {
+    border-color: var(--gc);
     background: var(--gc);
     color: #06140f;
     box-shadow: 0 0 10px color-mix(in srgb, var(--gc) 55%, transparent);
