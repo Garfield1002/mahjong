@@ -62,7 +62,18 @@ export class GameEngine {
     this.state = state;
   }
 
-  static newGame(seed: string, rules: Partial<RuleConfig> = {}): GameEngine {
+  /**
+   * Where each hand's wall comes from. By default it's built from the seed;
+   * a replay of a recorded game supplies the recorded walls instead.
+   */
+  private wallFor: ((s: GameState) => Wall) | null = null;
+
+  /** a game whose hands use the given walls (e.g. replaying a recorded game) */
+  static withWalls(rules: Partial<RuleConfig>, wallFor: (s: GameState) => Wall): GameEngine {
+    return GameEngine.newGame('scripted', rules, wallFor);
+  }
+
+  static newGame(seed: string, rules: Partial<RuleConfig> = {}, wallFor?: (s: GameState) => Wall): GameEngine {
     const r: RuleConfig = { ...DEFAULT_RULES, ...rules };
     const eng = new GameEngine({
       seed,
@@ -76,6 +87,7 @@ export class GameEngine {
       phase: 'playing',
       hand: null as unknown as HandState,
     });
+    if (wallFor) eng.wallFor = wallFor;
     eng.startHand();
     return eng;
   }
@@ -94,7 +106,7 @@ export class GameEngine {
 
   private startHand(): GameEvent[] {
     const s = this.state;
-    const wall = Wall.build(`${s.seed}:${s.roundWind}:${s.kyoku}:${s.honba}`, {
+    const wall = this.wallFor ? this.wallFor(s) : Wall.build(`${s.seed}:${s.roundWind}:${s.kyoku}:${s.honba}`, {
       akaPerSuit: s.rules.aka,
     });
     const { hands } = wall.deal();

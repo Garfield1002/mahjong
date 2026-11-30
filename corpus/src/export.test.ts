@@ -40,3 +40,18 @@ describe('mjai export', () => {
     expect(wins).toBeGreaterThan(50);
   });
 });
+
+import { replayThroughEngine } from './engine-replay.js';
+
+describe('mjai import: a whole log replayed through the engine', () => {
+  it('every exported game replays move by move with identical results', () => {
+    for (let g = 0; g < 8; g++) {
+      const seed = `imp-${g}`;
+      const events = toMjaiLog(seed, {}, playBotGame(seed));
+      const hands = replayThroughEngine(events as any);
+      const bad = hands.filter((h) => !h.ok);
+      expect(bad.map((h) => `${seed} ${h.label}: ${h.notes.join('; ')}`)).toEqual([]);
+      expect(hands.length).toBe(events.filter((e) => e.type === 'start_kyoku').length);
+    }
+  });
+});

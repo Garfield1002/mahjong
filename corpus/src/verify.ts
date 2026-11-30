@@ -16,6 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseGames } from './mjai.js';
 import { replayGame, type HoraCheck } from './replay.js';
+import { replayThroughEngine } from './engine-replay.js';
 
 function collectFiles(path: string): string[] {
   const s = statSync(path);
@@ -35,6 +36,13 @@ function main(): void {
     maxDetails = Number(args[mi + 1] ?? 10);
     args.splice(mi, 2);
   }
+  // --engine: also replay every game move by move through the game engine
+  const ei = args.indexOf('--engine');
+  const throughEngine = ei >= 0;
+  if (throughEngine) args.splice(ei, 1);
+  let engHands = 0;
+  let engOk = 0;
+  const engBad: string[] = [];
   const here = dirname(fileURLToPath(import.meta.url));
   const target = args[0] ?? join(here, '..', 'fixtures');
 
@@ -64,6 +72,17 @@ function main(): void {
         console.error(`replay error in ${file}: ${(e as Error).message}`);
         continue;
       }
+      if (throughEngine) {
+        try {
+          for (const h of replayThroughEngine(game)) {
+            engHands++;
+            if (h.ok) engOk++;
+            else if (engBad.length < maxDetails) engBad.push(`${file} ${h.label}: ${h.notes.join('; ')}`);
+          }
+        } catch (e) {
+          engBad.push(`${file}: ${(e as Error).message}`);
+        }
+      }
       for (const c of checks) {
         horas++;
         if (!c.engine.agari) noYaku++;
@@ -89,6 +108,10 @@ function main(): void {
   console.log(`horas (wins):     ${horas}`);
   console.log(`fu/han checked:   ${fuHanChecked}   agree: ${fuHanMatch} (${pct(fuHanMatch, fuHanChecked)})`);
   console.log(`points checked:   ${pointsChecked}   agree: ${pointsMatch} (${pct(pointsMatch, pointsChecked)})`);
+  if (throughEngine) {
+    console.log(`engine replay:    ${engHands} hands, ${engOk} identical (${pct(engOk, engHands)})`);
+    for (const b of engBad) console.log(`   ✗ ${b}`);
+  }
   if (noYaku > 0) console.log(`engine found NO yaku on ${noYaku} logged win(s) — scorer gaps`);
 
   if (mismatches.length) {

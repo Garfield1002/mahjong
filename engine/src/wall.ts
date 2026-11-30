@@ -62,6 +62,48 @@ export class Wall {
     return new Wall(tiles);
   }
 
+  /**
+   * A wall laid out to reproduce a recorded hand (e.g. from an mjai log): the
+   * four starting hands, the live draws in order, the rinshan tiles, and the
+   * dora / ura indicators. Tiles the record doesn't pin down fill the rest.
+   */
+  static fromScript(
+    script: {
+      hands: { kind: number; red: boolean }[][];
+      draws: { kind: number; red: boolean }[];
+      rinshan?: { kind: number; red: boolean }[];
+      dora?: number[];
+      ura?: number[];
+    },
+    opts: { akaPerSuit?: number } = {},
+  ): Wall {
+    const aka = opts.akaPerSuit ?? 1;
+    // the 136 physical tiles, as Wall.build makes them (red = first copies of a 5)
+    const pool: WallTile[] = [];
+    for (let kind = 0; kind < 34; kind++) {
+      for (let copy = 0; copy < 4; copy++) {
+        pool.push({ id: kind * 4 + copy, kind, red: kind < 27 && kind % 9 === 4 && copy < aka });
+      }
+    }
+    const take = (t: { kind: number; red: boolean }): WallTile => {
+      let i = pool.findIndex((p) => p.kind === t.kind && p.red === t.red);
+      if (i < 0) i = pool.findIndex((p) => p.kind === t.kind); // a record without red info
+      if (i < 0) throw new Error(`no tile ${t.kind}${t.red ? 'r' : ''} left for the scripted wall`);
+      return pool.splice(i, 1)[0]!;
+    };
+    const tiles: (WallTile | null)[] = new Array(136).fill(null);
+    for (let round = 0; round < 13; round++) {
+      for (let seat = 0; seat < 4; seat++) tiles[round * 4 + seat] = take(script.hands[seat]![round]!);
+    }
+    script.draws.forEach((t, i) => (tiles[52 + i] = take(t)));
+    // dead wall: [0..3] rinshan, [4..8] dora, [9..13] ura
+    (script.rinshan ?? []).forEach((t, i) => (tiles[122 + i] = take(t)));
+    (script.dora ?? []).forEach((k, i) => (tiles[126 + i] = take({ kind: k, red: false })));
+    (script.ura ?? []).forEach((k, i) => (tiles[131 + i] = take({ kind: k, red: false })));
+    for (let i = 0; i < 136; i++) if (!tiles[i]) tiles[i] = pool.shift()!;
+    return new Wall(tiles as WallTile[]);
+  }
+
   /** Deal 13 tiles to each of 4 seats from the front of the live wall. */
   deal(): DealResult {
     const hands: WallTile[][] = [[], [], [], []];
