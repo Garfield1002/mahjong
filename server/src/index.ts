@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMsg, Action } from '@mahjong/shared';
 import { WS_PATH } from '@mahjong/shared';
+import { chooseBotAction } from '@mahjong/engine';
 import { Table } from './table.js';
 import { Store } from './persist.js';
 
@@ -71,33 +72,12 @@ function scheduleClaimTimer(t: Table): void {
   );
 }
 
-// ---- random-play bots (for testing with fewer than 4 humans) ----
+// ---- bots (fill empty seats; see engine/src/bot.ts for the policy) ----
 const BOT_MIN_MS = Number(process.env.BOT_MIN_MS ?? 600);
 const BOT_JITTER_MS = Number(process.env.BOT_JITTER_MS ?? 500);
 const botScheduled = new Set<string>(); // `${tableId}:${seat}` currently pending
 
 const rnd = (n: number) => Math.floor(Math.random() * n);
-
-/** Choose a move from a seat's legal actions: win when able, mostly pass calls,
- * otherwise a plain random discard (no riichi-lock / kan / abort, to stay robust). */
-function pickBotAction(legal: Action[]): Action | null {
-  if (legal.length === 0) return null;
-  const win = legal.find((a) => a.type === 'tsumo' || a.type === 'ron');
-  if (win) return win;
-  const pass = legal.find((a) => a.type === 'pass');
-  if (pass) {
-    const calls = legal.filter(
-      (a) => a.type === 'pon' || a.type === 'chi' || a.type === 'daiminkan',
-    );
-    return calls.length > 0 && Math.random() < 0.2 ? calls[rnd(calls.length)]! : pass;
-  }
-  const discards = legal.filter((a) => a.type === 'discard');
-  if (discards.length > 0) {
-    const d = discards[rnd(discards.length)]! as Extract<Action, { type: 'discard' }>;
-    return { type: 'discard', seat: d.seat, tileId: d.tileId }; // drop any riichi flag
-  }
-  return legal[rnd(legal.length)]!;
-}
 
 /** Schedule a move for every bot that currently has a pending decision. */
 function driveBots(t: Table): void {
@@ -112,7 +92,13 @@ function driveBots(t: Table): void {
       botScheduled.delete(key);
       if (!t.engine || t.engine.getState().phase !== 'playing') return;
       const legal = t.engine.legalActions(seat);
-      const action = pickBotAction(legal);
+      let action: Action | null;
+      try {
+        action = chooseBotAction(t.engine.publicView(seat));
+      } catch (e) {
+        console.error('bot policy threw', e);
+        action = legal.find((a) => a.type === 'pass') ?? legal.find((a) => a.type === 'discard') ?? null;
+      }
       if (!action) return;
       let err = t.applyAction(seat, action);
       if (err) {
