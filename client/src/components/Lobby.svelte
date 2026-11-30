@@ -1,5 +1,8 @@
 <script lang="ts">
   import type { LobbyState } from '@mahjong/shared';
+  import Seal from './Seal.svelte';
+  import Landscape from './Landscape.svelte';
+  const WINDS = ['東', '南', '西', '北'];
 
   export let lobby: LobbyState | null;
   export let you: number | null;
@@ -20,12 +23,19 @@
   $: isHost = lobby !== null && you !== null && lobby.host === you;
   $: canStart = isHost && players.filter((p) => p.connected).length === 4 && !lobby?.started;
   $: rules = lobby?.rules;
+  $: seated = players.filter((p) => p.connected).length;
 </script>
 
+<Landscape />
 <div class="lobby">
-  <div class="card">
-    <h1>Riichi table</h1>
-    <p class="sub">Share the link. The game starts when four players are in.</p>
+  <div class="card paper">
+    <header>
+      <Seal text="麻雀" size={58} />
+      <div>
+        <h1 class="serif">Riichi</h1>
+        <p class="sub">A table for four</p>
+      </div>
+    </header>
 
     <div class="share">
       <input readonly value={shareUrl} />
@@ -36,6 +46,7 @@
       {#each [0, 1, 2, 3] as i}
         {@const p = players.find((x) => x.seat === i)}
         <li class:me={p && you === i} class:empty={!p}>
+          <span class="wk">{WINDS[i]}</span>
           <span class="dot" class:on={p?.connected}></span>
           <span class="nm">{p ? p.name : 'waiting…'}</span>
           {#if p && p.bot}<span class="tag">bot</span>{/if}
@@ -87,36 +98,57 @@
     <button class="btn primary big" disabled={!canStart} on:click={onStart}>
       {#if lobby?.started}In progress…{:else if isHost}Start game{:else}Waiting for host…{/if}
     </button>
-    {#if !canStart && isHost && !lobby?.started}
-      <p class="hint">Need 4 connected players to start.</p>
+    {#if !lobby?.started}
+      <p class="hint"><b>{seated}</b> / 4 seated</p>
     {/if}
   </div>
 </div>
 
 <style>
   .lobby {
+    position: relative;
+    z-index: 1;
     display: grid;
     place-items: center;
     height: 100%;
     padding: 20px;
   }
   .card {
-    background: var(--panel);
-    border: 1px solid var(--line);
     border-radius: 18px;
     padding: 24px;
     width: 100%;
     max-width: 420px;
-    box-shadow: 0 16px 50px #0006;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 0 0 20px;
   }
   h1 {
-    margin: 0 0 4px;
-    font-size: 22px;
+    margin: 0;
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: 0.5px;
   }
   .sub {
-    margin: 0 0 16px;
+    margin: 2px 0 0;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .wk {
+    font-family: var(--brush);
+    font-size: 22px;
+    line-height: 1;
+    width: 24px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .me .wk {
+    color: var(--accent);
   }
   .share {
     display: flex;
@@ -156,7 +188,8 @@
     border-style: dashed;
   }
   .seats li.me {
-    border-color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .dot {
     width: 9px;
@@ -165,12 +198,20 @@
     background: var(--muted);
   }
   .dot.on {
-    background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
+    background: var(--good);
+    box-shadow: 0 0 8px var(--good);
   }
   .nm {
     flex: 1;
-    font-weight: 600;
+    font-family: var(--serif);
+    font-weight: 800;
+    font-size: 16px;
+  }
+  .empty .nm {
+    font-family: inherit;
+    font-weight: 500;
+    font-style: italic;
+    font-size: 14px;
   }
   .tag {
     font-size: 11px;
@@ -180,7 +221,8 @@
     padding: 2px 7px;
   }
   .tag.you {
-    color: var(--accent);
+    color: var(--on-accent);
+    background: var(--accent);
   }
   .addbot {
     margin-left: auto;
@@ -248,18 +290,27 @@
     transition: background 0.12s ease, color 0.12s ease;
   }
   .segbtn.on {
-    background: var(--accent);
-    color: #042018;
+    background: var(--text);
+    color: var(--bg);
   }
   .big {
     width: 100%;
-    padding: 14px;
-    font-size: 16px;
+    padding: 15px;
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 800;
   }
   .hint {
     text-align: center;
     color: var(--muted);
-    font-size: 13px;
-    margin: 10px 0 0;
+    font-size: 12px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin: 12px 0 0;
+  }
+  .hint b {
+    font-family: var(--serif);
+    font-size: 15px;
+    color: var(--text);
   }
 </style>

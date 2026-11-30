@@ -9,6 +9,10 @@
   import { spotKind } from '../lib/groups';
   import { doraKinds } from '../lib/tiles';
   import type { PlayerView, Action } from '@mahjong/shared';
+  import Seal from './Seal.svelte';
+  import { shake, haptic, countUp } from '../lib/fx';
+  import { fly } from 'svelte/transition';
+  import { backOut } from 'svelte/easing';
 
   export let view: PlayerView;
   // every Tile on screen reads this to give the current dora its holo sheen
@@ -72,14 +76,45 @@
     tiles.splice(at, 0, { kind: wk, red: !!winTile.red, win: true });
     return tiles;
   }
+  // limit hands get their kanji in a gold seal next to the points
+  const LIMIT_KANJI: Record<string, string> = {
+    Mangan: '満貫', Haneman: '跳満', Baiman: '倍満', Sanbaiman: '三倍満',
+    'Kazoe yakuman': '役満', Yakuman: '役満', 'Double yakuman': '役満', 'Triple yakuman': '役満', 'Quad yakuman': '役満',
+  };
+  const PLACE_KANJI = ['一', '二', '三', '四'];
+  const ROUND_KANJI: Record<number, string> = { 27: '東', 28: '南', 29: '西', 30: '北' };
+
+  // the moment a hand ends: jolt the table (harder for a win), buzz the phone
+  let lastEndKey = '';
+  $: endKey = view.phase !== 'playing' && view.lastResult ? `${view.roundWind}|${view.kyoku}|${view.honba}|${view.lastResult.deltas.join(',')}` : '';
+  $: if (endKey && endKey !== lastEndKey) {
+    lastEndKey = endKey;
+    if (view.lastResult?.type === 'win' && !view.standings) {
+      setTimeout(shake, 230); // as the seal lands
+      haptic([0, 230, 80, 60, 120]);
+    }
+  }
+
+  // late in the hand the table tightens: few tiles left, every discard matters
+  $: late = view.phase === 'playing' && view.wallRemaining <= 10;
+  $: final = view.phase === 'playing' && view.wallRemaining <= 4;
+
+  /** a newly revealed dora indicator flips face-up */
+  function flipIn(_node: Element, { delay = 0 } = {}) {
+    return { delay, duration: 520, css: (t: number) => `transform: perspective(200px) rotateY(${(1 - t) * 180}deg) scale(${1 + 0.25 * Math.sin(t * Math.PI)}); opacity:${t < 0.5 ? 0.3 : 1}` };
+  }
   // only draw the pond's frame once a seat has something in it, so the opening
   // board isn't a ring of empty outlined pills
 </script>
 
 <div class="wrap">
-  <div class="board" class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH}>
+  <div class="board" class:late class:final class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH}>
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
+      <!-- an ensō brushed on the cloth around the hub -->
+      <svg class="enso" viewBox="0 0 200 200" aria-hidden="true">
+        <path d="M150 52 C 128 28, 74 26, 46 58 C 18 90, 30 150, 78 170 C 122 188, 172 160, 176 112 C 179 86, 168 66, 152 56" />
+      </svg>
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
       <div class="area you"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={z(90)} /></div>
@@ -104,9 +139,10 @@
             </div>
           </div>
           <div class="core">
+            <span class="rk" aria-hidden="true">{ROUND_KANJI[view.roundWind] ?? ''}</span>
             <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
             <div class="dora">
-              {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(26)} />{/each}
+              {#each view.doraIndicators as ind, i (i)}<span class="dind" in:flipIn><Tile kind={ind} size={z(26)} /></span>{/each}
             </div>
             <div class="wall"><b>{view.wallRemaining}</b><span>left</span></div>
           </div>
@@ -152,37 +188,50 @@
 
   {#if view.phase !== 'playing' && (view.lastResult || view.standings)}
     <div class="overlay">
-      <div class="panel">
+      <div class="panel paper">
         {#if view.standings}
-          <h2>Final standings</h2>
-          <table class="standings">
-            {#each view.standings as st}
-              <tr>
-                <td class="pl">{st.placement}</td>
-                <td class="nm">{seatOf(st.seat).name}</td>
-                <td class="sc">{st.score.toLocaleString()}</td>
-                <td class="fp" class:neg={st.finalPoints < 0}>{st.finalPoints > 0 ? '+' : ''}{st.finalPoints}</td>
-              </tr>
+          <div class="endhead">
+            <Seal text="終局" tone="sumi" size={58} slam />
+            <h2 class="serif">Final standings</h2>
+          </div>
+          <ol class="podium">
+            {#each view.standings as st, i}
+              {@const n = view.standings?.length ?? 4}
+              <li class="p{st.placement}" in:fly={{ y: 24, duration: 420, delay: 250 + (n - 1 - i) * 160, easing: backOut }}>
+                {#if st.placement === 1}
+                  <Seal text="一位" tone="gold" size={54} slam delay={250 + (n - 1) * 160 + 200} />
+                {:else}
+                  <span class="pk">{PLACE_KANJI[st.placement - 1]}</span>
+                {/if}
+                <span class="pn">
+                  <span class="nm">{seatOf(st.seat).name}</span>
+                  <span class="sc">{st.score.toLocaleString()}</span>
+                </span>
+                <span class="fp" class:neg={st.finalPoints < 0}>{st.finalPoints > 0 ? '+' : ''}{st.finalPoints}</span>
+              </li>
             {/each}
-          </table>
+          </ol>
           <button class="btn primary next" on:click={onNewGame}>New game</button>
         {:else if view.lastResult}
           {@const r = view.lastResult}
           {#if r.type === 'win'}
             {#each r.wins as w}
               {@const open = (w.melds ?? []).filter((m) => m.type !== 'ankan').length > 0}
+              {@const lk = LIMIT_KANJI[w.score.limit]}
               <div class="win">
                 <div class="whorow">
-                  <span class="stamp" class:ron={!w.tsumo}>{w.tsumo ? 'TSUMO' : 'RON'}</span>
-                  <span class="who">{seatOf(w.seat).name}</span>
-                  {#if !w.tsumo}<span class="fromn">off {seatOf(w.from).name}</span>{/if}
+                  <span class="bigseal"><Seal text={w.tsumo ? '自摸' : '栄和'} size={86} slam /></span>
+                  <span class="whotext">
+                    <span class="kind">{w.tsumo ? 'Tsumo' : 'Ron'}</span>
+                    <span class="who serif">{seatOf(w.seat).name}</span>
+                    {#if !w.tsumo}<span class="fromn">off {seatOf(w.from).name}</span>{/if}
+                  </span>
                   <span class="hclass">{open ? 'open' : 'closed'}</span>
                 </div>
                 {#if w.concealed}
                   <div class="winhand">
-                    {#each winHand(w.concealed, w.winTile) as t}
-                      {#if t.win}<span class="wtile"><Tile kind={t.kind} red={t.red} size={26} /></span>
-                      {:else}<Tile kind={t.kind} red={t.red} size={26} />{/if}
+                    {#each winHand(w.concealed, w.winTile) as t, i}
+                      <span class="wt" class:wtile={t.win} style="animation-delay:{380 + i * 35}ms"><Tile kind={t.kind} red={t.red} size={26} /></span>
                     {/each}
                     {#if (w.melds ?? []).length}
                       <span class="wsep"></span>
@@ -195,8 +244,8 @@
                   {#each view.doraIndicators as ind (ind)}<Tile kind={doraFromIndicator(ind)} size={24} />{/each}
                 </div>
                 <div class="ledger">
-                  {#each w.score.yaku as y}
-                    <div class="lrow">
+                  {#each w.score.yaku as y, i}
+                    <div class="lrow" style="animation-delay:{550 + i * 90}ms">
                       <span class="ly">
                         <span class="yn">{y.name}</span>
                         {#if yakuEnglish(y.name)}<span class="yen">{yakuEnglish(y.name)}</span>{/if}
@@ -210,11 +259,17 @@
                   <span class="sl-hf">{w.score.han} han · {w.score.fu} fu</span>
                   {#if w.score.limit}<span class="sl-limit">{w.score.limit}</span>{/if}
                 </div>
-                <div class="hero">{w.score.points.toLocaleString()}<span class="pts">pts</span></div>
+                <div class="hero">
+                  <span class="num serif" use:countUp={{ to: w.score.points, delay: 900, ms: 1000 }}>{w.score.points.toLocaleString()}</span><span class="pts">pts</span>
+                  {#if lk}<span class="lseal"><Seal text={lk} tone="gold" size={lk.length > 2 ? 64 : 56} slam delay={1950} /></span>{/if}
+                </div>
               </div>
             {/each}
           {:else}
-            <h2>{r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
+            <div class="endhead">
+              <Seal text="流局" tone="sumi" size={64} slam />
+              <h2 class="serif">{r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
+            </div>
             {#if r.type === 'draw'}
               <div class="tenpai">tenpai: {(r.tenpai ?? []).map((s) => seatOf(s).name).join(', ') || 'none'}</div>
             {/if}
@@ -284,8 +339,8 @@
     padding: 8px;
     margin: 6px auto 0;
     background:
-      radial-gradient(135% 100% at 50% 30%, #ffffff0c, transparent 45%),
-      radial-gradient(120% 95% at 50% 36%, var(--felt-core), var(--felt-edge) 78%);
+      radial-gradient(135% 100% at 50% 30%, #ffffff0a, transparent 45%),
+      radial-gradient(120% 95% at 50% 36%, var(--felt-core), var(--felt-edge) 80%);
     border-radius: 24px;
     /* felt sits in a well: deep edge vignette + a thin dark rail, no hairline div border */
     box-shadow: inset 0 0 70px #0006, inset 0 0 160px #00000055, inset 0 0 0 1px #0007,
@@ -293,6 +348,48 @@
     min-height: 0;
     overflow: hidden;
     transition: box-shadow 0.12s ease;
+  }
+  /* late in the hand ink creeps in from the edges; in the last tiles it breathes */
+  .board::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 0 transparent;
+    background: radial-gradient(90% 75% at 50% 48%, transparent 55%, #0a0605 100%);
+    opacity: 0;
+    transition: opacity 1.2s ease;
+    z-index: 0;
+  }
+  .board.late::after {
+    opacity: 0.55;
+  }
+  .board.final::after {
+    opacity: 0.85;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--shu) 55%, transparent);
+    animation: breathe 1.1s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    50% { opacity: 0.6; }
+  }
+  .enso {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 228px;
+    height: 228px;
+    transform: translate(-50%, -50%) rotate(-12deg);
+    pointer-events: none;
+    overflow: visible;
+  }
+  .enso path {
+    fill: none;
+    stroke: #f4ecdc;
+    stroke-opacity: 0.075;
+    stroke-width: 15;
+    stroke-linecap: round;
+    filter: url(#ink-brush);
   }
   /* lit while a tile is dragged over the mat, ready to be discarded */
   .board.droptarget {
@@ -306,9 +403,8 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    opacity: 0.05;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.04;
+    background-image: var(--grain);
   }
   .square {
     position: relative;
@@ -368,12 +464,12 @@
     align-items: stretch;
     gap: 5px;
     width: 150px;
-    color: #eef3f0;
-    background: radial-gradient(130% 130% at 50% 0%, #19332c8c, #0b1a1596);
-    border: 1px solid #ffffff14;
+    color: #f1e9d8;
+    background: radial-gradient(130% 130% at 50% 0%, #2a2620e6, #14110ef0);
+    border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
     border-radius: 14px;
     padding: 7px 6px;
-    box-shadow: 0 8px 22px #00000066, inset 0 1px 0 #ffffff10;
+    box-shadow: 0 10px 26px #0000008c, inset 0 1px 0 #ffffff12, inset 0 0 0 3px #00000040;
   }
   .hmid {
     display: flex;
@@ -457,8 +553,8 @@
     box-shadow: inset 0 0 0 1px #ffffff26;
   }
   .pseat.turn {
-    background: color-mix(in srgb, var(--accent) 30%, transparent);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow: inset 0 0 0 1px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
   }
   .pseat {
     position: relative;
@@ -533,6 +629,7 @@
     background: radial-gradient(circle at 50% 50%, #e5484d 0 2.2px, transparent 2.6px), linear-gradient(180deg, #ffffff, #d9dfdc);
   }
   .core {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -543,10 +640,29 @@
     min-width: 0;
   }
   .round {
-    font-size: 15px;
+    position: relative;
+    font-family: var(--serif);
+    font-size: 16px;
     font-weight: 800;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.5px;
     white-space: nowrap;
+  }
+  /* the round wind, brushed large and faint behind the centre */
+  .rk {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -54%);
+    font-family: var(--brush);
+    font-size: 92px;
+    line-height: 1;
+    color: #f4ecdc;
+    opacity: 0.06;
+    pointer-events: none;
+  }
+  .dind {
+    display: inline-block;
+    line-height: 0;
   }
   .dora {
     display: flex;
@@ -563,63 +679,115 @@
     color: #ffffff90;
   }
   .wall b {
-    font-size: 16px;
+    font-family: var(--serif);
+    font-size: 17px;
     font-weight: 800;
     color: #fff;
     letter-spacing: 0;
     font-variant-numeric: tabular-nums;
+    transition: color 0.4s ease;
+  }
+  .late .wall b {
+    color: #ff9a7c;
+  }
+  .final .wall b {
+    color: #ff6b4a;
+    display: inline-block;
+    animation: beat 1.1s ease-in-out infinite;
+  }
+  @keyframes beat {
+    0%, 40%, 100% { transform: scale(1); }
+    10% { transform: scale(1.28); }
+    22% { transform: scale(1.08); }
+    30% { transform: scale(1.2); }
   }
 
   .overlay {
     position: fixed;
     inset: 0;
-    background: #000000f2;
+    background: radial-gradient(90% 70% at 50% 40%, #1a120cdd, #070504f5);
     display: grid;
     place-items: center;
     padding: 20px;
     z-index: 20;
   }
   .panel {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 82%, #fff 4%), var(--panel));
-    border: 1px solid #ffffff1f;
-    border-radius: 20px;
+    border-radius: 18px;
     padding: 22px 24px;
     min-width: 284px;
-    max-width: 440px;
-    box-shadow: 0 28px 70px #000b, inset 0 1px 0 #ffffff14;
+    width: min(100%, 440px);
+    animation: rise 0.45s 0.25s cubic-bezier(0.2, 1, 0.3, 1) both;
+  }
+  @keyframes rise {
+    from { transform: translateY(26px); opacity: 0; }
   }
   .panel h2 {
-    margin: 0 0 14px;
-    font-size: 15px;
+    margin: 0;
+    font-size: 22px;
     font-weight: 800;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: var(--gold);
+    color: var(--text);
   }
-  .standings { width: 100%; border-collapse: collapse; }
-  .standings td { padding: 7px 6px; border-top: 1px solid var(--line); }
-  .standings .pl { color: var(--muted); width: 24px; }
-  .standings .sc { text-align: right; font-variant-numeric: tabular-nums; }
-  .standings .fp { text-align: right; font-weight: 700; color: var(--accent); width: 56px; }
-  .standings .fp.neg { color: var(--bad); }
+  .endhead {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: -4px 0 16px;
+  }
+  /* final standings as a podium: 1st large, the rest stepping down */
+  .podium {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .podium li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+  .podium li.p1 {
+    padding: 14px 14px;
+    background:
+      radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--gold) 22%, transparent), transparent 60%),
+      color-mix(in srgb, var(--gold) 7%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+  }
+  .pk {
+    width: 54px;
+    text-align: center;
+    font-family: var(--brush);
+    font-size: 30px;
+    line-height: 1;
+    color: var(--muted);
+  }
+  .pn { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .pn .nm { font-family: var(--serif); font-weight: 800; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p1 .pn .nm { font-size: 22px; }
+  .pn .sc { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .podium .fp { font-family: var(--serif); font-weight: 800; font-size: 20px; color: var(--good); font-variant-numeric: tabular-nums; }
+  .p1 .fp { font-size: 26px; color: var(--gold); }
+  .podium .fp.neg { color: var(--bad); }
   .win { margin: 2px 0 10px; }
-  .whorow { display: flex; align-items: center; gap: 10px; }
-  .stamp {
-    font-size: 12px;
-    font-weight: 900;
-    letter-spacing: 2.5px;
-    padding: 4px 11px;
-    border-radius: 7px;
-    color: #241a05;
-    background: linear-gradient(180deg, #f4cf74, #d7a73f);
-    box-shadow: 0 2px 10px #d7a73f55;
+  .whorow { display: flex; align-items: center; gap: 14px; }
+  /* the seal hangs off the panel's top-left corner, stamped half over the edge */
+  .bigseal {
+    margin: -48px 0 0 -38px;
+    filter: drop-shadow(0 8px 16px #0008);
   }
-  .stamp.ron {
-    background: linear-gradient(180deg, #ef6a6a, #d8443f);
-    color: #2a0a07;
-    box-shadow: 0 2px 10px #d8443f55;
+  .whotext { display: flex; flex-direction: column; min-width: 0; }
+  .kind {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--shu);
   }
-  .who { font-weight: 800; font-size: 16px; }
+  .who { font-weight: 800; font-size: 24px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fromn { font-size: 13px; color: var(--muted); font-weight: 600; }
   .hclass {
     margin-left: auto;
@@ -627,8 +795,9 @@
     font-weight: 800;
     letter-spacing: 1.5px;
     text-transform: uppercase;
-    color: #cfe0d8;
-    border: 1px solid #ffffff2b;
+    align-self: flex-start;
+    color: var(--muted);
+    border: 1px solid var(--line);
     border-radius: 999px;
     padding: 2px 9px;
   }
@@ -640,8 +809,16 @@
     margin: 10px 0;
     padding: 8px;
     border-radius: 12px;
-    background: #0c1813;
-    box-shadow: inset 0 1px 0 #ffffff0d;
+    background: color-mix(in srgb, var(--felt-edge) 85%, transparent);
+    box-shadow: inset 0 2px 8px #0006;
+  }
+  /* the winning hand is laid down tile by tile */
+  .wt {
+    line-height: 0;
+    animation: lay 0.32s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  }
+  @keyframes lay {
+    from { transform: translateY(-14px) rotate(-6deg); opacity: 0; }
   }
   .wsep {
     width: 1px;
@@ -658,21 +835,20 @@
     margin: 0;
     padding: 0;
   }
-  .wtile {
-    line-height: 0;
-    transform: translateY(-3px); /* lift the winning tile a touch, in its group */
+  .wt.wtile {
+    margin-top: -6px; /* lift the winning tile a touch, in its group */
   }
   .wtile :global(.tile img) {
     filter: drop-shadow(2px 0 0 var(--gold)) drop-shadow(-2px 0 0 var(--gold))
       drop-shadow(0 2px 0 var(--gold)) drop-shadow(0 -2px 0 var(--gold));
   }
   .ledger { display: flex; flex-direction: column; gap: 7px; margin: 12px 0 2px; }
-  .lrow { display: flex; align-items: center; gap: 8px; }
+  .lrow { display: flex; align-items: center; gap: 8px; animation: rise 0.35s cubic-bezier(0.2, 1, 0.3, 1) both; }
   .ly { display: flex; flex-direction: column; white-space: nowrap; }
-  .yn { font-size: 13px; font-weight: 700; color: var(--text); }
+  .yn { font-size: 14px; font-weight: 800; color: var(--text); }
   .yen { font-size: 10px; color: var(--muted); margin-top: 1px; letter-spacing: 0.2px; }
-  .dots { flex: 1; border-bottom: 1px dotted #ffffff33; align-self: center; }
-  .lh { color: #cfe0d8; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; }
+  .dots { flex: 1; border-bottom: 1px dotted color-mix(in srgb, var(--text) 22%, transparent); align-self: center; }
+  .lh { color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; }
   .lh small { font-size: 10px; font-weight: 600; opacity: 0.6; margin-left: 2px; }
   .dorarow {
     display: flex;
@@ -703,17 +879,26 @@
     color: var(--gold);
   }
   .hero {
+    position: relative;
     display: flex;
     align-items: baseline;
     gap: 8px;
-    font-size: 56px;
-    font-weight: 900;
+    font-size: 60px;
+    font-weight: 800;
     line-height: 1;
     color: var(--gold);
     font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 26px color-mix(in srgb, var(--gold) 45%, transparent);
-    margin-top: 2px;
-    animation: heropop 0.45s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+    text-shadow: 0 0 26px color-mix(in srgb, var(--gold) 40%, transparent);
+    margin-top: 4px;
+    animation: heropop 0.45s 0.8s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+  }
+  .num { min-width: 0; }
+  .lseal {
+    position: absolute;
+    right: -6px;
+    top: 50%;
+    transform: translateY(-50%);
+    filter: drop-shadow(0 6px 12px #0009);
   }
   .pts { font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
   @keyframes heropop {

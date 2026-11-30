@@ -2,6 +2,7 @@
 
 import { get, writable } from 'svelte/store';
 import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent } from '@mahjong/shared';
+import { showCutin } from './fx';
 
 export const conn = writable<'idle' | 'connecting' | 'open' | 'closed'>('idle');
 export const lobby = writable<LobbyState | null>(null);
@@ -33,7 +34,9 @@ const CALL_LABEL: Record<string, string> = {
 function pushEvent(ev: GameEvent): void {
   let t: Toast | null = null;
   if (ev.type === 'riichi') {
-    t = { id: ++toastId, tone: 'riichi', text: `${seatName(ev.seat)} · riichi` };
+    // riichi gets the full-screen cut-in instead of a toast
+    showCutin(seatName(ev.seat), ev.seat === get(mySeat));
+    return;
   } else if (ev.type === 'call') {
     t = {
       id: ++toastId,

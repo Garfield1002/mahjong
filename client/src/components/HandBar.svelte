@@ -683,7 +683,7 @@
   }
   .rii.armed {
     background: linear-gradient(180deg, var(--accent), var(--accent-deep));
-    color: #04231a;
+    color: var(--on-accent);
     box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 1px 0 #ffffff40;
   }
   .autos {
@@ -692,8 +692,8 @@
   }
   .achip {
     border: 1px solid #ffffff2b;
-    background: #0c1a1699;
-    color: #cdd9d2;
+    background: #14110e99;
+    color: #ddd3c1;
     border-radius: 999px;
     padding: 6px 13px;
     font-size: 11px;
@@ -703,7 +703,7 @@
   .achip.on {
     background: var(--accent);
     border-color: transparent;
-    color: #042018;
+    color: var(--on-accent);
   }
 
   /* "complete hand but can't win" explainer — informational, not a button */
@@ -923,6 +923,11 @@
     background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
     box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 80%, transparent),
       inset 0 14px 22px -14px color-mix(in srgb, var(--accent) 55%, transparent);
+    animation: yourturn 0.6s ease-out;
+  }
+  /* the moment your turn starts: one bright flash along the tray's edge */
+  @keyframes yourturn {
+    0% { box-shadow: inset 0 3px 0 #ffb39c, inset 0 30px 40px -14px color-mix(in srgb, var(--accent) 90%, transparent); }
   }
 
   /* a grouped tile inside a call preview keeps its group's underline */

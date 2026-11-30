@@ -2,6 +2,11 @@
   import Table from './components/Table.svelte';
   import Lobby from './components/Lobby.svelte';
   import GameToasts from './components/GameToasts.svelte';
+  import InkDefs from './components/InkDefs.svelte';
+  import CutIn from './components/CutIn.svelte';
+  import Seal from './components/Seal.svelte';
+  import Landscape from './components/Landscape.svelte';
+  import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot } from './lib/net';
@@ -13,6 +18,7 @@
   onMount(() => {
     installScale();
     if (!isDemo) installAutoPlay();
+    if (demoKind === 'riichi') showCutin('Mika', false);
     if (demoKind === 'features') {
       // showcase the interactive features for review/screenshots
       auto.set({ win: true, passCalls: false, tsumogiri: true });
@@ -72,15 +78,19 @@
   <Table view={demoStandings} onAct={() => {}} />
 {:else if isDemo && demoKind === 'call'}
   <Table view={demoCall} onAct={() => {}} />
+{:else if isDemo && demoKind === 'late'}
+  <Table view={{ ...demoView, wallRemaining: 3 }} onAct={() => {}} />
 {:else if isDemo && demoKind === 'blocked'}
   <Table view={demoBlocked} onAct={() => {}} />
 {:else if isDemo}
   <Table view={demoView} onAct={() => {}} />
 {:else if !joined}
+  <Landscape />
   <div class="gate">
-    <div class="card">
-      <h1>Riichi</h1>
-      <p>Pick a name to join the table.</p>
+    <div class="card paper">
+      <Seal text="麻雀" size={64} slam />
+      <h1 class="serif">Riichi</h1>
+      <p>Your name at the table</p>
       <input
         bind:value={nameInput}
         placeholder="Your name"
@@ -96,7 +106,9 @@
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} />
 {/if}
 
+<InkDefs />
 <GameToasts />
+<CutIn />
 
 {#if $conn === 'closed'}
   <div class="conn">reconnecting…</div>
@@ -107,24 +119,24 @@
 
 <style>
   .gate {
+    position: relative;
+    z-index: 1;
     display: grid;
     place-items: center;
     height: 100%;
     padding: 20px;
   }
   .card {
-    background: var(--panel);
-    border: 1px solid var(--line);
     border-radius: 18px;
     padding: 28px;
     width: 100%;
     max-width: 360px;
     text-align: center;
-    box-shadow: 0 16px 50px #0006;
   }
   .card h1 {
-    margin: 0 0 6px;
-    font-size: 26px;
+    margin: 14px 0 4px;
+    font-size: 32px;
+    font-weight: 800;
   }
   .card p {
     color: var(--muted);
