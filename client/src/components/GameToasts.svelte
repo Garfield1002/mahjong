@@ -3,15 +3,15 @@
   import { toasts } from '../lib/net';
 </script>
 
-<!-- Call banners: a washi slip stamped by the caller's seat — brushed katakana,
+<!-- Call banners: a washi slip stamped by the caller's seat — a brushed kanji,
      the caller's name, the tile they took. Animated with plain CSS keyframes
      (transform + opacity only) so mobile Safari always paints them. -->
 {#each $toasts as t (t.id)}
-  <div class="slip {t.side} {t.tone}" aria-live="polite">
+  <div class="slip {t.side} {t.tone}" aria-live="polite" aria-label="{t.name} {t.word}">
     {#if t.kana}<span class="kana">{t.kana}</span>{/if}
     <span class="who">
       {#if t.name}<span class="nm">{t.name}</span>{/if}
-      <span class="wd">{t.word}</span>
+      {#if !t.kana}<span class="wd">{t.word}</span>{/if}
     </span>
     {#if t.tile != null}<span class="tl"><Tile kind={t.tile} size={28} /></span>{/if}
   </div>
@@ -80,9 +80,8 @@
   }
   .kana {
     font-family: var(--brush);
-    font-size: 32px;
+    font-size: 34px;
     line-height: 1;
-    letter-spacing: -3px;
     filter: url(#ink-rough);
   }
   .who {

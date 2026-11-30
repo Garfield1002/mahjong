@@ -317,8 +317,7 @@
     callsWere = showCalls;
     if (showCalls) haptic(claimActions.some((a) => a.type === 'ron') ? [40, 50, 40] : 25);
   }
-  const KANA: Record<string, string> = { pon: 'ポン', chi: 'チー', daiminkan: 'カン', ron: 'ロン' };
-  $: claimFrom = view.claim ? view.seats.find((x) => x.seat === view.claim!.from)?.name ?? '' : '';
+  const KANJI: Record<string, string> = { pon: '碰', chi: '吃', daiminkan: '槓', ron: '栄和' };
   function doClaim(a: Action) {
     claimActed = true;
     onAct(a);
@@ -362,31 +361,22 @@
   {#if showCalls}
     <!-- pick the exact meld to call -->
     <div class="calls">
-      <span class="ctimer"></span>
-      {#if claimTile}
-        <div class="offer">
-          <span class="otile"><Tile kind={claimTile.kind} red={claimTile.red} size={40} /></span>
-          <span class="ofrom">{claimFrom}</span>
-        </div>
+      {#each claimActions as a, i}
+        <button class="call {a.type === 'ron' ? 'ron' : ''}" style="animation-delay:{60 + i * 60}ms" aria-label={callLabel(a.type)} on:click={() => doClaim(a)}>
+          <span class="kanji">{KANJI[a.type] ?? ''}</span>
+          <span class="ctiles">
+            {#each preview(a, groupOf) as p}
+              <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={26} /></span>
+            {/each}
+          </span>
+        </button>
+      {/each}
+      {#if canPass}
+        <button class="call pass" style="animation-delay:{60 + claimActions.length * 60}ms" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
+          <span class="plabel">Pass</span>
+          <span class="ptimer"></span>
+        </button>
       {/if}
-      <div class="cbtns">
-        {#each claimActions as a, i}
-          <button class="call {a.type === 'ron' ? 'ron' : ''}" style="animation-delay:{120 + i * 60}ms" on:click={() => doClaim(a)}>
-            <span class="kana">{KANA[a.type] ?? ''}</span>
-            <span class="ctiles">
-              {#each preview(a, groupOf) as p}
-                <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={24} /></span>
-              {/each}
-            </span>
-            <span class="clabel">{callLabel(a.type)}</span>
-          </button>
-        {/each}
-        {#if canPass}
-          <button class="call pass" style="animation-delay:{120 + claimActions.length * 60}ms" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
-            <span class="plabel">Pass</span>
-          </button>
-        {/if}
-      </div>
     </div>
   {/if}
 
@@ -636,16 +626,15 @@
     transform: translateX(-50%);
     z-index: 46;
     display: flex;
-    flex-direction: column;
-    align-items: center;
     gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: stretch;
     width: max-content;
     max-width: calc(100vw - 24px);
-    padding: 14px 14px 14px;
-    overflow: hidden;
+    padding: 12px;
     background: var(--panel);
     border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-    border-top: 0;
     border-radius: 14px;
     box-shadow: 0 18px 44px #000c;
     animation: callpop 0.36s cubic-bezier(0.25, 1.45, 0.45, 1) both;
@@ -654,11 +643,12 @@
     0% { transform: translateX(-50%) translateY(40px) scale(0.85); opacity: 0; }
     100% { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
   }
-  /* the window closing: a vermilion bar burning down across the top */
-  .ctimer {
+  /* the claim window closing: a vermilion bar burning down inside Pass,
+     flickering in the last 2 seconds */
+  .ptimer {
     position: absolute;
     left: 0;
-    top: 0;
+    bottom: 0;
     height: 4px;
     width: 100%;
     background: var(--shu);
@@ -667,47 +657,6 @@
   }
   @keyframes hurry {
     50% { background: #ffd2c4; }
-  }
-  /* the tile on offer drops onto the slip */
-  .offer {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-  }
-  .otile {
-    position: relative;
-    line-height: 0;
-    animation: drop 0.4s 0.05s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-  }
-  .otile::after {
-    content: '';
-    position: absolute;
-    inset: -3px;
-    border-radius: 8px;
-    border: 2px solid var(--shu);
-    animation: ring 1.1s 0.4s ease-out infinite;
-  }
-  @keyframes drop {
-    0% { transform: translateY(-26px) scale(1.4) rotate(-10deg); opacity: 0; }
-    100% { transform: none; opacity: 1; }
-  }
-  @keyframes ring {
-    0% { transform: scale(1); opacity: 1; }
-    100% { transform: scale(1.35); opacity: 0; }
-  }
-  .ofrom {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    color: var(--muted);
-  }
-  .cbtns {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: stretch;
   }
   /* tiles inside call/kan buttons are decoration — never let them eat the tap */
   .call :global(.tile),
@@ -740,7 +689,7 @@
     transform: translateY(2px) scale(0.97);
     filter: brightness(0.95);
   }
-  .call .kana {
+  .call .kanji {
     white-space: nowrap;
     font-family: var(--brush);
     font-size: 34px;
@@ -749,7 +698,7 @@
     color: var(--shu);
     filter: url(#ink-rough);
   }
-  .call.ron .kana {
+  .call.ron .kanji {
     color: var(--on-accent);
     font-size: 40px;
   }
@@ -794,13 +743,6 @@
   }
   .call.ron .ct.taken {
     outline-color: var(--on-accent);
-  }
-  .clabel {
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 2.5px;
-    text-transform: uppercase;
-    opacity: 0.7;
   }
   .kan {
     display: inline-flex;

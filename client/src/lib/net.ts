@@ -10,7 +10,7 @@ export const view = writable<PlayerView | null>(null);
 export const mySeat = writable<number | null>(null);
 export const errorMsg = writable<string | null>(null);
 
-/** Brief callouts on the table: "Ken ポン", a new dora. */
+/** Brief callouts on the table: "Ken 碰", a new dora. */
 export interface Toast {
   id: number;
   tone: 'call' | 'dora';
@@ -18,7 +18,7 @@ export interface Toast {
   name: string;
   /** what happened, in English (pon / chi / kan / new dora) */
   word: string;
-  /** the same in brushed katakana, when there is one */
+  /** the same as a brushed kanji (碰 吃 槓), when there is one */
   kana?: string;
   tile?: number;
   /** where the banner appears: by the caller's seat, or mid-table */
@@ -31,11 +31,11 @@ const seatName = (seat: number): string =>
   get(view)?.seats.find((s) => s.seat === seat)?.name ?? `Seat ${seat + 1}`;
 
 const CALL: Record<string, [string, string]> = {
-  pon: ['pon', 'ポン'],
-  chi: ['chi', 'チー'],
-  daiminkan: ['kan', 'カン'],
-  ankan: ['kan', 'カン'],
-  kakan: ['kan', 'カン'],
+  pon: ['pon', '碰'],
+  chi: ['chi', '吃'],
+  daiminkan: ['kan', '槓'],
+  ankan: ['kan', '槓'],
+  kakan: ['kan', '槓'],
 };
 const SIDES = ['you', 'right', 'top', 'left'] as const;
 

@@ -22,10 +22,10 @@
     if (demoKind === 'calls') {
       // banners from every side, for review/screenshots
       toasts.set([
-        { id: 1, tone: 'call', name: 'Ken', word: 'pon', kana: 'ポン', tile: 31, side: 'top' },
-        { id: 2, tone: 'call', name: 'Mika', word: 'chi', kana: 'チー', tile: 5, side: 'right' },
-        { id: 3, tone: 'call', name: 'Aya', word: 'kan', kana: 'カン', tile: 22, side: 'left' },
-        { id: 4, tone: 'call', name: 'You', word: 'pon', kana: 'ポン', tile: 13, side: 'you' },
+        { id: 1, tone: 'call', name: 'Ken', word: 'pon', kana: '碰', tile: 31, side: 'top' },
+        { id: 2, tone: 'call', name: 'Mika', word: 'chi', kana: '吃', tile: 5, side: 'right' },
+        { id: 3, tone: 'call', name: 'Aya', word: 'kan', kana: '槓', tile: 22, side: 'left' },
+        { id: 4, tone: 'call', name: 'You', word: 'pon', kana: '碰', tile: 13, side: 'you' },
       ]);
     }
     if (demoKind === 'features') {
@@ -35,8 +35,8 @@
       handOrder.set([108, 107, 106, 105, 104, 103, 102, 101, 100, 109, 110, 111, 112]);
       // show the activity-feed callouts for the screenshot/showcase
       toasts.set([
-        { id: 1, tone: 'call', name: 'Ken', word: 'pon', kana: 'ポン', tile: 18, side: 'top' },
-        { id: 2, tone: 'call', name: 'Mika', word: 'chi', kana: 'チー', tile: 5, side: 'right' },
+        { id: 1, tone: 'call', name: 'Ken', word: 'pon', kana: '碰', tile: 18, side: 'top' },
+        { id: 2, tone: 'call', name: 'Mika', word: 'chi', kana: '吃', tile: 5, side: 'right' },
       ]);
     }
   });
