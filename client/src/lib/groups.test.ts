@@ -118,18 +118,18 @@ describe('drawImpact (premove cancel)', () => {
     expect(drawImpact(p(5), p(5), [p(5)])).toBe('triplet');
     expect(drawImpact(31, 31, [])).toBe('pair');
   });
-  it('run only when a hand tile completes it', () => {
-    expect(drawImpact(m(4), m(6), [m(5)])).toBe('run'); // kanchan filled
-    expect(drawImpact(m(4), m(5), [m(3)])).toBe('run');
-    expect(drawImpact(m(4), m(5), [m(6)])).toBe('run');
-    expect(drawImpact(m(4), m(5), [m(9)])).toBeUndefined(); // partial only
-    expect(drawImpact(m(4), m(6), [])).toBeUndefined();
+  it('run whenever the two could share a run (1 or 2 apart), held third or not', () => {
+    expect(drawImpact(m(4), m(5), [])).toBe('run');
+    expect(drawImpact(m(4), m(6), [])).toBe('run');
+    expect(drawImpact(m(9), m(8), [])).toBe('run');
+    expect(drawImpact(m(1), m(3), [])).toBe('run');
+    expect(drawImpact(m(4), m(7), [m(5), m(6)])).toBeUndefined(); // 3 apart
   });
-  it('no runs across suits, edges, or honors', () => {
-    expect(drawImpact(m(9), p(1), [m(8), p(2)])).toBeUndefined();
-    expect(drawImpact(m(8), m(9), [p(1)])).toBeUndefined(); // 10m doesn't exist; 1p isn't man
-    expect(drawImpact(m(8), m(9), [m(7)])).toBe('run');
-    expect(drawImpact(27, 28, [29])).toBeUndefined();
+  it('no runs across suits or with honors', () => {
+    expect(drawImpact(m(9), p(1), [])).toBeUndefined(); // adjacent ids, different suits
+    expect(drawImpact(m(8), p(1), [])).toBeUndefined();
+    expect(drawImpact(27, 28, [])).toBeUndefined();
+    expect(drawImpact(31, 33, [])).toBeUndefined();
   });
 });
 

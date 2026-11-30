@@ -52,10 +52,10 @@ describe('premove vs the draw', () => {
     expect(get(premoveCanceled)).toEqual({ premove: m(1), drawn: m(1), impact: 'pair' });
   });
 
-  it('cancels on a run with a hand tile, and skips auto-tsumogiri that turn', () => {
+  it('cancels when the two could share a run, and skips auto-tsumogiri that turn', () => {
     auto.set({ win: false, passCalls: false, tsumogiri: true });
-    queuedDiscard.set(0); // 4m premove, 5m in hand, draw 6m
-    (net.view as any).set(myDraw([m(4), m(5), 31], m(6)));
+    queuedDiscard.set(0); // 4m premove, draw 6m (no 5m held)
+    (net.view as any).set(myDraw([m(4), 27, 31], m(6)));
     expect(sent).toEqual([]);
     expect(get(premoveCanceled)?.impact).toBe('run');
   });

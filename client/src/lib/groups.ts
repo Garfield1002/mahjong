@@ -86,18 +86,15 @@ export type Impact = 'pair' | 'triplet' | 'run';
 /**
  * Does a fresh draw change the case for a queued premove? It does when the
  * premove tile and the drawn tile make a set: a pair (same kind), a triplet
- * (same kind + a copy already in hand), or a run with a tile already in hand.
+ * (same kind + a copy already in hand), or could sit in one run together (same
+ * suit, 1 or 2 apart — whether or not the third tile is held).
  * `rest` = the other hand tiles' kinds (not the premove tile, not the draw).
  */
 export function drawImpact(premove: number, drawn: number, rest: number[]): Impact | undefined {
   if (premove === drawn) return rest.includes(premove) ? 'triplet' : 'pair';
   if (!suited(premove) || !suited(drawn) || suitBase(premove) !== suitBase(drawn)) return undefined;
-  const lo = Math.min(premove, drawn);
-  const hi = Math.max(premove, drawn);
-  // the third tile that would complete a run with these two
-  const thirds = hi - lo === 1 ? [lo - 1, hi + 1] : hi - lo === 2 ? [lo + 1] : [];
-  const ok = thirds.some((k) => k >= suitBase(lo) && k < suitBase(lo) + 9 && rest.includes(k));
-  return ok ? 'run' : undefined;
+  const gap = Math.abs(premove - drawn);
+  return gap === 1 || gap === 2 ? 'run' : undefined;
 }
 
 // ---------------------------------------------------------------- fu
