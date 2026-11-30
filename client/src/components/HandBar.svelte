@@ -1,8 +1,14 @@
 <script lang="ts">
+  import { flip } from 'svelte/animate';
   import Tile from './Tile.svelte';
   import { auto, queuedDiscard } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
+  import {
+    groups, activeGroup, blockedDiscard, justJoined, arrange, intentOf, liveInfo,
+    tapTile, closeGroup, toggleArmed, dissolve, syncGroups, type Group,
+  } from '../lib/groups';
   import type { PlayerView, Action } from '@mahjong/shared';
+  import type { TileView } from '@mahjong/engine';
 
   export let view: PlayerView;
   export let onAct: (a: Action) => void;
@@ -12,14 +18,74 @@
   $: self = view.seats.find((s) => s.seat === view.you);
   $: hand = self?.hand ?? [];
   $: drawnId = self?.drawnId;
-  $: ordered = orderConcealed(hand.filter((t) => t.id !== drawnId), $handOrder);
   $: drawn = hand.find((t) => t.id === drawnId);
+
+  // keep groups in step with the hand (idempotent; the live game also does this
+  // from the auto layer before reacting)
+  $: syncGroups(view);
+
+  // ---- groups: grouped tiles sit together; a drawn tile that joined a group
+  // leaves the drawn slot and slides into it ----
+  $: groupOf = new Map<number, Group>($groups.flatMap((g) => g.tiles.map((id) => [id, g] as [number, Group])));
+  $: drawnLoose = !!drawn && !groupOf.has(drawn.id);
+  $: ordered = arrange(
+    orderConcealed(hand.filter((t) => t.id !== drawnId || !drawnLoose), $handOrder),
+    $groups,
+  );
+  $: shown = [...ordered, ...(drawnLoose && drawn ? [drawn] : [])] as TileView[];
+  // bracket ends: where a run of same-group tiles starts/ends in the hand
+  $: gEdge = shown.map((t, i) => {
+    const g = groupOf.get(t.id);
+    if (!g) return { g: undefined, s: false, e: false };
+    return { g, s: groupOf.get(shown[i - 1]?.id ?? -1) !== g, e: groupOf.get(shown[i + 1]?.id ?? -1) !== g };
+  });
+  // the chips list groups in the order they appear in the hand
+  $: kindOf = new Map(hand.map((t) => [t.id, t.kind]));
+  $: chips = [...new Set(ordered.map((t) => groupOf.get(t.id)).filter((g): g is Group => !!g))].map((g) => {
+    const kinds = g.tiles.map((id) => kindOf.get(id)!).filter((k) => k !== undefined);
+    const it = intentOf(kinds);
+    const live = it.wants.length ? liveInfo(view, it.wants) : [];
+    return { g, kinds, it, live, anyLeft: live.some((l) => l.left > 0) };
+  });
+  const pct = (x: number) => (x <= 0 ? '0%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
+  // 4 pips per wanted tile: yours · seen in melds/indicators · discarded · still live
+  const pips = (l: { mine: number; other: number; discarded: number; left: number }) => [
+    ...Array(Math.min(4, l.mine)).fill('mine'),
+    ...Array(l.other).fill('other'),
+    ...Array(l.discarded).fill('gone'),
+    ...Array(l.left).fill('live'),
+  ].slice(0, 4);
+
+  // FLIP-slide tiles into their new slots, except the one under the finger
+  function slide(node: Element, fromTo: { from: DOMRect; to: DOMRect }) {
+    if (node.classList.contains('dragging')) return { duration: 0 };
+    return flip(node, fromTo, { duration: 240 });
+  }
+
+  // tapping anywhere outside the hand / chips finishes editing the group
+  function outside(e: PointerEvent) {
+    if ($activeGroup == null) return;
+    const el = e.target as HTMLElement;
+    if (el.closest?.('.hand .slot') || el.closest?.('.gchips')) return;
+    closeGroup();
+  }
+
+  let blockTimer: ReturnType<typeof setTimeout> | undefined;
+  function refuse(id: number) {
+    blockedDiscard.set(id);
+    clearTimeout(blockTimer);
+    blockTimer = setTimeout(() => blockedDiscard.set(null), 1600);
+  }
+  let joinTimer: ReturnType<typeof setTimeout> | undefined;
+  $: if ($justJoined != null) {
+    clearTimeout(joinTimer);
+    joinTimer = setTimeout(() => justJoined.set(null), 900);
+  }
 
   // fixed tile size: scale to a constant 7-per-row grid so tiles never resize
   // as the hand count changes
   const COLS = 7;
   let handW = 0;
-  $: tileCount = ordered.length + (drawn ? 1 : 0);
   $: handSize = handW
     ? Math.max(40, Math.min(56, Math.floor((handW - (COLS - 1) * 4 - 20) / COLS)))
     : 46;
@@ -55,11 +121,18 @@
     dy = e.clientY - startY;
     if (!dragMoved && Math.hypot(dx, dy) < 7) return;
     dragMoved = true;
-    // an upward pull is a discard intent (never reorder); a sideways drag reorders
-    const pulling = isMyTurn && dy < 0 && Math.abs(dy) >= Math.abs(dx);
-    if (pulling) {
+    // an upward pull is a discard intent (never reorder); a sideways drag reorders.
+    // On others' turns the same pull queues a premove.
+    const pulling = dy < 0 && Math.abs(dy) >= Math.abs(dx);
+    if (pulling && groupOf.has(dragId)) {
+      // grouped tiles are kept: it stretches a little, then refuses to leave
+      overMat = false;
+      discardArmed.set(false);
+      dx *= 0.25;
+      dy = Math.max(dy * 0.25, -18);
+    } else if (pulling) {
       overMat = e.clientY < handTop + 4; // lifted up out of the hand → onto the mat
-      discardArmed.set(overMat);
+      discardArmed.set(overMat && isMyTurn);
     } else {
       overMat = false;
       discardArmed.set(false);
@@ -68,8 +141,11 @@
   }
   function pointerUp() {
     if (dragId != null) {
-      if (overMat && isMyTurn) discardTile(dragId);
-      else if (!dragMoved && !isMyTurn) queuedDiscard.update((q) => (q === dragId ? null : dragId));
+      const id = dragId;
+      if (!dragMoved) tapTile(id); // tap = edit groups
+      else if (groupOf.has(id) && dy < -6) refuse(id);
+      else if (overMat && isMyTurn) discardTile(id);
+      else if (overMat) queuedDiscard.update((q) => (q === id ? null : id));
     }
     dragId = null;
     dragMoved = false;
@@ -77,6 +153,12 @@
     dx = 0;
     dy = 0;
     discardArmed.set(false);
+  }
+  function pointerCancel() {
+    dragMoved = true; // a cancelled gesture is never a tap…
+    overMat = false; // …nor a discard
+    dy = 0;
+    pointerUp();
   }
   function discardTile(id: number) {
     if (riichiArmed && riichiTiles.has(id)) {
@@ -247,44 +329,78 @@
     </div>
   </div>
 
-  {#if $queuedDiscard != null}
-    <div class="premove">premove set · tap again to cancel</div>
+  {#if chips.length}
+    <!-- one chip per group: what it's waiting for, how live it is, and the call -->
+    <div class="gchips">
+      {#each chips as c (c.g.id)}
+        <div class="gchip" class:active={$activeGroup === c.g.id} class:armedc={c.g.armed} style="--gc:{c.g.color}">
+          {#if c.it.complete}
+            <span class="done">✓ set</span>
+          {:else if c.live.length}
+            {#each c.live as l}
+              <span class="want" class:dead={l.left === 0}>
+                <Tile kind={l.kind} size={19} />
+                <span class="wtxt">
+                  <span class="pips">{#each pips(l) as pp}<i class={pp}></i>{/each}</span>
+                  <b>{l.left === 0 ? 'dead' : `${l.left} left · ${pct(l.drawOdds)}`}</b>
+                </span>
+              </span>
+            {/each}
+            {#if c.it.call && c.anyLeft && !inRiichi}
+              <button class="arm" class:on={c.g.armed} on:click={() => toggleArmed(c.g.id)}
+                title={c.it.call === 'chi' ? 'chi only takes from the player on your left' : ''}>
+                {c.g.armed ? `${c.it.call} ●` : `${c.it.call}?`}
+              </button>
+            {/if}
+          {:else}
+            <span class="noread">{c.kinds.length === 1 ? 'tap tiles to add' : 'grouped'}</span>
+          {/if}
+          {#if $activeGroup === c.g.id}
+            <button class="ungroup" aria-label="ungroup" on:click={() => dissolve(c.g.id)}>✕</button>
+          {/if}
+        </div>
+      {/each}
+    </div>
   {/if}
 
-  <div class="hand" bind:this={handEl} bind:clientWidth={handW}>
-    {#each ordered as t (t.id)}
+  {#if $blockedDiscard != null}
+    <div class="ghint warn">grouped tiles are kept — tap it, then tap it again to free it</div>
+  {:else if $activeGroup != null}
+    <div class="ghint">tap tiles to add or remove · tap outside to finish</div>
+  {:else if $queuedDiscard != null}
+    <div class="premove">premove set · pull it out again to cancel</div>
+  {/if}
+
+  <div class="hand" class:editing={$activeGroup != null} bind:this={handEl} bind:clientWidth={handW}>
+    {#each shown as t, i (t.id)}
+      {@const e = gEdge[i]}
       <div
         class="slot"
+        class:drawn={drawnLoose && t.id === drawnId}
+        class:g={!!e?.g}
+        class:gs={e?.s}
+        class:ge={e?.e}
+        class:gact={!!e?.g && e.g.id === $activeGroup}
+        class:joined={$justJoined === t.id}
+        class:shake={$blockedDiscard === t.id}
         class:premove={$queuedDiscard === t.id}
         class:dragging={dragId === t.id}
-        class:armed={dragId === t.id && overMat}
+        class:armed={dragId === t.id && overMat && isMyTurn}
         data-tid={t.id}
-        style={dragId === t.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}
-        on:pointerdown={(e) => pointerDown(e, t.id)}
+        style="{e?.g ? `--gc:${e.g.color};` : ''}{dragId === t.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}"
+        animate:slide
+        on:pointerdown={(ev) => pointerDown(ev, t.id)}
         on:pointermove={pointerMove}
         on:pointerup={pointerUp}
-        on:pointercancel={pointerUp}
+        on:pointercancel={pointerCancel}
       >
         <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} />
       </div>
     {/each}
-    {#if drawn}
-      <div
-        class="slot drawn"
-        class:premove={$queuedDiscard === drawn.id}
-        class:dragging={dragId === drawn.id}
-        class:armed={dragId === drawn.id && overMat}
-        style={dragId === drawn.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}
-        on:pointerdown={(e) => pointerDown(e, drawn.id)}
-        on:pointermove={pointerMove}
-        on:pointerup={pointerUp}
-        on:pointercancel={pointerUp}
-      >
-        <Tile kind={drawn.kind} red={drawn.red} size={handSize} clickable={tileEnabled(drawn.id)} selected={$queuedDiscard === drawn.id} />
-      </div>
-    {/if}
   </div>
 </div>
+
+<svelte:window on:pointerdown={outside} />
 
 <style>
   .handbar {
@@ -497,7 +613,183 @@
     justify-content: center;
     flex-wrap: wrap;
     width: 100%;
-    row-gap: 6px;
+    row-gap: 11px; /* room for the group brackets under each row */
+    padding-bottom: 5px;
+  }
+
+  /* ---- groups ---- */
+  /* a colored bracket under the group's tiles, bridging the gaps between them */
+  .slot.g::after {
+    content: '';
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    bottom: -7px;
+    height: 3px;
+    background: var(--gc);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--gc) 55%, transparent);
+    pointer-events: none;
+    transition: height 0.15s ease, bottom 0.15s ease;
+  }
+  .slot.g.gs::after {
+    left: 3px;
+    border-top-left-radius: 3px;
+    border-bottom-left-radius: 3px;
+  }
+  .slot.g.ge::after {
+    right: 3px;
+    border-top-right-radius: 3px;
+    border-bottom-right-radius: 3px;
+  }
+  /* the group being edited lifts out of the hand; the others step back */
+  .slot {
+    translate: 0 0;
+    transition: transform 0.08s ease, translate 0.18s cubic-bezier(0.2, 1.4, 0.4, 1), filter 0.15s ease;
+  }
+  .hand.editing .slot:not(.gact) {
+    filter: brightness(0.82) saturate(0.85);
+  }
+  .slot.gact {
+    translate: 0 -7px;
+  }
+  .slot.gact::after {
+    height: 4px;
+    bottom: -8px;
+  }
+  .slot.gact :global(.tile img) {
+    filter: drop-shadow(0 0 0.5px var(--gc)) drop-shadow(0 6px 9px rgba(0, 0, 0, 0.45));
+  }
+  /* a drawn tile that just slid home into its group */
+  .slot.joined :global(.tile img) {
+    animation: joinglow 0.9s ease-out;
+  }
+  @keyframes joinglow {
+    0% { filter: drop-shadow(0 0 0 var(--gc)); }
+    30% { filter: drop-shadow(0 0 7px var(--gc)) drop-shadow(0 0 3px var(--gc)); }
+    100% { filter: drop-shadow(0 0 0 transparent); }
+  }
+  /* refused discard: a little "no" shake */
+  .slot.shake {
+    animation: nope 0.36s ease;
+  }
+  @keyframes nope {
+    0%, 100% { translate: 0 0; }
+    20% { translate: -5px 0; }
+    40% { translate: 5px 0; }
+    60% { translate: -3px 0; }
+    80% { translate: 3px 0; }
+  }
+
+  .gchips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+  }
+  .gchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 6px 4px 9px;
+    border-radius: 11px;
+    background: #0c1a16cc;
+    border: 1px solid color-mix(in srgb, var(--gc) 45%, transparent);
+    box-shadow: inset 3px 0 0 var(--gc);
+    animation: chipin 0.22s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  }
+  .gchip.active {
+    border-color: var(--gc);
+    box-shadow: inset 3px 0 0 var(--gc), 0 0 0 1px var(--gc), 0 4px 14px color-mix(in srgb, var(--gc) 30%, transparent);
+  }
+  @keyframes chipin {
+    from { transform: scale(0.85); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .gchip :global(.tile) {
+    pointer-events: none;
+  }
+  .want {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .want.dead {
+    opacity: 0.55;
+  }
+  .want.dead b {
+    color: #ff8a8c;
+  }
+  .wtxt {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1;
+  }
+  .wtxt b {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #e4ece8;
+    white-space: nowrap;
+  }
+  .pips {
+    display: flex;
+    gap: 2px;
+  }
+  .pips i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    box-sizing: border-box;
+  }
+  .pips i.live { background: #f2f6f4; }
+  .pips i.mine { background: var(--gc); }
+  .pips i.other { border: 1.5px solid #ffffff55; }
+  .pips i.gone { background: #e5484d; }
+  .done,
+  .noread {
+    font-size: 11px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--gc) 80%, #fff);
+    padding: 3px 2px;
+  }
+  .noread {
+    color: #ffffff80;
+    font-weight: 600;
+  }
+  .arm {
+    border: 1px solid var(--gc);
+    background: transparent;
+    color: color-mix(in srgb, var(--gc) 75%, #fff);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: capitalize;
+    cursor: pointer;
+  }
+  .arm.on {
+    background: var(--gc);
+    color: #06140f;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--gc) 55%, transparent);
+  }
+  .ungroup {
+    border: none;
+    background: #ffffff14;
+    color: #ffffffaa;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .ghint {
+    font-size: 11px;
+    color: #ffffff8a;
+    font-weight: 600;
+  }
+  .ghint.warn {
+    color: var(--warn);
   }
   .slot {
     position: relative;

@@ -9,6 +9,7 @@
 import { writable, get } from 'svelte/store';
 import { view, sendAction } from './net';
 import type { PlayerView } from '@mahjong/shared';
+import { armedClaim, groupOfTile, syncGroups } from './groups';
 
 export interface AutoSettings {
   win: boolean; // auto-declare tsumo/ron when available
@@ -24,7 +25,9 @@ let lastKey = '';
 
 export function installAutoPlay(): void {
   view.subscribe((v) => {
-    if (v) react(v);
+    if (!v) return;
+    syncGroups(v); // first, so a drawn tile that joins a group is protected below
+    react(v);
   });
 }
 
@@ -44,9 +47,15 @@ function react(v: PlayerView): void {
 
   if (v.sub === 'claim' && v.claim) {
     const hasRon = v.claim.kinds.includes('ron');
+    const armed = armedClaim(v);
     if (hasRon && a.win) {
       lastKey = key;
       sendAction({ type: 'ron', seat: v.you });
+    } else if (armed && !hasRon) {
+      // a group the player armed: pon/chi it the instant it's discarded. (If a
+      // ron is on offer and auto-win is off, leave the choice to the player.)
+      lastKey = key;
+      sendAction(armed);
     } else if (!hasRon && a.passCalls) {
       lastKey = key;
       sendAction({ type: 'pass', seat: v.you });
@@ -64,7 +73,7 @@ function react(v: PlayerView): void {
       }
     }
     const q = get(queuedDiscard);
-    if (q != null && v.legal.some((x) => x.type === 'discard' && (x as any).tileId === q)) {
+    if (q != null && !groupOfTile(q) && v.legal.some((x) => x.type === 'discard' && (x as any).tileId === q)) {
       lastKey = key;
       queuedDiscard.set(null);
       sendAction({ type: 'discard', seat: v.you, tileId: q });
@@ -72,7 +81,8 @@ function react(v: PlayerView): void {
     }
     if (a.tsumogiri) {
       const self = v.seats.find((s) => s.seat === v.you);
-      if (self?.drawnId != null) {
+      // a drawn tile that slid into a group is being kept: never auto-discard it
+      if (self?.drawnId != null && !groupOfTile(self.drawnId)) {
         lastKey = key;
         sendAction({ type: 'discard', seat: v.you, tileId: self.drawnId });
       }

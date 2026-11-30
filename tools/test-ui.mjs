@@ -37,7 +37,7 @@ await page.waitForSelector('.achip');
 ok('lobby → game starts', true);
 
 const handCount = () => page.locator('.hand .slot').count();
-const myPond = () => page.locator('.pb .slot').count();
+const myPond = () => page.locator('.area.you .slot').count();
 async function enableAutos(which) {
   for (const c of await page.locator('.achip').all()) {
     const label = (await c.innerText()).trim();
