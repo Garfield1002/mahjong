@@ -506,14 +506,30 @@
     align-items: center;
     gap: 6px;
     padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
-    /* a lacquered wooden rack: black-brown urushi over grain, gold lip on top */
-    background:
-      url('/art/wood.svg') 0 0 / 600px 160px,
-      linear-gradient(180deg, #2a1d15, #17100c 55%, #0f0a07);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 55%, transparent),
-      inset 0 2px 0 #00000080, inset 0 12px 18px -10px #ffffff10, 0 -6px 18px #00000059;
+    /* a quiet sheet of washi under the hand, ruled off from the mat */
+    background: var(--bg);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 12%, transparent), 0 -8px 20px #00000040;
   }
-  /* sheen on the lacquer (and the your-turn glow): behind the tiles */
+  .handbar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--grain);
+    opacity: 0.05;
+  }
+  @media (prefers-color-scheme: light) {
+    .handbar {
+      box-shadow: inset 0 1px 0 #8a6a3f33, 0 -8px 20px #3b2a1414;
+    }
+    .handbar::after {
+      filter: invert(1);
+      mix-blend-mode: multiply;
+      opacity: 0.14;
+    }
+  }
+  /* paper grain and the your-turn glow sit behind the tiles */
   .handbar {
     isolation: isolate;
     /* the isolated tray must stack above the mat: its call buttons and hints
@@ -526,16 +542,6 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background: linear-gradient(180deg, #ffffff08, transparent 30%);
-  }
-  @media (prefers-color-scheme: light) {
-    .handbar {
-      /* pale hinoki instead of black lacquer */
-      background:
-        url('/art/wood-light.svg') 0 0 / 600px 160px,
-        linear-gradient(180deg, #ecdcbd, #e2cda8 60%, #d8c096);
-      box-shadow: inset 0 1px 0 #fff8, inset 0 2px 0 #8a6a3f55, 0 -6px 18px #3b2a1422;
-    }
   }
   .controls {
     display: flex;
@@ -617,10 +623,10 @@
     justify-content: center;
     align-items: stretch;
     padding: 12px 14px;
-    background: linear-gradient(180deg, #1b2621f6, #0d1512fa);
-    border: 1px solid #ffffff22;
+    background: color-mix(in srgb, var(--panel) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
     border-radius: 16px;
-    box-shadow: 0 18px 44px #000c, inset 0 1px 0 #ffffff1a;
+    box-shadow: 0 18px 44px #000c;
     backdrop-filter: blur(8px);
     animation: callpop 0.18s cubic-bezier(0.2, 1.2, 0.3, 1) both;
   }
@@ -644,10 +650,10 @@
     min-height: 86px;
     padding: 12px 16px;
     border: none;
-    border-radius: 14px;
-    color: #241a05;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 94%, #fff 6%), var(--gold));
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--gold) 40%, transparent), inset 0 1px 0 #ffffff6b;
+    border-radius: 12px;
+    color: #1d1914;
+    background: #efe6d3;
+    box-shadow: 0 4px 12px #0006, inset 0 -2px 0 #0000001f;
     cursor: pointer;
     transition: transform 0.05s ease, filter 0.1s ease;
   }
@@ -656,17 +662,17 @@
     filter: brightness(0.97);
   }
   .call.ron {
-    color: #2a0a07;
-    background: linear-gradient(180deg, #ef6a6a, #d8443f);
-    box-shadow: 0 6px 18px #d8443f66, inset 0 1px 0 #ffffff55;
+    color: var(--on-accent);
+    background: var(--shu);
+    box-shadow: 0 4px 12px #0006, inset 0 -2px 0 #00000030;
   }
   .call.pass {
     position: relative;
     overflow: hidden;
     min-width: 92px;
-    color: #cdd9d2;
-    background: linear-gradient(180deg, #2b3a33, #1a2520);
-    box-shadow: inset 0 0 0 1px #ffffff26, inset 0 1px 0 #ffffff12;
+    color: var(--muted);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent);
   }
   .plabel {
     font-size: 15px;
@@ -694,62 +700,71 @@
     gap: 3px;
   }
   .ct.taken {
-    outline: 2px solid #241a05;
+    outline: 2px solid var(--shu);
     outline-offset: 1px;
     border-radius: 5px;
   }
   .call.ron .ct.taken {
-    outline-color: #2a0a07;
+    outline-color: var(--on-accent);
   }
   .clabel {
-    font-size: 16px;
-    font-weight: 900;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
   }
   .kan {
     display: inline-flex;
     align-items: center;
     gap: 5px;
   }
-  /* riichi: the available action is the loud, filled one */
+  /* riichi: a vermilion ink outline; it only fills once armed */
   .rii {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), var(--gold));
-    border-color: transparent;
-    color: #241a05;
-    letter-spacing: 0.3px;
-    box-shadow: 0 2px 12px color-mix(in srgb, var(--gold) 38%, transparent), inset 0 1px 0 #ffffff55;
+    background: transparent;
+    border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    color: var(--accent);
+    font-family: var(--serif);
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    box-shadow: none;
   }
   .rii.armed {
-    background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+    background: var(--accent);
+    border-color: transparent;
     color: var(--on-accent);
-    box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 1px 0 #ffffff40;
   }
   .autos {
     display: inline-flex;
     gap: 6px;
   }
   .achip {
-    border: 1px solid #ffffff2b;
-    background: #14110e99;
-    color: #ddd3c1;
-    border-radius: 999px;
-    padding: 6px 13px;
-    font-size: 11px;
+    position: relative;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 6px 10px 6px 18px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: lowercase;
   }
-  @media (prefers-color-scheme: light) {
-    .achip {
-      background: #fffaf080;
-      border-color: #8a6a3f40;
-      color: #3a2e20;
-    }
+  /* a small ink dot: hollow when off, filled vermilion when on */
+  .achip::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    margin-top: -3.5px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.2px currentColor;
   }
   .achip.on {
+    color: var(--accent);
+  }
+  .achip.on::before {
     background: var(--accent);
-    border-color: transparent;
-    color: var(--on-accent);
+    box-shadow: none;
   }
 
   /* "complete hand but can't win" explainer — informational, not a button */
@@ -969,10 +984,10 @@
   .handbar {
     transition: box-shadow 0.3s ease;
   }
-  /* your turn: the lip glows vermilion and warm light spills onto the wood */
+  /* your turn: the top rule turns vermilion and a faint warmth spills down */
   .handbar.myturn::before {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent 55%);
-    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 90%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 45%);
+    box-shadow: inset 0 1.5px 0 color-mix(in srgb, var(--accent) 80%, transparent);
     animation: yourturn 0.6s ease-out;
   }
   /* the moment your turn starts: one bright flash along the tray's edge */

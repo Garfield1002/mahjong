@@ -23,6 +23,7 @@
   export let onNewGame: () => void = () => location.reload();
 
   $: z = (n: number) => Math.round(n * $uiScale);
+  const ROUND_KANJI: Record<number, string> = { 27: '東', 28: '南', 29: '西', 30: '北' };
 
   // The four play areas are ONE rectangle (--wm long × --hm thick), rotated per
   // seat. Its length is capped by BOTH the board width (top/bottom) and the board
@@ -40,8 +41,6 @@
   // with margins so the rectangles breathe.
   $: wm = Math.max(z(140), Math.min(boardW - 28, boardH - 2 * HM - z(40)));
 
-  // per-seat colour so each pond reads as belonging to its player
-  const TONES = { you: '#3f9e78', right: '#5b86b5', top: '#b9933f', left: '#9166b5' };
 
   $: you = view.you;
   $: right = (you + 1) % 4;
@@ -52,7 +51,8 @@
   // that the function body reads `view`. As consts they'd never re-run when a new
   // view arrives, so ponds/plates/turn-highlight would freeze until a reload.
   $: windKind = (seat: number) => 27 + ((seat - view.dealer + 4) % 4);
-  $: seatLetter = (seat: number) => windName(windKind(seat)).charAt(0); // E/S/W/N
+  // seat wind as a brushed kanji: 東 南 西 北
+  $: seatLetter = (seat: number) => ROUND_KANJI[windKind(seat)] ?? '';
   $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
   $: seatOf = (i: number) => view.seats[i];
 
@@ -83,7 +83,6 @@
     'Kazoe yakuman': '役満', Yakuman: '役満', 'Double yakuman': '役満', 'Triple yakuman': '役満', 'Quad yakuman': '役満',
   };
   const PLACE_KANJI = ['一', '二', '三', '四'];
-  const ROUND_KANJI: Record<number, string> = { 27: '東', 28: '南', 29: '西', 30: '北' };
 
   // the moment a hand ends: jolt the table (harder for a win), buzz the phone
   let lastEndKey = '';
@@ -125,7 +124,7 @@
       <div class="area right"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={z(90)} /></div>
 
       <div class="hub">
-        <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} style="--tone:{TONES.top}">
+        <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi}>
           <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
@@ -133,7 +132,7 @@
         </div>
         <div class="hmid">
           <div class="plane">
-            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} style="--tone:{TONES.left}">
+            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi}>
               <span class="w" class:dealer={left === view.dealer}>{seatLetter(left)}</span>
               <span class="n">{seatOf(left).name}</span>
               <span class="s">{seatOf(left).score.toLocaleString()}</span>
@@ -149,7 +148,7 @@
             <div class="wall"><b>{view.wallRemaining}</b><span>left</span></div>
           </div>
           <div class="plane">
-            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
+            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi}>
               <span class="w" class:dealer={right === view.dealer}>{seatLetter(right)}</span>
               <span class="n">{seatOf(right).name}</span>
               <span class="s">{seatOf(right).score.toLocaleString()}</span>
@@ -175,7 +174,7 @@
             {/if}
           </div>
         {/if}
-        <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi} style="--tone:{TONES.you}">
+        <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi}>
           <span class="w" class:dealer={you === view.dealer}>{seatLetter(you)}</span>
           <span class="n">{seatOf(you).name}</span>
           <span class="s">{seatOf(you).score.toLocaleString()}</span>
@@ -520,23 +519,23 @@
   .pseat.r {
     transform: translate(-50%, -50%) rotate(-90deg);
   }
-  /* seat position badge: E / S / W / N, tinted to the player's tone */
+  /* seat wind: a brushed kanji; the dealer's sits in a small vermilion seal */
   .pseat .w {
     display: inline-grid;
     place-items: center;
     width: 20px;
     height: 20px;
     flex: none;
-    border-radius: 6px;
-    color: #eef3f0;
-    background: radial-gradient(120% 120% at 50% 20%, #33443d, #1d2a25);
-    box-shadow: inset 0 0 0 1.5px var(--tone);
-    font: 800 12px/1 ui-sans-serif, system-ui, sans-serif;
+    border-radius: 4px;
+    color: #cfc4ae;
+    font: 400 17px/1 var(--brush);
   }
   .pseat .w.dealer {
-    background: linear-gradient(180deg, #f4cf74, #d7a73f);
-    color: #241a05;
-    box-shadow: inset 0 0 0 1.5px #b98a2e;
+    background: var(--shu);
+    color: #fff3e4;
+    font-size: 15px;
+    box-shadow: inset 0 0 0 1.5px var(--shu), inset 0 0 0 2.5px #fff3e4aa;
+    transform: rotate(-4deg);
   }
   .pseat .n {
     font-size: 11.5px;
@@ -556,14 +555,12 @@
     color: #d3e2db;
     font-variant-numeric: tabular-nums;
   }
-  /* "you" seat: a quiet ring, not a loud banner */
-  .pseat.b {
-    background: #ffffff0c;
-    box-shadow: inset 0 0 0 1px #ffffff26;
-  }
+  /* whose turn: a soft vermilion wash under the name, no box */
   .pseat.turn {
-    background: color-mix(in srgb, var(--accent) 26%, transparent);
-    box-shadow: inset 0 0 0 1px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
+    background: radial-gradient(70% 90% at 50% 100%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 75%);
+  }
+  .pseat.turn .n {
+    color: #fff;
   }
   .pseat {
     position: relative;

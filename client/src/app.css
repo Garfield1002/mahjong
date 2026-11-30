@@ -188,8 +188,7 @@ button {
   border-color: transparent;
   color: var(--on-accent);
   letter-spacing: 0.3px;
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 1px 0 #ffffff38,
-    inset 0 -2px 0 #0000002a;
+  box-shadow: 0 2px 6px #0000004d, inset 0 1px 0 #ffffff30, inset 0 -2px 0 #0000002a;
 }
 /* a disabled primary should read as clearly inert, not a faded accent */
 .btn.primary:disabled {
@@ -200,16 +199,18 @@ button {
   opacity: 1;
 }
 .btn.call {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 92%, #fff 8%), var(--gold));
-  border-color: transparent;
-  color: #241a05;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--gold) 30%, transparent), inset 0 1px 0 #ffffff50;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+  color: var(--gold);
+  box-shadow: none;
 }
 .btn.win {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--shu) 90%, #fff 10%), var(--shu));
+  background: var(--shu);
   border-color: transparent;
   color: var(--on-accent);
-  box-shadow: 0 2px 14px color-mix(in srgb, var(--shu) 40%, transparent), inset 0 1px 0 #ffffff40;
+  font-family: var(--serif);
+  font-weight: 800;
+  box-shadow: 0 2px 6px #0000004d, inset 0 -2px 0 #00000030;
 }
 
 /* the screen jolts when something big lands (wins, riichi) */
