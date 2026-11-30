@@ -54,7 +54,7 @@
   // seat wind as a brushed kanji: 東 南 西 北
   $: seatLetter = (seat: number) => ROUND_KANJI[windKind(seat)] ?? '';
   $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
-  $: seatOf = (i: number) => view.seats[i];
+  $: seatOf = (i: number) => view.seats[i]!; // seats is always length 4
 
   // Place the winning tile IN its sorted spot among the concealed tiles, so it
   // reads as part of the pair/set it completes instead of floating alone at the

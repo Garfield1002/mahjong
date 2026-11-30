@@ -8,7 +8,7 @@
  * later without touching callers.
  */
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Table, type TableSnapshot } from './table.js';
 
@@ -21,14 +21,17 @@ export class Store {
   }
 
   private file(id: string): string {
-    // table ids are short alphanumerics from the client; guard anyway
-    const safe = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+    // ids are validated ([a-z0-9]) before a table exists; guard anyway
+    const safe = id.replace(/[^a-z0-9]/g, '_');
     return join(this.dir, `${safe}.json`);
   }
 
   save(t: Table): void {
     try {
-      writeFileSync(this.file(t.id), JSON.stringify(t.snapshot()), 'utf8');
+      // write-then-rename: a crash mid-write never leaves a truncated save
+      const file = this.file(t.id);
+      writeFileSync(`${file}.tmp`, JSON.stringify(t.snapshot()), 'utf8');
+      renameSync(`${file}.tmp`, file);
     } catch (e) {
       console.error(`persist save failed for ${t.id}:`, (e as Error).message);
     }

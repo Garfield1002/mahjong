@@ -26,6 +26,8 @@ export interface JoinMsg {
   table: string;
   name: string;
   token?: string;
+  /** the seat this player had before a server restart, if any (best effort) */
+  seat?: number;
 }
 export interface StartMsg {
   t: 'start';
@@ -47,8 +49,13 @@ export interface AddBotMsg {
 export interface PingMsg {
   t: 'ping';
 }
+/** host-only, before start: remove the player in a seat */
+export interface KickMsg {
+  t: 'kick';
+  seat: number;
+}
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg;
 
 // ---- server -> client ----
 
@@ -57,6 +64,8 @@ export interface JoinedMsg {
   seat: number;
   token: string;
   table: string;
+  /** build id of the client the server is serving; a stale client reloads */
+  build?: string;
 }
 export interface LobbyMsg {
   t: 'lobby';
@@ -78,6 +87,27 @@ export interface PongMsg {
   t: 'pong';
 }
 
-export type ServerMsg = JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg;
+/**
+ * The server is ending this connection's place at the table:
+ * - update: the server is restarting for a deploy (the table is lost)
+ * - kicked: the host removed this player
+ * - full: the table has no free seat (or the game started without them)
+ */
+export interface ClosedMsg {
+  t: 'closed';
+  reason: 'update' | 'kicked' | 'full';
+}
+
+export type ServerMsg = JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg | ClosedMsg;
+
+/** limits enforced by the server (the client mirrors them) */
+export const LIMITS = {
+  /** bytes per WebSocket message */
+  maxPayload: 16 * 1024,
+  /** characters in a player name */
+  name: 16,
+  /** table ids: lowercase letters and digits */
+  tableId: /^[a-z0-9]{3,24}$/,
+};
 
 export const WS_PATH = '/ws';

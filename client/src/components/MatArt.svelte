@@ -1,3 +1,5 @@
+<script lang="ts"></script>
+
 <!-- The mat's printed/painted layer: a seigaiha (wave) border band, the dyer's
      uneven colour, and two sumi-e bamboo sprigs in opposite corners (baked images). -->
 <div class="art" aria-hidden="true">

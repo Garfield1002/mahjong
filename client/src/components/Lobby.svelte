@@ -10,6 +10,7 @@
   export let onStart: () => void;
   export let onRules: (r: Record<string, unknown>) => void = () => {};
   export let onAddBot: () => void = () => {};
+  export let onKick: (seat: number) => void = () => {};
 
   let copied = false;
   function copy() {
@@ -52,6 +53,9 @@
           {#if p && p.bot}<span class="tag">bot</span>{/if}
           {#if p && lobby?.host === i}<span class="tag">host</span>{/if}
           {#if p && you === i}<span class="tag you">you</span>{/if}
+          {#if p && isHost && you !== i && !lobby?.started}
+            <button class="kick" aria-label="Remove {p.name}" on:click={() => onKick(i)}>×</button>
+          {/if}
           {#if !p && isHost && !lobby?.started}
             <button class="addbot" on:click={onAddBot}>+ bot</button>
           {/if}
@@ -110,8 +114,16 @@
     z-index: 1;
     display: grid;
     place-items: center;
-    height: 100%;
+    min-height: 100%;
     padding: 20px;
+  }
+  @media (max-width: 360px) {
+    .lobby {
+      padding: 10px;
+    }
+    .card {
+      padding: 18px 14px;
+    }
   }
   .card {
     border-radius: 18px;
@@ -152,11 +164,12 @@
   }
   .share {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 18px;
   }
   .share input {
-    flex: 1;
+    flex: 1 1 160px;
     min-width: 0;
     background: var(--panel-2);
     border: 1px solid var(--line);
@@ -234,6 +247,23 @@
     font-size: 12px;
     font-weight: 600;
   }
+  .kick {
+    margin-left: 4px;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 50%;
+    font-size: 17px;
+    line-height: 1;
+    padding: 0;
+  }
+  .kick:active {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
   .addbot:active {
     transform: translateY(1px);
   }
@@ -272,7 +302,7 @@
   .seg {
     display: flex;
     gap: 3px;
-    width: 168px;
+    width: min(168px, 52vw);
     background: var(--panel-2);
     border: 1px solid var(--line);
     border-radius: 10px;

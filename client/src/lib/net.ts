@@ -9,6 +9,13 @@ export const lobby = writable<LobbyState | null>(null);
 export const view = writable<PlayerView | null>(null);
 export const mySeat = writable<number | null>(null);
 export const errorMsg = writable<string | null>(null);
+/**
+ * Why this table ended for us, if it did: the server restarted for an update,
+ * the host removed us, or there was no seat. While set, we stop reconnecting.
+ */
+export const closed = writable<'update' | 'kicked' | 'full' | null>(null);
+/** a short notice shown over the lobby (e.g. after the table was reset) */
+export const notice = writable<string | null>(null);
 
 /** Brief callouts on the table: "Ken 碰", a new dora. */
 export interface Toast {
@@ -70,37 +77,83 @@ let table = '';
 let name = '';
 
 const tokenKey = (tbl: string) => `mahjong.token.${tbl}`;
+const seatKey = (tbl: string) => `mahjong.seat.${tbl}`;
+/** consecutive failed reconnects (for backoff and the "unavailable" state) */
+let retries = 0;
+export const unavailable = writable(false);
 
 export function connect(tableId: string, playerName: string): void {
   table = tableId;
   name = playerName;
+  closed.set(null);
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   conn.set('connecting');
 
   ws.onopen = () => {
     conn.set('open');
+    retries = 0;
+    unavailable.set(false);
     const token = localStorage.getItem(tokenKey(table)) ?? undefined;
-    ws!.send(JSON.stringify({ t: 'join', table, name, token }));
+    const seat = Number(localStorage.getItem(seatKey(table)) ?? NaN);
+    ws!.send(JSON.stringify({ t: 'join', table, name, token, ...(seat >= 0 && seat <= 3 ? { seat } : {}) }));
   };
   ws.onclose = () => {
     conn.set('closed');
-    // auto-reconnect after a short delay (pause-and-resume)
+    if (get(closed)) return; // the server ended our place: don't knock again
+    // reconnect with backoff (1.5s, 3s, 6s … capped at 15s); after a few
+    // misses, say the server is unavailable rather than "reconnecting" forever
+    retries++;
+    if (retries >= 4) unavailable.set(true);
+    const delay = Math.min(15_000, 1500 * 2 ** Math.min(retries - 1, 4));
     setTimeout(() => {
-      if (ws && ws.readyState === WebSocket.CLOSED) connect(table, name);
-    }, 1500);
+      if (ws && ws.readyState === WebSocket.CLOSED && !get(closed)) connect(table, name);
+    }, delay);
   };
-  ws.onmessage = (e) => handle(JSON.parse(e.data) as ServerMsg);
+  ws.onmessage = (e) => {
+    try {
+      handle(JSON.parse(e.data) as ServerMsg);
+    } catch (err) {
+      console.error('bad server message', err);
+    }
+  };
+}
+
+/** after the table closed under us (update/kick/full): try the same link again */
+export function rejoin(): void {
+  closed.set(null);
+  retries = 0;
+  if (ws && ws.readyState !== WebSocket.CLOSED) ws.close();
+  connect(table, name);
 }
 
 function handle(m: ServerMsg): void {
   switch (m.t) {
     case 'joined':
+      // a client from an older deploy reloads once to pick up the new build
+      if (m.build && typeof __BUILD__ === 'string' && m.build !== __BUILD__ && !sessionStorage.getItem('mahjong.reloaded')) {
+        sessionStorage.setItem('mahjong.reloaded', m.build);
+        location.reload();
+        return;
+      }
       mySeat.set(m.seat);
       localStorage.setItem(tokenKey(table), m.token);
+      localStorage.setItem(seatKey(table), String(m.seat));
       break;
     case 'lobby':
+      // the server forgot our game (restart): drop the frozen table and say so
+      if (!m.lobby.started && get(view)) {
+        view.set(null);
+        notice.set('The table was reset by a server update.');
+        setTimeout(() => notice.set(null), 6000);
+      }
       lobby.set(m.lobby);
+      break;
+    case 'closed':
+      closed.set(m.reason);
+      // the old table is gone: never show its game or lobby again
+      view.set(null);
+      lobby.set(null);
       break;
     case 'view':
       view.set(m.view);
@@ -109,8 +162,12 @@ function handle(m: ServerMsg): void {
       pushEvent(m.event);
       break;
     case 'error':
-      errorMsg.set(m.msg);
-      setTimeout(() => errorMsg.set(null), 4000);
+      {
+        // each error clears only itself, never a newer one
+        const msg = m.msg;
+        errorMsg.set(msg);
+        setTimeout(() => errorMsg.update((cur) => (cur === msg ? null : cur)), 4000);
+      }
       break;
   }
 }
@@ -133,4 +190,8 @@ export function sendNext(): void {
 
 export function addBot(): void {
   ws?.send(JSON.stringify({ t: 'addbot' }));
+}
+
+export function kick(seat: number): void {
+  ws?.send(JSON.stringify({ t: 'kick', seat }));
 }

@@ -20,8 +20,19 @@ const tsJsResolve = (): Plugin => ({
   },
 });
 
+// A build id baked into the bundle and written to dist/version.txt. The server
+// sends the id it's serving in `joined`; a client from an older deploy reloads.
+const BUILD = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const versionFile = (): Plugin => ({
+  name: 'version-file',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.txt', source: BUILD });
+  },
+});
+
 export default defineConfig({
-  plugins: [tsJsResolve(), svelte()],
+  define: { __BUILD__: JSON.stringify(BUILD) },
+  plugins: [tsJsResolve(), svelte(), versionFile()],
   resolve: {
     alias: {
       '@mahjong/engine': engineSrc,

@@ -8,7 +8,8 @@
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot } from './lib/net';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin } from './lib/net';
+  import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts } from './lib/net';
   import { handOrder } from './lib/hand';
@@ -48,10 +49,12 @@
     demoRules = { ...demoRules, ...r };
   };
 
-  const randomId = () => Math.random().toString(36).slice(2, 8);
+  /** an unguessable table id: 10 chars of [a-z0-9] from the crypto RNG */
+  const randomId = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => '0123456789abcdefghijklmnopqrstuvwxyz'[b % 36]).join('');
 
-  let tableId = location.hash.replace(/^#/, '');
-  if (!isDemo && !tableId) {
+  let tableId = location.hash.replace(/^#/, '').toLowerCase();
+  if (!isDemo && !LIMITS.tableId.test(tableId)) {
     tableId = randomId();
     location.hash = tableId;
   }
@@ -92,6 +95,16 @@
   <Table view={{ ...demoView, wallRemaining: 3 }} onAct={() => {}} />
 {:else if isDemo && demoKind === 'blocked'}
   <Table view={demoBlocked} onAct={() => {}} />
+{:else if isDemo && demoKind === 'closed'}
+  <Landscape />
+  <div class="gate">
+    <div class="card paper ended">
+      <Seal text="終局" tone="sumi" size={58} />
+      <h1 class="serif">Table closed</h1>
+      <p>The server restarted for an update.</p>
+      <button class="btn primary">Back to the table</button>
+    </div>
+  </div>
 {:else if isDemo}
   <Table view={demoView} onAct={() => {}} />
 {:else if !joined}
@@ -110,17 +123,52 @@
       <button class="btn primary" on:click={join} disabled={!nameInput.trim()}>Join</button>
     </div>
   </div>
+{:else if $closed}
+  <!-- our place at this table ended: say why, offer the way back -->
+  <Landscape />
+  <div class="gate">
+    <div class="card paper ended">
+      <Seal text="終局" tone="sumi" size={58} />
+      {#if $closed === 'update'}
+        <h1 class="serif">Table closed</h1>
+        <p>The server restarted for an update.</p>
+        <button class="btn primary" on:click={rejoin}>Back to the table</button>
+      {:else if $closed === 'kicked'}
+        <h1 class="serif">Removed</h1>
+        <p>The host removed you from this table.</p>
+        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+      {:else}
+        <h1 class="serif">Table full</h1>
+        <p>This table has no free seat, or its game already started.</p>
+        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+      {/if}
+    </div>
+  </div>
 {:else if $view}
   <Table view={$view} onAct={sendAction} onNext={sendNext} />
 {:else}
-  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} />
+  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} />
+{/if}
+
+<!-- phones held sideways: the table needs portrait -->
+<div class="rotate" aria-hidden="true">
+  <svg viewBox="0 0 100 100" width="112" height="112">
+    <g class="phone">
+      <rect x="32" y="14" width="36" height="72" rx="7" fill="none" stroke="currentColor" stroke-width="4" />
+      <line x1="44" y1="78" x2="56" y2="78" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+    </g>
+  </svg>
+</div>
+
+{#if $notice}
+  <div class="notice">{$notice}</div>
 {/if}
 
 <GameToasts />
 <CutIn />
 
-{#if $conn === 'closed'}
-  <div class="conn">reconnecting…</div>
+{#if $conn === 'closed' && !$closed}
+  <div class="conn" class:down={$unavailable}>{$unavailable ? 'server unavailable — retrying' : 'reconnecting…'}</div>
 {/if}
 {#if $errorMsg}
   <div class="toast">{$errorMsg}</div>
@@ -177,6 +225,57 @@
     font-size: 14px;
     z-index: 50;
     box-shadow: 0 8px 24px #0007;
+  }
+  .ended p {
+    color: var(--muted);
+    margin: 4px 0 18px;
+  }
+  .ended h1 {
+    margin-top: 12px;
+  }
+  .notice {
+    position: fixed;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    padding: 8px 14px 8px 12px;
+    border-radius: 6px;
+    background: #f2e8d4;
+    color: #17130f;
+    border-left: 5px solid var(--shu);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 22px #0008;
+    white-space: nowrap;
+  }
+  /* phone in landscape: an ink overlay with a rotating-phone glyph */
+  .rotate {
+    display: none;
+  }
+  /* the phone glyph turns from sideways to upright, pauses, repeats */
+  .rotate .phone {
+    transform-origin: 50px 50px;
+    animation: turn 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+  }
+  @keyframes turn {
+    0%, 20% { transform: rotate(-90deg); stroke: var(--shu); color: var(--shu); }
+    55%, 100% { transform: rotate(0deg); }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .rotate {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      background: var(--bg);
+      color: var(--text);
+    }
+  }
+  .conn.down {
+    background: var(--bad);
+    color: #fff;
   }
   .conn {
     position: fixed;

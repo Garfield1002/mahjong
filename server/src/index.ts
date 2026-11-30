@@ -1,19 +1,26 @@
 /**
  * Mahjong server: one Node process serving the static client over HTTP and the
- * authoritative game over WebSocket. In-memory tables (SQLite persistence is a
- * later milestone). Pause-on-disconnect; reconnect by token.
+ * authoritative game over WebSocket. Tables live in memory; snapshots to disk
+ * only when DATA_DIR is set (on Fly the disk resets, so deploys end games — we
+ * tell players instead). Reconnect by token.
+ *
+ * Every frame is untrusted: parsed by validate.ts, handled inside try/catch,
+ * and actions are matched against the engine's legal list before applying.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { join, extname, normalize, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ClientMsg, Action } from '@mahjong/shared';
-import { WS_PATH } from '@mahjong/shared';
+import type { ClientMsg, Action, ServerMsg } from '@mahjong/shared';
+import { WS_PATH, LIMITS } from '@mahjong/shared';
 import { chooseBotAction } from '@mahjong/engine';
 import { Table } from './table.js';
 import { Store } from './persist.js';
+import { parseClientMsg } from './validate.js';
 
 let store: Store | null = null;
 
@@ -119,9 +126,18 @@ function driveBots(t: Table): void {
   }
 }
 
+const HEARTBEAT_MS = Number(process.env.HEARTBEAT_MS ?? 15_000);
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
 const CLIENT_DIR = process.env.CLIENT_DIR ?? resolve(here, '../../client/dist');
+/** build id of the client bundle we serve (written by the client build) */
+const BUILD = (() => {
+  try {
+    return readFileSync(join(CLIENT_DIR, 'version.txt'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+})();
 
 export const tables = new Map<string, Table>();
 
@@ -132,6 +148,39 @@ function getOrCreateTable(id: string): Table {
     tables.set(id, t);
   }
   return t;
+}
+
+// ---- housekeeping: idle tables, dropped lobby seats ----
+/** a table with no connected human for this long is dropped */
+const IDLE_TABLE_MS = Number(process.env.IDLE_TABLE_MS ?? 30 * 60_000);
+/** a finished game with nobody connected is dropped sooner */
+const ENDED_TABLE_MS = Number(process.env.ENDED_TABLE_MS ?? 5 * 60_000);
+/** before the game starts, a seat whose player left is freed after this */
+const LOBBY_FREE_MS = Number(process.env.LOBBY_FREE_MS ?? 30_000);
+
+function dropTable(t: Table): void {
+  for (const k of [claimTimers, handEndTimers]) {
+    const timer = k.get(t.id);
+    if (timer) clearTimeout(timer);
+    k.delete(t.id);
+  }
+  readyNext.delete(t.id);
+  tables.delete(t.id);
+  store?.remove(t.id);
+}
+
+/** evict tables nobody is using; returns how many were dropped */
+export function sweepTables(now = Date.now()): number {
+  let n = 0;
+  for (const t of [...tables.values()]) {
+    if (t.hasConnectedHuman()) continue;
+    const ended = t.engine?.getState().phase === 'game_end';
+    if (now - t.lastActive > (ended ? ENDED_TABLE_MS : IDLE_TABLE_MS)) {
+      dropTable(t);
+      n++;
+    }
+  }
+  return n;
 }
 
 // ---- per-connection context ----
@@ -153,7 +202,21 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
 };
+
+/**
+ * How long browsers may keep a file: hashed bundles forever, art for a week,
+ * the page itself and version.txt never (so a deploy is picked up at once).
+ */
+function cacheControl(rel: string): string {
+  if (rel.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
+  if (/^\/(tiles|fonts|art)\//.test(rel)) return 'public, max-age=604800';
+  return 'no-cache';
+}
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.txt']);
+/** gzipped bodies, computed once per file (the client dir doesn't change while we run) */
+const gzCache = new Map<string, Buffer>();
 
 async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
@@ -169,13 +232,27 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     const s = await stat(filePath);
     if (s.isDirectory()) throw new Error('dir');
     const body = await readFile(filePath);
-    res.writeHead(200, { 'content-type': MIME[extname(filePath)] ?? 'application/octet-stream' });
+    const ext = extname(filePath);
+    const headers: Record<string, string> = {
+      'content-type': MIME[ext] ?? 'application/octet-stream',
+      'cache-control': cacheControl(rel),
+      vary: 'accept-encoding',
+    };
+    if (COMPRESSIBLE.has(ext) && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
+      let gz = gzCache.get(filePath);
+      if (!gz) gzCache.set(filePath, (gz = gzipSync(body)));
+      headers['content-encoding'] = 'gzip';
+      res.writeHead(200, headers);
+      res.end(gz);
+      return;
+    }
+    res.writeHead(200, headers);
     res.end(body);
   } catch {
     // SPA fallback
     try {
       const body = await readFile(join(CLIENT_DIR, 'index.html'));
-      res.writeHead(200, { 'content-type': MIME['.html']! });
+      res.writeHead(200, { 'content-type': MIME['.html']!, 'cache-control': 'no-cache' });
       res.end(body);
     } catch {
       res.writeHead(404, { 'content-type': 'text/plain' });
@@ -184,7 +261,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
   }
 }
 
-function send(ws: WebSocket, msg: object): void {
+function send(ws: WebSocket, msg: ServerMsg): void {
   try {
     ws.send(JSON.stringify(msg));
   } catch {
@@ -194,8 +271,33 @@ function send(ws: WebSocket, msg: object): void {
 
 /** Attach the game WebSocket server onto an http server. */
 export function attachGameServer(server: ReturnType<typeof createServer>): WebSocketServer {
-  const wss = new WebSocketServer({ server, path: WS_PATH });
+  // small frames only: one oversized message could otherwise exhaust memory
+  const wss = new WebSocketServer({ server, path: WS_PATH, maxPayload: LIMITS.maxPayload });
   wss.on('connection', onConnection);
+  // heartbeat: a phone that sleeps without closing its socket still counts as
+  // connected; a missed pong ends the connection so the table can move on
+  const alive = new WeakMap<WebSocket, boolean>();
+  wss.on('connection', (ws) => {
+    alive.set(ws, true);
+    ws.on('pong', () => alive.set(ws, true));
+  });
+  const beat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (alive.get(ws) === false) {
+        ws.terminate();
+        continue;
+      }
+      alive.set(ws, false);
+      try {
+        ws.ping();
+      } catch {
+        /* closing */
+      }
+    }
+    sweepTables();
+  }, HEARTBEAT_MS);
+  beat.unref();
+  wss.on('close', () => clearInterval(beat));
   return wss;
 }
 
@@ -213,14 +315,18 @@ export function createGameServer() {
 
 function onConnection(ws: WebSocket): void {
   ws.on('message', (data) => {
-    let msg: ClientMsg;
-    try {
-      msg = JSON.parse(data.toString()) as ClientMsg;
-    } catch {
-      send(ws, { t: 'error', msg: 'bad json' });
+    const parsed = parseClientMsg(data.toString());
+    if (!parsed.ok) {
+      send(ws, { t: 'error', msg: parsed.error });
       return;
     }
-    handle(ws, msg);
+    try {
+      handle(ws, parsed.value);
+    } catch (e) {
+      // a bug in one handler must never take every table down with it
+      console.error('handler failed', parsed.value.t, e);
+      send(ws, { t: 'error', msg: 'server error' });
+    }
   });
 
   ws.on('close', () => {
@@ -228,8 +334,18 @@ function onConnection(ws: WebSocket): void {
     if (!ctx) return;
     const t = tables.get(ctx.tableId);
     if (!t) return;
-    t.disconnect(ws);
+    const seat = t.disconnect(ws);
     t.broadcastLobby();
+    // before the game starts, a player who doesn't come back frees the seat
+    if (seat !== null && !t.started) {
+      const token = ctx.token;
+      setTimeout(() => {
+        if (tables.get(t.id) === t && t.freeIfGone(seat, token)) {
+          store?.save(t);
+          t.broadcastLobby();
+        }
+      }, LOBBY_FREE_MS).unref();
+    }
   });
 
   ws.on('error', () => {
@@ -244,18 +360,23 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       return;
 
     case 'join': {
-      if (!msg.table) {
-        send(ws, { t: 'error', msg: 'missing table id' });
+      if (ctxOf.has(ws)) {
+        // one seat per connection: a socket can't take a second seat
+        send(ws, { t: 'error', msg: 'already seated' });
         return;
       }
       const t = getOrCreateTable(msg.table);
-      const res = t.join(msg.name, ws, msg.token);
+      if (t.isBanned(msg.token)) {
+        send(ws, { t: 'closed', reason: 'kicked' });
+        return;
+      }
+      const res = t.join(msg.name, ws, msg.token, msg.seat);
       if (!res) {
-        send(ws, { t: 'error', msg: 'table is full' });
+        send(ws, { t: 'closed', reason: 'full' });
         return;
       }
       ctxOf.set(ws, { tableId: t.id, seat: res.seat, token: res.token });
-      send(ws, { t: 'joined', seat: res.seat, token: res.token, table: t.id });
+      send(ws, { t: 'joined', seat: res.seat, token: res.token, table: t.id, ...(BUILD ? { build: BUILD } : {}) });
       store?.save(t);
       t.broadcastLobby();
       // if the game is already running (reconnect), send the current view
@@ -310,7 +431,27 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         send(ws, { t: 'error', msg: 'only the host can change rules, before start' });
         return;
       }
-      t.rules = { ...t.rules, ...msg.rules };
+      t.rules = { ...t.rules, ...msg.rules }; // already reduced to known keys/values
+      store?.save(t);
+      t.broadcastLobby();
+      return;
+    }
+
+    case 'kick': {
+      const ctx = ctxOf.get(ws);
+      if (!ctx) return;
+      const t = tables.get(ctx.tableId);
+      if (!t) return;
+      if (!t.isHost(ctx.token) || t.started || msg.seat === ctx.seat) {
+        send(ws, { t: 'error', msg: 'only the host can remove a player, before start' });
+        return;
+      }
+      const gone = t.kick(msg.seat);
+      if (gone) {
+        send(gone, { t: 'closed', reason: 'kicked' });
+        ctxOf.delete(gone);
+        gone.close();
+      }
       store?.save(t);
       t.broadcastLobby();
       return;
@@ -352,17 +493,40 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
 }
 
 /** Start listening (used when run directly, not under test). */
-export function start(port = PORT) {
-  // enable durable snapshots and restore any in-progress games
-  store = new Store(process.env.DATA_DIR ?? resolve(here, '../.data'));
-  for (const t of store.loadAll()) {
-    tables.set(t.id, t);
-    console.log(`restored table ${t.id} (${t.started ? 'in progress' : 'lobby'})`);
+/** Restart a restored table's clocks and bots (they don't survive a restart on their own). */
+export function rearm(t: Table): void {
+  if (!t.engine) return;
+  if (t.engine.getState().phase === 'hand_end') scheduleHandAdvance(t);
+  else {
+    scheduleClaimTimer(t);
+    driveBots(t);
   }
-  const { server } = createGameServer();
+}
+
+/** Tell every connected player the server is going down, then exit. */
+function shutdown(wss: WebSocketServer, signal: string): void {
+  console.log(`${signal}: closing ${tables.size} table(s)`);
+  for (const ws of wss.clients) send(ws, { t: 'closed', reason: 'update' });
+  setTimeout(() => process.exit(0), 300).unref();
+}
+
+export function start(port = PORT) {
+  // snapshots are opt-in: on Fly the disk resets with every deploy anyway
+  if (process.env.DATA_DIR) {
+    store = new Store(process.env.DATA_DIR);
+    for (const t of store.loadAll()) {
+      tables.set(t.id, t);
+      rearm(t);
+      console.log(`restored table ${t.id} (${t.started ? 'in progress' : 'lobby'})`);
+    }
+  }
+  process.on('uncaughtException', (e) => console.error('uncaught', e));
+  process.on('unhandledRejection', (e) => console.error('unhandled rejection', e));
+  const { server, wss } = createGameServer();
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => shutdown(wss, sig));
   server.listen(port, () => {
-    console.log(`mahjong server on http://localhost:${port}  (ws ${WS_PATH})`);
-    console.log(`serving client from ${CLIENT_DIR}`);
+    console.log(`mahjong server on http://localhost:${port}  (ws ${WS_PATH})${BUILD ? `  build ${BUILD}` : ''}`);
+    console.log(`serving client from ${CLIENT_DIR}${store ? `; snapshots in ${store.dir}` : ''}`);
   });
   return server;
 }
