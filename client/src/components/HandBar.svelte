@@ -342,8 +342,6 @@
   <!-- transient hints float over the bottom of the mat: they never take tray space -->
   {#if $blockedDiscard != null}
     <div class="toast warn">grouped tiles are kept — hold it, then tap it to free it</div>
-  {:else if $activeGroup != null}
-    <div class="toast">tap tiles to add or remove · tap outside to finish</div>
   {:else if $queuedDiscard != null}
     <div class="toast premove">premove set · pull it out again to cancel</div>
   {/if}
@@ -416,16 +414,13 @@
             </button>
           {/if}
         {:else}
-          <span class="noread">{c.kinds.length === 1 ? 'tap tiles to add' : 'grouped'}</span>
+          {#if c.kinds.length > 1}<span class="noread">grouped</span>{/if}
         {/if}
         {#if $activeGroup === c.g.id}
           <button class="ungroup" aria-label="ungroup" on:click={() => dissolve(c.g.id)}>✕</button>
         {/if}
       </div>
     {/each}
-    {#if !blocked && !chips.length && playing}
-      <span class="idle">tap a tile to find it on the mat · hold to group</span>
-    {/if}
   </div>
 
   <div class="hand" class:editing={$activeGroup != null} style="min-height:{handMinH}px" bind:this={handEl} bind:clientWidth={handW}>
@@ -438,7 +433,6 @@
         class:ge={!t.br && t.e}
         class:gact={!t.br && !!t.g && t.g.id === $activeGroup}
         class:holding={holdingId === t.id}
-        class:spotted={!t.br && t.kind === $spotKind}
         class:joined={$justJoined === t.id}
         class:shake={$blockedDiscard === t.id}
         class:premove={$queuedDiscard === t.id}
@@ -502,12 +496,6 @@
   .strip > :first-child { margin-left: auto; }
   .strip > :last-child { margin-right: auto; }
   .strip > * { flex: none; }
-  .idle {
-    font-size: 11px;
-    font-weight: 600;
-    color: #ffffff45;
-    letter-spacing: 0.2px;
-  }
   /* hints float just above the tray, over the bottom of the mat */
   .toast {
     position: absolute;
@@ -762,26 +750,6 @@
   }
   @keyframes hold {
     to { translate: 0 2px; scale: 0.92; }
-  }
-  /* the tapped tile itself: a small marker over it (its copies glow on the mat) */
-  .slot.spotted::before {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: -7px;
-    width: 6px;
-    height: 6px;
-    margin-left: -3px;
-    border-radius: 50%;
-    background: #ffe066;
-    box-shadow: 0 0 6px #ffe066;
-    pointer-events: none;
-  }
-  .slot.drawn.spotted::before {
-    left: 50%;
-    top: -7px;
-    bottom: auto;
-    width: 6px;
   }
 
   /* ---- groups ---- */
