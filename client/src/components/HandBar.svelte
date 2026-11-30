@@ -269,6 +269,14 @@
   }
 
   $: isMyTurn = view.sub === 'action' && view.turn === view.you;
+  // right after a call some tiles can't be discarded (kuikae): grey them out
+  $: undiscardable = new Set(
+    isMyTurn && !view.seats[view.you]?.riichi
+      ? (view.seats[view.you]?.hand ?? [])
+          .map((t) => t.id)
+          .filter((id) => !view.legal.some((a) => a.type === 'discard' && (a as any).tileId === id))
+      : [],
+  );
   $: canTsumo = view.legal.some((a) => a.type === 'tsumo');
   $: riichiTiles = new Set(
     view.legal.filter((a) => a.type === 'discard' && a.riichi).map((a: any) => a.tileId),
@@ -434,6 +442,7 @@
         class:trash={!t.br && t.g?.id === TRASH}
         class:dragging={dragId === t.id}
         class:armed={dragId === t.id && overMat && isMyTurn}
+        class:nodisc={!t.br && undiscardable.has(t.id)}
         data-tid={t.br ? undefined : t.id}
         style="{!t.br && t.g ? `--gc:${t.g.color};` : ''}{dragId === t.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}"
         animate:slide
@@ -507,6 +516,9 @@
   /* sheen on the lacquer (and the your-turn glow): behind the tiles */
   .handbar {
     isolation: isolate;
+    /* the isolated tray must stack above the mat: its call buttons and hints
+       float up over the board and have to stay tappable */
+    z-index: 5;
   }
   .handbar::before {
     content: '';
@@ -935,6 +947,10 @@
       drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
   }
 
+  /* can't be discarded right now (kuikae after a call) */
+  .slot.nodisc :global(.tile) {
+    filter: grayscale(0.7) brightness(0.72);
+  }
   .drawn {
     margin-left: 10px;
     position: relative;

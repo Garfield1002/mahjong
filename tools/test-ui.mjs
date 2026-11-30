@@ -64,14 +64,19 @@ if (drew) {
 //    full hand completes. assert no crash, calls resolve, hands advance, result shows.
 await enableAutos(['win', 'auto']); // not pass → claim windows appear for us
 async function dragDiscard() {
-  if ((await handCount()) === 0) return;
-  const handBox = await page.locator('.hand').boundingBox();
-  const tb = await page.locator('.hand .slot').first().boundingBox().catch(() => null);
-  if (!handBox || !tb) return;
-  const cx = tb.x + tb.width / 2, cy = tb.y + tb.height / 2, ty = handBox.y - 120;
-  await page.mouse.move(cx, cy); await page.mouse.down();
-  for (let s = 1; s <= 12; s++) await page.mouse.move(cx, cy + ((ty - cy) * s) / 12);
-  await page.mouse.up();
+  // after a call some tiles are kuikae-banned: try tiles left to right until one goes
+  const n = await handCount();
+  for (let i = 0; i < n; i++) {
+    const handBox = await page.locator('.hand').boundingBox();
+    const tb = await page.locator('.hand .slot').nth(i).boundingBox().catch(() => null);
+    if (!handBox || !tb) return;
+    const cx = tb.x + tb.width / 2, cy = tb.y + tb.height / 2, ty = handBox.y - 120;
+    await page.mouse.move(cx, cy); await page.mouse.down();
+    for (let s = 1; s <= 12; s++) await page.mouse.move(cx, cy + ((ty - cy) * s) / 12);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    if ((await handCount()) < n) return;
+  }
 }
 let rounds = new Set(), claimsClicked = 0, claimErrors = 0, wins = 0, nexts = 0, callVerified = false;
 const t0 = Date.now();
@@ -87,7 +92,7 @@ while (Date.now() - t0 < 70000 && errors.length === 0) {
   if (info.round) rounds.add(info.round);
   if (info.claim) {
     if (!callVerified && info.hasCall) {
-      await page.locator('.call:not(.pass)').first().click().catch(() => { claimErrors++; });
+      await page.locator('.call:not(.pass)').first().click().catch((e) => { claimErrors++; console.log('CLAIM ERR', String(e).slice(0, 600)); });
       callVerified = true; claimsClicked++;
       await page.waitForTimeout(250);
       await dragDiscard(); // after an open call the player must discard manually
