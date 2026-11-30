@@ -31,6 +31,8 @@
   $: h = size * (4 / 3); // native tile art is 3:4
   $: src = back ? '/tiles/back.png' : tileSrc(kind, red);
   // easter egg: red fives and the current dora catch the light
+  // each holo tile glints on its own beat, not in lockstep
+  const glintDelay = new URLSearchParams(location.search).has('glint0') ? '0' : (Math.random() * 4).toFixed(2);
   $: holo = !back && ((red && kind < 27 && kind % 9 === 4) || $doraKinds.has(kind));
 </script>
 
@@ -42,7 +44,7 @@
   class:back
   class:spot={!back && $spotKind === kind}
   class:holo
-  style="--mask:url({src});width:{size}px;height:{h}px;transform:rotate({rotate}deg) translateY({selected ? -10 : 0}px);"
+  style="--mask:url({src});--gd:{glintDelay}s;width:{size}px;height:{h}px;transform:rotate({rotate}deg) translateY({selected ? -10 : 0}px);"
   disabled={!clickable}
   on:click={() => dispatch('click')}
   aria-label={back ? 'hidden tile' : f.main + f.sub}
@@ -84,12 +86,16 @@
     cursor: default;
   }
 
-  /* holographic sheen, clipped to the tile's own silhouette: a pastel rainbow
-     tint (multiply, so it shows on the white face) drifts across, with a
-     clear band in it that reads as a passing glint */
+  /* holographic foil, clipped to the tile's own silhouette:
+     - ::before: fine rainbow bands (multiply, so they show on the white face)
+       drifting slowly, like foil catching coloured light;
+     - ::after: a sharp white glint that sweeps across every few seconds.
+     Shine is contrast: the tint darkens the face slightly so the glint can
+     read as brighter than the tile. Each tile's glint has its own delay. */
   .tile.holo {
     position: relative;
   }
+  .tile.holo::before,
   .tile.holo::after {
     content: '';
     position: absolute;
@@ -97,35 +103,60 @@
     pointer-events: none;
     -webkit-mask: var(--mask) center / 100% 100% no-repeat;
     mask: var(--mask) center / 100% 100% no-repeat;
-    background: linear-gradient(
-      120deg,
-      #ffc2e8 0%,
-      #ffe7b0 14%,
-      #c4ffd9 28%,
-      #fff 36%,
-      #b8ecff 44%,
-      #dcc4ff 58%,
-      #ffc2e8 72%,
-      #ffe7b0 86%,
-      #c4ffd9 100%
-    );
-    background-size: 300% 300%;
-    mix-blend-mode: multiply;
-    opacity: 0.6;
-    animation: holo 5s ease-in-out infinite alternate;
   }
-  @keyframes holo {
-    from {
-      background-position: 0% 0%;
-    }
-    to {
-      background-position: 100% 100%;
-    }
+  .tile.holo::before {
+    background: repeating-linear-gradient(
+      115deg,
+      #ff9fd8 0%,
+      #ffd88a 4%,
+      #9dffc4 8%,
+      #8fdcff 12%,
+      #c6a6ff 16%,
+      #ff9fd8 20%
+    );
+    background-size: 400% 400%;
+    mix-blend-mode: multiply;
+    opacity: 0.42;
+    /* the img's drop-shadow filter stacks it like a positioned element, so
+       both layers need an explicit order above it */
+    z-index: 1;
+    animation: foil 6s ease-in-out infinite alternate;
+  }
+  .tile.holo::after {
+    background: linear-gradient(
+      115deg,
+      transparent 34%,
+      rgba(255, 255, 255, 0.7) 43%,
+      #fff 48%,
+      #fff 52%,
+      rgba(255, 255, 255, 0.7) 57%,
+      transparent 66%
+    );
+    background-size: 300% 100%;
+    background-repeat: no-repeat;
+    background-position: 150% 0;
+    z-index: 2;
+    /* overlay: the face flashes white but dark print stays readable */
+    mix-blend-mode: overlay;
+    animation: glint 4s var(--gd, 0s) ease-in-out infinite;
+  }
+  @keyframes foil {
+    from { background-position: 0% 0%; }
+    to { background-position: 100% 100%; }
+  }
+  /* idle off-tile, then one quick pass left to right */
+  @keyframes glint {
+    0%, 58% { background-position: 150% 0; }
+    90%, 100% { background-position: -50% 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .tile.holo::after {
+    .tile.holo::before {
       animation: none;
       background-position: 50% 50%;
+    }
+    .tile.holo::after {
+      animation: none;
+      opacity: 0;
     }
   }
 </style>
