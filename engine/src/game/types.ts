@@ -72,6 +72,11 @@ export interface HandState {
   pendingAbort: string | null;
   /** kinds the caller may not discard right after a pon/chi (kuikae / swap-calling) */
   kuikae?: number[];
+  /**
+   * pao (liability): per seat, the seat that fed the call completing its big
+   * three dragons or big four winds; that seat pays for the yakuman
+   */
+  pao?: (number | null)[];
 }
 
 export interface ClaimState {
@@ -110,6 +115,8 @@ export interface HandResult {
   wins: WinInfo[];
   /** exhaustive-draw tenpai seats */
   tenpai?: number[];
+  /** exhaustive draw: seats that made nagashi mangan (paid instead of tenpai payments) */
+  nagashi?: number[];
   /** exhaustive draw: the tenpai hands, shown face up */
   tenpaiHands?: { seat: number; concealed: { kind: number; red: boolean }[]; melds: CalledMeld[] }[];
   /** per-seat score delta applied by this hand */

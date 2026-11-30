@@ -39,26 +39,28 @@
       leave 0.3s 2s ease-in forwards;
   }
   /* each side enters from its own edge of the table */
+  /* positions follow the board (Table publishes its top and height): the top
+     banner over the top pond, the side ones below the centre plate */
   .slip.top {
-    top: 13%;
+    top: calc(var(--board-top, 0px) + var(--board-h, 600px) * 0.08);
     left: 50%;
     --from: translate(-50%, -40px);
     --at: translate(-50%, 0) rotate(-2deg);
   }
   .slip.left {
-    top: 33%;
+    top: calc(var(--board-top, 0px) + var(--board-h, 600px) * 0.7);
     left: 10px;
     --from: translate(-60px, 0);
     --at: translate(0, 0) rotate(-3deg);
   }
   .slip.right {
-    top: 52%;
+    top: calc(var(--board-top, 0px) + var(--board-h, 600px) * 0.8);
     right: 10px;
     --from: translate(60px, 0);
     --at: translate(0, 0) rotate(3deg);
   }
   .slip.you {
-    bottom: 250px;
+    bottom: calc(var(--tray-h, 250px) + 12px);
     left: 50%;
     --from: translate(-50%, 40px);
     --at: translate(-50%, 0) rotate(-2deg);

@@ -153,8 +153,13 @@
   // as the hand count changes
   const COLS = 7;
   let handW = 0;
+  let viewH = 844;
+  // seven per row must always fit the width (else the browser wraps a row:
+  // a 3rd row grows the tray), and on short phones the two rows stay small
+  // enough to leave the mat room: tiles take at most ~36% of the height
+  $: byHeight = Math.floor((viewH * 0.36 - 46 - 34 - 40) / (2 * (4 / 3)));
   $: handSize = handW
-    ? Math.max(40, Math.min(56, Math.floor((handW - (COLS - 1) * 4 - 20) / COLS)))
+    ? Math.max(28, Math.min(56, byHeight, Math.floor((handW - (COLS - 1) * 4 - 30) / COLS)))
     : 46;
 
   // drag a tile out onto the mat (any direction) to discard it; the tile follows
@@ -339,6 +344,9 @@
   }
   $: passMs = pass.ms;
   $: amAway = $away.includes(view.you);
+  // the tray's height, for things that must float just above it (own call banner)
+  let trayH = 0;
+  $: if (typeof document !== 'undefined' && trayH) document.documentElement.style.setProperty('--tray-h', `${trayH}px`);
   const KANJI: Record<string, string> = { pon: '碰', chi: '吃', daiminkan: '槓', ron: '栄和' };
   function doClaim(a: Action) {
     claimActed = true;
@@ -379,7 +387,7 @@
   }
 </script>
 
-<div class="handbar" class:myturn={isMyTurn && playing}>
+<div class="handbar" class:myturn={isMyTurn && playing} bind:clientHeight={trayH}>
   {#if showCalls}
     <!-- pick the exact meld to call -->
     <div class="calls">
@@ -542,7 +550,7 @@
   </div>
 </div>
 
-<svelte:window on:pointerdown={outside} />
+<svelte:window on:pointerdown={outside} bind:innerHeight={viewH} />
 
 <style>
   /* the tray: everything under the mat. Every row in it has a fixed height, so
@@ -676,7 +684,9 @@
     max-width: calc(100vw - 16px);
   }
   .toast {
-    white-space: nowrap;
+    white-space: normal;
+    text-align: center;
+    max-width: calc(100vw - 24px);
     padding: 5px 12px;
     border-radius: 999px;
     background: #0b1512e6;

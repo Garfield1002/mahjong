@@ -263,8 +263,9 @@ describe('re-review: ghosts and stalls', () => {
     b.ws.close();
   });
 
-  it('a claim that times out on the last discard still arms the result screen', () => {
-    // find a deal where a claim window is open on the last tile, with tsumogiri play
+  it('a claim that times out and ends the hand still arms the result screen', () => {
+    // play to any claim window, then make it the last tile: the timed-out
+    // passes end the hand (exhaustive draw) from inside expireClaims
     for (let n = 0; n < 60; n++) {
       const t = new Table(`last${n}`);
       t.seed = `f-${n}`;
@@ -275,25 +276,22 @@ describe('re-review: ghosts and stalls', () => {
         const st = t.engine!.getState();
         if (st.phase !== 'playing') break;
         if (st.hand.sub === 'claim') {
-          if (t.engine!.wallRemaining() === 0) {
-            expireClaims(t);
-            expect(t.engine!.getState().phase).toBe('hand_end');
-            expect(handEndArmed(t)).toBe(true);
-            tables.delete(t.id);
-            return;
-          }
-          t.autoPassClaims();
-          continue;
+          const w = (t.engine as any).wall;
+          w.drawPos = w.liveEnd; // nothing left to draw
+          expireClaims(t);
+          expect(t.engine!.getState().phase).toBe('hand_end');
+          expect(handEndArmed(t)).toBe(true);
+          tables.delete(t.id);
+          return;
         }
         const s = st.hand.turn;
         const legal = t.engine!.legalActions(s);
-        const win = legal.find((a) => a.type === 'tsumo');
-        if (win) break; // not the case we want
+        if (legal.some((a) => a.type === 'tsumo')) break;
         t.applyAction(s, legal.find((a) => a.type === 'discard')!);
       }
       tables.delete(t.id);
     }
-    throw new Error('no deal with a claim on the last discard');
+    throw new Error('no claim window found');
   });
 
   it('a lobby seat freed only after a full grace period since the LAST drop', () => {

@@ -73,3 +73,11 @@ describe('fast shantenStandard', () => {
     }
   });
 });
+
+describe('isTenpai (karaten)', () => {
+  it('a wait only on the 5th copy of a kind you hold all 4 of is noten', async () => {
+    const { isTenpai } = await import('./shanten.js');
+    expect(isTenpai(parseHand('1111m234p567p789s').counts, 0)).toBe(false);
+    expect(isTenpai(parseHand('1112m234p567p789s').counts, 0)).toBe(true);
+  });
+});

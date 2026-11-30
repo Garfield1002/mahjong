@@ -82,3 +82,141 @@ describe('seven pairs', () => {
     expect(r.yaku.map((y) => y.name)).toContain('Tsuuiisou');
   });
 });
+
+describe('end of the match (Tenhou)', () => {
+  /** finish a hand at `wind`/`kyoku` with the given scores and result, then advance */
+  function afterHand(wind: number, kyoku: number, dealer: number, scores: number[], result: any) {
+    const e: any = GameEngine.newGame('end');
+    Object.assign(e.state, { roundWind: wind, kyoku, dealer, scores, phase: 'hand_end' });
+    e.state.lastResult = { deltas: [0, 0, 0, 0], wins: [], ...result };
+    e.advanceHand();
+    return e.state;
+  }
+  const draw = (tenpai: number[], renchan: boolean) => ({ type: 'draw', tenpai, renchan });
+
+  it('South 4 with nobody at 30 000 goes on into West', () => {
+    const s = afterHand(28, 4, 3, [26000, 25000, 25000, 24000], draw([], false));
+    expect(s.phase).toBe('playing');
+    expect(s.roundWind).toBe(29);
+  });
+  it('South 4 ends when someone has 30 000', () => {
+    expect(afterHand(28, 4, 3, [31000, 25000, 20000, 24000], draw([], false)).phase).toBe('game_end');
+  });
+  it('West is sudden death: the first hand someone reaches 30 000 ends it', () => {
+    expect(afterHand(29, 1, 0, [26000, 31000, 20000, 23000], draw([], false)).phase).toBe('game_end');
+    expect(afterHand(29, 1, 0, [26000, 29000, 20000, 25000], draw([], false)).phase).toBe('playing');
+  });
+  it('West 4 ends the match even with nobody at 30 000', () => {
+    expect(afterHand(29, 4, 3, [26000, 29000, 20000, 25000], draw([], false)).phase).toBe('game_end');
+  });
+  it('tenpai-yame: the all-last dealer, tenpai and first, stops', () => {
+    expect(afterHand(28, 4, 3, [20000, 25000, 20000, 35000], draw([3], true)).phase).toBe('game_end');
+  });
+  it('agari-yame needs the dealer outright first (a tie goes to the earlier seat)', () => {
+    expect(afterHand(28, 4, 3, [35000, 25000, 5000, 35000], { type: 'win', renchan: true }).phase).toBe('playing');
+    expect(afterHand(28, 4, 3, [34000, 25000, 5000, 36000], { type: 'win', renchan: true }).phase).toBe('game_end');
+  });
+});
+
+describe('calls and kans', () => {
+  it('nobody can call the last discard of the hand (only ron)', () => {
+    const e: any = GameEngine.newGame('t3');
+    rig(e, ['111z222z333z444z55z', '46m1p4p7p1s4s7s2z5z6z7z9m', '1m4m7m1p4p7p1s4s7s9p9s9m3z', '1m4m7m1p4p7p1s4s7s9p9s9m3z']);
+    const h = e.state.hand;
+    h.hands[0][0] = { id: 5555, kind: 4, red: false };
+    e.wall.drawPos = e.wall.liveEnd; // that was the last live tile
+    step(e, { type: 'discard', seat: 0, tileId: 5555 });
+    expect(e.legalActions(1).map((a: any) => a.type)).not.toContain('chi');
+  });
+
+  it('no kan right after a pon: the caller discards first', () => {
+    const e: any = GameEngine.newGame('t7');
+    rig(e, ['123m456m789m123p5p5z', '5z5z7z7z7z7z1s2s3s4s6s8s9s', JUNK, JUNK]);
+    const h = e.state.hand;
+    const haku = h.hands[0].find((t: any) => t.kind === 31);
+    h.drawn = haku;
+    step(e, { type: 'discard', seat: 0, tileId: haku.id });
+    for (const s of e.pendingClaimants()) step(e, s === 1 ? { type: 'pon', seat: 1 } : { type: 'pass', seat: s });
+    expect(e.state.hand.melds[1]).toHaveLength(1);
+    const types = e.legalActions(1).map((a: any) => a.type);
+    expect(types).toContain('discard');
+    expect(types).not.toContain('ankan');
+  });
+
+  it('in riichi, an ankan of the drawn tile is allowed only if the waits stay the same', () => {
+    const ok: any = GameEngine.newGame('t4');
+    rig(ok, ['111m456m789m123p5p', JUNK, JUNK, JUNK].map((x, i) => (i === 0 ? x + '1m' : x)));
+    ok.state.hand.riichi[0] = true;
+    ok.state.hand.drawn = ok.state.hand.hands[0].filter((t: any) => t.kind === 0)[3];
+    expect(ok.legalActions(0).some((a: any) => a.type === 'ankan' && a.kind === 0)).toBe(true);
+    // 111m23m: waits 1m/4m — a kan of 1m would leave only 4m: not allowed
+    const no: any = GameEngine.newGame('t4b');
+    rig(no, ['111m23m456p789p55s1m', JUNK, JUNK, JUNK]);
+    no.state.hand.riichi[0] = true;
+    no.state.hand.drawn = no.state.hand.hands[0].filter((t: any) => t.kind === 0)[3];
+    expect(no.legalActions(0).some((a: any) => a.type === 'ankan')).toBe(false);
+  });
+
+  it('a complete kokushi can rob a closed kan', () => {
+    const e: any = GameEngine.newGame('t5');
+    rig(e, ['111z456m789m123p5p1z', '19m19p19s2z3z4z5z6z7z9m', JUNK, '2468m2468p2468s3s']);
+    step(e, { type: 'ankan', seat: 0, kind: 27 });
+    expect(e.state.hand.sub).toBe('claim');
+    expect(e.pendingClaimants()).toContain(1);
+    const ev = step(e, { type: 'ron', seat: 1 });
+    const win = ev.find((x: any) => x.type === 'hand_end').result.wins[0];
+    expect(win.seat).toBe(1);
+    expect(win.score.yakuman).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('exhaustive draw', () => {
+  it('nagashi mangan: all-terminal/honor discards, none called, is paid as a mangan tsumo', () => {
+    const e: any = GameEngine.newGame('naga');
+    const d = (kinds: number[]) => kinds.map((kind) => ({ kind, red: false, tsumogiri: true, riichi: false }));
+    const h = e.state.hand;
+    h.discards = [d([4, 5, 13]), d([0, 8, 27, 33, 9, 17]), d([4, 13, 22]), d([5, 14, 23])];
+    rig(e, [JUNK + '9s', JUNK, JUNK, JUNK]);
+    h.discards = [d([4, 5, 13]), d([0, 8, 27, 33, 9, 17]), d([4, 13, 22]), d([5, 14, 23])];
+    const ev = e.exhaustiveDraw();
+    const r = ev.find((x: any) => x.type === 'hand_end').result;
+    expect(r.nagashi).toEqual([1]);
+    expect(r.deltas[1]).toBe(8000); // dealer pays 4000, the others 2000 each
+    expect(r.deltas[0]).toBe(-4000);
+  });
+});
+
+describe('pao (liability)', () => {
+  /** seat 0 (dealer) holds three dragon pons, the third fed by seat 2 */
+  function daisangen(seed: string) {
+    const e: any = GameEngine.newGame(seed);
+    rig(e, ['123m55p', '2468m2468p2468s1s', '2468m2468p2468s1s', '2468m2468p2468s1s']);
+    const h = e.state.hand;
+    h.melds[0] = [31, 32, 33].map((k) => ({ type: 'pon', tiles: [k, k, k], low: k, from: 2, takenKind: k }));
+    h.pao = [2, null, null, null];
+    return e;
+  }
+
+  it('tsumo: the liable seat pays the whole yakuman', () => {
+    const e = daisangen('pao1');
+    const ev = step(e, { type: 'tsumo', seat: 0 });
+    const r = ev.find((x: any) => x.type === 'hand_end').result;
+    expect(r.wins[0].score.yaku.map((y: any) => y.name)).toContain('Daisangen');
+    expect(r.deltas).toEqual([48000, 0, -48000, 0]);
+  });
+
+  it('ron off someone else: they split it with the liable seat', () => {
+    const e = daisangen('pao2');
+    const h = e.state.hand;
+    h.hands[0] = T('123m5p');
+    h.drawn = null;
+    h.turn = 1;
+    h.hands[1] = T('5p2468m2468p2468s');
+    h.drawn = h.hands[1][0];
+    step(e, { type: 'discard', seat: 1, tileId: h.hands[1][0].id });
+    let ev = step(e, { type: 'ron', seat: 0 });
+    for (const s of e.pendingClaimants()) ev = step(e, { type: 'pass', seat: s }); // someone could chi it
+    const r = ev.find((x: any) => x.type === 'hand_end').result;
+    expect(r.deltas).toEqual([48000, -24000, -24000, 0]);
+  });
+});

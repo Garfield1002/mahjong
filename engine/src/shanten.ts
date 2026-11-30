@@ -235,6 +235,25 @@ export function shanten(counts: number[], melds = 0): number {
   return best;
 }
 
+/**
+ * Tenpai under Tenhou rules: some tile kind completes the hand AND that tile
+ * can exist — a "wait" on the 5th copy of a kind you hold all 4 of (e.g.
+ * 1111m waiting on 1m) is karaten, which counts as noten. (Shanten alone
+ * would call that hand tenpai.)
+ */
+export function isTenpai(counts: number[], melds = 0): boolean {
+  if (shanten(counts, melds) !== 0) return false;
+  const c = counts.slice();
+  for (let k = 0; k < 34; k++) {
+    if (c[k]! >= 4) continue;
+    c[k]!++;
+    const done = isAgari(c, melds);
+    c[k]!--;
+    if (done) return true;
+  }
+  return false;
+}
+
 /** True when the given concealed counts (+ melds) form a complete winning hand. */
 export function isAgari(counts: number[], melds = 0): boolean {
   return shanten(counts, melds) === -1;

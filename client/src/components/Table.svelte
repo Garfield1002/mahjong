@@ -34,15 +34,30 @@
   // a short board the rectangles aren't full width — the height is the limit.
   let boardW = 0;
   let boardH = 0;
+  let boardEl: HTMLElement;
+  // where the board is on screen, for overlays that float over it (call banners)
+  $: if (boardEl && boardH && typeof document !== 'undefined') {
+    const r = boardEl.getBoundingClientRect();
+    document.documentElement.style.setProperty('--board-top', `${Math.round(r.top)}px`);
+    document.documentElement.style.setProperty('--board-h', `${Math.round(r.height)}px`);
+  }
   const HUB_W = 150; // keep in sync with .hub width
   // Discard tile size — smaller than the hand so a full pond fits the frame.
-  $: PT = z(15);
+  // On a short board (small phones) the side bars get short: shrink the tiles
+  // so a line of 6 discards plus melds still fits instead of being cut off.
+  $: HM15 = Math.max(z(40), Math.min(Math.round(z(15) * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
+  $: fitLen = Math.min(boardW - 28, boardH - 2 * HM15 - z(40));
+  $: PT = boardH ? Math.max(10, Math.min(z(15), Math.floor((fitLen - 38) / 12))) : z(15);
   // Thickness holds 3 rows of discards, but is CAPPED so the two side bars plus
   // the hub always fit the board width — the sides can never reach the centre.
   $: HM = Math.max(z(40), Math.min(Math.round(PT * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
   // Length is capped by board width (top/bottom) and board height (side bars),
   // with margins so the rectangles breathe.
-  $: wm = Math.max(z(140), Math.min(boardW - 28, boardH - 2 * HM - z(40)));
+  $: wm = Math.max(Math.min(z(140), boardW - 28), Math.min(boardW - 28, boardH - 2 * HM - z(40)));
+  // the centre plate scales down to the space left inside the four bars
+  $: hubScale = boardH
+    ? Math.max(0.6, Math.min(1, (boardW - 2 * HM - 24) / HUB_W, (boardH - 2 * HM - 24) / 200))
+    : 1;
 
 
   $: you = view.you;
@@ -121,7 +136,7 @@
 </script>
 
 <div class="wrap">
-  <div class="board" class:late class:final class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH}>
+  <div class="board" class:late class:final class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH} bind:this={boardEl}>
     <MatArt />
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
@@ -129,12 +144,12 @@
       <img class="enso" src="/art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
-      <div class="area you"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={z(90)} /></div>
-      <div class="area top"><Pond discards={seatOf(top).discards} size={PT} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={z(90)} /></div>
-      <div class="area left"><Pond discards={seatOf(left).discards} size={PT} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={z(90)} /></div>
-      <div class="area right"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={z(90)} /></div>
+      <div class="area you"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area top"><Pond discards={seatOf(top).discards} size={PT} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area left"><Pond discards={seatOf(left).discards} size={PT} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area right"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
 
-      <div class="hub">
+      <div class="hub" style="scale:{hubScale}">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
           <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
@@ -297,6 +312,9 @@
               <h2 class="serif">{r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
             </div>
             {#if r.type === 'draw'}
+              {#if r.nagashi?.length}
+                <div class="nagashi"><b>Nagashi mangan</b> · {r.nagashi.map((x) => seatOf(x).name).join(', ')}</div>
+              {/if}
               {#if r.tenpaiHands?.length}
                 <!-- the tenpai hands, face up -->
                 {#each r.tenpaiHands as th}
@@ -813,14 +831,39 @@
     opacity: 0.1;
   }
 
+  /* centred when it fits, scrollable when the card is taller than the screen */
   .overlay {
     position: fixed;
     inset: 0;
     background: #0b0907ee;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
     padding: 20px;
     z-index: 20;
+  }
+  .overlay > .panel {
+    margin: auto;
+  }
+  @media (max-width: 360px) {
+    .overlay {
+      padding: 44px 10px 16px; /* room for the seal hanging off the card */
+    }
+    .panel {
+      padding: 18px 14px;
+    }
+    .hero {
+      font-size: 44px;
+      flex-wrap: wrap;
+    }
+    .lseal {
+      position: static;
+      transform: none;
+      margin-left: auto;
+    }
+    .deltas {
+      grid-template-columns: 1fr;
+    }
   }
   .panel {
     border-radius: 18px;
@@ -1015,6 +1058,8 @@
     to { transform: scale(1); opacity: 1; }
   }
   .tenpai { color: var(--muted); margin-top: 8px; }
+  .nagashi { margin-top: 8px; font-size: 14px; }
+  .nagashi b { font-family: var(--serif); color: var(--gold); }
   .dlabel.ura { margin-left: 10px; }
   /* the total's parts, under the big number */
   .parts {

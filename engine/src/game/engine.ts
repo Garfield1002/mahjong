@@ -14,10 +14,10 @@
  */
 
 import { Wall, type WallTile } from '../wall.js';
-import { countsOf, isSuited, isWind, rankOf, YAOCHUU_KINDS } from '../tiles.js';
-import { isAgari, shanten } from '../shanten.js';
+import { countsOf, isSuited, isWind, isYaochuu, rankOf, YAOCHUU_KINDS } from '../tiles.js';
+import { isAgari, isTenpai, shanten, shantenKokushi } from '../shanten.js';
 import { scoreHand } from '../score.js';
-import type { CalledMeld, ScoreInput } from '../types.js';
+import type { CalledMeld, ScoreInput, ScoreResult } from '../types.js';
 import {
   type RuleConfig,
   type GameState,
@@ -123,6 +123,7 @@ export class GameEngine {
     s.phase = 'playing';
     this.pendingRiichi = null;
     this.pendingKakan = null;
+    this.pendingAnkan = null;
     const events: GameEvent[] = [
       {
         type: 'hand_start',
@@ -161,6 +162,28 @@ export class GameEngine {
   }
 
   /** Can `seat` declare riichi by discarding `tileId`? (menzen, tenpai after, funded, tiles left) */
+  /** in riichi: would an ankan of `kind` (just drawn) leave the waits unchanged? */
+  private riichiKanKeepsWaits(seat: number, kind: number): boolean {
+    const h = this.state.hand;
+    const melds = h.melds[seat]!.length;
+    const before = countsOf(h.hands[seat]!.map((t) => t.kind));
+    before[kind]!--; // the hand as it stood when riichi was declared
+    const after = before.slice();
+    after[kind] = 0; // the four go into the kan
+    const waits = (c: number[], m: number) => {
+      const out: number[] = [];
+      for (let k = 0; k < 34; k++) {
+        if (c[k]! >= 4) continue;
+        c[k]!++;
+        if (isAgari(c, m)) out.push(k);
+        c[k]!--;
+      }
+      return out.join(',');
+    };
+    const w = waits(before, melds);
+    return w !== '' && w === waits(after, melds + 1);
+  }
+
   private canDeclareRiichi(seat: number, tileId: number): boolean {
     const s = this.state;
     const h = s.hand;
@@ -172,7 +195,7 @@ export class GameEngine {
     const tile = h.hands[seat]!.find((t) => t.id === tileId);
     if (!tile) return false;
     counts[tile.kind]!--;
-    return shanten(counts, h.melds[seat]!.length) === 0;
+    return isTenpai(counts, h.melds[seat]!.length); // karaten can't riichi
   }
 
   // ---- public API ----
@@ -269,14 +292,19 @@ export class GameEngine {
           out.push({ type: 'discard', seat, tileId: t.id, ...(canRiichi ? { riichi: true } : {}) });
         }
       }
-      // ankan
-      if (this.canKan() && !h.riichi[seat]) {
-        for (let k = 0; k < 34; k++) {
-          if (counts[k]! === 4) out.push({ type: 'ankan', seat, kind: k });
-        }
-        // kakan (upgrade existing pon)
-        for (const m of h.melds[seat]!) {
-          if (m.type === 'pon' && counts[m.low]! >= 1) out.push({ type: 'kakan', seat, kind: m.low });
+      // kans: only with a drawn tile in hand (right after a pon/chi the caller
+      // must discard first), and in riichi only an ankan of the tile just drawn
+      // that leaves the waits exactly as they were (Tenhou)
+      if (this.canKan() && h.drawn) {
+        if (!h.riichi[seat]) {
+          for (let k = 0; k < 34; k++) {
+            if (counts[k]! === 4) out.push({ type: 'ankan', seat, kind: k });
+          }
+          for (const m of h.melds[seat]!) {
+            if (m.type === 'pon' && counts[m.low]! >= 1) out.push({ type: 'kakan', seat, kind: m.low });
+          }
+        } else if (counts[h.drawn.kind]! === 4 && this.riichiKanKeepsWaits(seat, h.drawn.kind)) {
+          out.push({ type: 'ankan', seat, kind: h.drawn.kind });
         }
       }
     } else if (h.sub === 'claim' && h.claims?.eligible.has(seat) && !h.claims.responses.has(seat)) {
@@ -463,14 +491,21 @@ export class GameEngine {
 
     if (rons.length >= 3) {
       this.pendingKakan = null;
+      this.pendingAnkan = null;
       return this.endHand(this.abortResult('triple ron'));
     }
     if (rons.length >= 1) {
       const res = this.ronResult(rons, claims.tile, claims.from);
       this.pendingKakan = null;
+      this.pendingAnkan = null;
       return this.endHand(res);
     }
 
+    // a kokushi window on a closed kan that nobody took: complete the kan
+    if (this.pendingAnkan) {
+      const { seat, kind } = this.pendingAnkan;
+      return this.completeAnkan(seat, kind);
+    }
     // a chankan window that nobody robbed: complete the kan
     if (this.pendingKakan) {
       const { seat, kind } = this.pendingKakan;
@@ -579,6 +614,16 @@ export class GameEngine {
     }
     h.melds[seat]!.push(meld);
     if (caller.type === 'daiminkan') this.checkSuukaikan();
+    // pao: this call completed the 3rd dragon set / 4th wind set
+    if (caller.type !== 'chi') {
+      const sets = (pred: (k: number) => boolean) => h.melds[seat]!.filter((m) => m.type !== 'chi' && pred(m.low)).length;
+      const dragon = (k: number) => k >= 31;
+      const wind = (k: number) => k >= 27 && k <= 30;
+      if ((dragon(tile.kind) && sets(dragon) === 3) || (wind(tile.kind) && sets(wind) === 4)) {
+        h.pao ??= [null, null, null, null];
+        h.pao[seat] = from;
+      }
+    }
     h.claims = null;
     h.lastDiscard = null;
     sortHand(hand);
@@ -616,7 +661,30 @@ export class GameEngine {
     const hand = h.hands[seat]!;
     const ids = hand.filter((t) => t.kind === kind);
     if (ids.length < 4) throw new Error('no ankan available');
-    const used = ids.slice(0, 4);
+    // a closed kan can be robbed only by a complete kokushi (Tenhou)
+    const robbers = SEATS.filter((o) => {
+      if (o === seat) return false;
+      const c = countsOf(h.hands[o]!.map((t) => t.kind));
+      c[kind]!++;
+      return shantenKokushi(c) === -1 && this.canWin(o, kind, false, true);
+    });
+    if (robbers.length > 0) {
+      const eligible = new Map<number, ClaimKind[]>();
+      for (const o of robbers) eligible.set(o, ['ron']);
+      h.sub = 'claim';
+      h.claims = { eligible, responses: new Map(), tile: ids[0]!, from: seat };
+      this.pendingAnkan = { seat, kind };
+      return [{ type: 'call', seat, kind: 'ankan', tile: ids[0]! }];
+    }
+    return this.completeAnkan(seat, kind);
+  }
+
+  private pendingAnkan: { seat: number; kind: number } | null = null;
+
+  private completeAnkan(seat: number, kind: number): GameEvent[] {
+    const h = this.state.hand;
+    const hand = h.hands[seat]!;
+    const used = hand.filter((t) => t.kind === kind).slice(0, 4);
     for (const t of used) hand.splice(hand.indexOf(t), 1);
     h.melds[seat]!.push({
       type: 'ankan',
@@ -632,6 +700,10 @@ export class GameEngine {
     sortHand(hand);
     h.drawn = rt;
     h.rinshan = true;
+    h.turn = seat;
+    h.sub = 'action';
+    h.claims = null;
+    this.pendingAnkan = null;
     // ankan: kan-dora revealed immediately
     return [
       { type: 'call', seat, kind: 'ankan', tile: used[0]! },
@@ -710,6 +782,7 @@ export class GameEngine {
       else deltas[o]! -= p.tsumoEach ?? 0;
     }
     deltas[seat]! = -deltas.reduce((a, b) => a + b, 0);
+    this.applyPaoTsumo(seat, score, deltas);
     const honbaPoints = this.state.honba * 300;
     const handPoints = deltas[seat]! - honbaPoints;
     deltas[seat]! += this.state.riichiSticks * 1000;
@@ -791,6 +864,7 @@ export class GameEngine {
       const pay = score.payments.ron ?? 0;
       deltas[from]! -= pay;
       deltas[seat]! += pay;
+      this.applyPaoRon(seat, from, score, pay - (nearest ? s.honba * 300 : 0), deltas);
       if (nearest) deltas[seat]! += s.riichiSticks * 1000;
       const honbaPoints = nearest ? s.honba * 300 : 0;
       wins.push({
@@ -848,7 +922,7 @@ export class GameEngine {
       haitei,
       houtei,
       rinshan: tsumo && h.rinshan,
-      chankan: !tsumo && this.pendingKakan !== null,
+      chankan: !tsumo && (this.pendingKakan !== null || this.pendingAnkan !== null),
       // only on the seat's very first draw, with no call before it
       tenhou: tsumo && h.firstGoAround && seat === s.dealer && h.discardCount[seat] === 0 && h.melds[seat]!.length === 0,
       chiihou: tsumo && h.firstGoAround && seat !== s.dealer && h.discardCount[seat] === 0 && h.melds[seat]!.length === 0,
@@ -868,11 +942,25 @@ export class GameEngine {
     const tenpai: number[] = [];
     for (const seat of SEATS) {
       const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
-      if (shanten(counts, h.melds[seat]!.length) === 0) tenpai.push(seat);
+      if (isTenpai(counts, h.melds[seat]!.length)) tenpai.push(seat); // karaten is noten
     }
     const deltas = SEATS.map(() => 0);
+    // nagashi mangan: every discard a terminal or honor, none of them called.
+    // Paid like a mangan tsumo, instead of the tenpai payments (Tenhou)
+    const nagashi = SEATS.filter(
+      (seat) =>
+        h.discards[seat]!.length > 0 && h.discards[seat]!.every((d) => isYaochuu(d.kind) && d.calledBy === undefined),
+    );
+    for (const seat of nagashi) {
+      for (const o of SEATS) {
+        if (o === seat) continue;
+        const pay = seat === s.dealer || o === s.dealer ? 4000 : 2000;
+        deltas[o]! -= pay;
+        deltas[seat]! += pay;
+      }
+    }
     const t = tenpai.length;
-    if (t > 0 && t < 4) {
+    if (!nagashi.length && t > 0 && t < 4) {
       const each = 3000 / t;
       const notenEach = 3000 / (4 - t);
       for (const seat of SEATS) deltas[seat]! += tenpai.includes(seat) ? each : -notenEach;
@@ -883,7 +971,42 @@ export class GameEngine {
       concealed: h.hands[seat]!.map((t) => ({ kind: t.kind, red: t.red })),
       melds: h.melds[seat]!,
     }));
-    return this.endHand({ type: 'draw', wins: [], tenpai, tenpaiHands, deltas, renchan });
+    return this.endHand({ type: 'draw', wins: [], tenpai, tenpaiHands, deltas, renchan, ...(nagashi.length ? { nagashi } : {}) });
+  }
+
+  /** the share of a win's yakuman that someone is liable for (0 if none) */
+  private paoShare(seat: number, score: ScoreResult): { liable: number; frac: number } | null {
+    const liable = this.state.hand.pao?.[seat] ?? null;
+    if (liable === null || !score.yakuman) return null;
+    const paoMult = score.yaku
+      .filter((y) => y.name === 'Daisangen' || y.name === 'Daisuushii')
+      .reduce((n, y) => n + y.han / 13, 0);
+    if (!paoMult) return null;
+    return { liable, frac: paoMult / score.yakuman };
+  }
+
+  /** tsumo under pao: the liable seat pays the pao yakuman for everyone (honba stays with each payer) */
+  private applyPaoTsumo(seat: number, score: ScoreResult, deltas: number[]): void {
+    const p = this.paoShare(seat, score);
+    if (!p) return;
+    let moved = 0;
+    for (const o of SEATS) {
+      if (o === seat) continue;
+      const handPart = -deltas[o]! - this.state.honba * 100;
+      const share = Math.round((handPart * p.frac) / 100) * 100;
+      deltas[o]! += share; // refunded…
+      moved += share;
+    }
+    deltas[p.liable]! -= moved; // …and paid by the liable seat
+  }
+
+  /** ron under pao: the liable seat and the discarder split the pao yakuman */
+  private applyPaoRon(seat: number, from: number, score: ScoreResult, handPart: number, deltas: number[]): void {
+    const p = this.paoShare(seat, score);
+    if (!p || p.liable === from) return;
+    const half = Math.round((handPart * p.frac) / 200) * 100;
+    deltas[from]! += half;
+    deltas[p.liable]! -= half;
   }
 
   private abortResult(_reason: string): HandResult {
@@ -918,15 +1041,8 @@ export class GameEngine {
     else s.honba += 1; // draws and aborts bump honba
 
     const busted = s.scores.some((v) => v < 0);
-    const wasAllLast = this.isAllLast(); // the hand just played was the match's last slot
-
-    let gameOver = false;
-    if (s.rules.tobi && busted) gameOver = true;
-    if (wasAllLast) {
-      if (!dealerKeeps) gameOver = true; // final hand done, dealer passes -> match over
-      else if (result.type === 'win' && this.isLeader(s.dealer)) gameOver = true; // agari-yame
-      // else: non-leader dealer renchan -> play another all-last hand
-    }
+    let gameOver = s.rules.tobi && busted;
+    if (!gameOver) gameOver = this.matchEnds(dealerKeeps, result);
 
     if (gameOver) {
       s.phase = 'game_end';
@@ -939,20 +1055,46 @@ export class GameEngine {
       s.kyoku += 1;
       if (s.kyoku > 4) {
         s.kyoku = 1;
-        s.roundWind = 28; // East -> South (hanchan; tonpuu ends before reaching here)
+        s.roundWind += 1; // East -> South -> (extension) West
       }
     }
     return this.startHand();
   }
 
-  private isAllLast(): boolean {
-    const lastRound = this.state.rules.length === 'hanchan' ? 28 : 27;
-    return this.state.roundWind === lastRound && this.state.kyoku === 4;
+  /**
+   * Tenhou's end-of-match rules, checked after every hand of the last
+   * scheduled round (South 4 in a hanchan, East 4 East-only) and of the
+   * extension round after it (West / South), where play is sudden death:
+   * - the match ends once someone has at least `returnPoints` (30 000) and
+   *   the dealer passes; with nobody there, play goes on into the extension,
+   *   which ends at its 4th hand regardless;
+   * - when the dealer repeats by winning (agari-yame) or by being tenpai at a
+   *   draw (tenpai-yame), the match ends if the dealer is outright first —
+   *   ties go to the seat nearer the first dealer — with at least 30 000;
+   *   otherwise the dealer plays on.
+   */
+  private matchEnds(dealerKeeps: boolean, result: HandResult): boolean {
+    const s = this.state;
+    const scheduledLast = s.rules.length === 'hanchan' ? 28 : 27;
+    if (s.roundWind < scheduledLast || (s.roundWind === scheduledLast && s.kyoku < 4)) return false;
+    const goal = s.rules.returnPoints;
+    if (dealerKeeps) {
+      const dealerStops =
+        (result.type === 'win' || (result.type === 'draw' && (result.tenpai ?? []).includes(s.dealer))) &&
+        this.isTop(s.dealer) &&
+        s.scores[s.dealer]! >= goal;
+      return dealerStops;
+    }
+    if (s.scores.some((v) => v >= goal)) return true;
+    // nobody reached the goal: the extension round, but never past its 4th hand
+    const hardEnd = scheduledLast + 1;
+    return s.roundWind >= hardEnd && s.kyoku >= 4;
   }
 
-  private isLeader(seat: number): boolean {
-    const max = Math.max(...this.state.scores);
-    return this.state.scores[seat]! === max;
+  /** outright first place: ties go to the seat nearer the first dealer (seat 0) */
+  private isTop(seat: number): boolean {
+    const order = [...SEATS].sort((a, b) => this.state.scores[b]! - this.state.scores[a]! || a - b);
+    return order[0] === seat;
   }
 
   private standings(): Standing[] {
@@ -984,8 +1126,9 @@ export class GameEngine {
       const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
       // ron
       if (this.canWin(seat, kind, false)) kinds.push('ron');
-      // pon / daiminkan (not while in riichi)
-      if (!h.riichi[seat]) {
+      // pon / daiminkan / chi: not in riichi, and never on the last discard
+      // (houtei): only a ron can take the final tile
+      if (!h.riichi[seat] && this.wall.liveRemaining() > 0) {
         if (counts[kind]! >= 3 && this.canKan()) kinds.push('daiminkan');
         if (counts[kind]! >= 2) kinds.push('pon');
         // chi: only shimocha (seat right after discarder) and suited
