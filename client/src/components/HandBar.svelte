@@ -633,10 +633,13 @@
     width: max-content;
     max-width: calc(100vw - 24px);
     padding: 12px;
-    background: var(--panel);
-    border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-    border-radius: 14px;
-    box-shadow: 0 18px 44px #000c;
+    /* the same washi slip as the call banners: ivory, vermilion edge on the left */
+    background: #f2e8d4;
+    color: #17130f;
+    border: 0;
+    border-left: 6px solid var(--shu);
+    border-radius: 6px;
+    box-shadow: 0 14px 34px #000000a6;
     animation: callpop 0.36s cubic-bezier(0.25, 1.45, 0.45, 1) both;
   }
   @keyframes callpop {
@@ -677,8 +680,8 @@
     border: none;
     border-radius: 12px;
     color: #1d1914;
-    background: #efe6d3;
-    box-shadow: 0 4px 12px #0006, inset 0 -2px 0 #0000001f;
+    background: #fbf6ec;
+    box-shadow: inset 0 0 0 1px #17130f1f, 0 2px 0 #17130f14;
     cursor: pointer;
     transition: transform 0.05s ease, filter 0.1s ease;
   }
@@ -695,7 +698,7 @@
     font-size: 34px;
     line-height: 1;
     letter-spacing: -2px;
-    color: var(--shu);
+    color: #17130f;
     filter: url(#ink-rough);
   }
   .call.ron .kanji {
@@ -712,15 +715,15 @@
   .call.ron {
     color: var(--on-accent);
     background: var(--shu);
-    box-shadow: 0 4px 12px #0006, inset 0 -2px 0 #00000030;
+    box-shadow: 0 2px 0 #00000026;
   }
   .call.pass {
     position: relative;
     overflow: hidden;
     min-width: 92px;
-    color: var(--muted);
+    color: #6b6151;
     background: transparent;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent);
+    box-shadow: inset 0 0 0 1px #17130f33;
   }
   .plabel {
     font-size: 15px;
