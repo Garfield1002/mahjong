@@ -225,6 +225,16 @@ export function hitChance(pool: number, good: number, n: number): number {
   return 1 - miss;
 }
 
+/** Combined read for a group's wants: total live copies and the chance to draw any of them. */
+export function liveAny(view: PlayerView, kinds: number[]): { left: number; odds: number } {
+  const per = liveInfo(view, kinds);
+  const left = per.reduce((n, l) => n + l.left, 0);
+  const vis = visibility(view);
+  let seen = 0;
+  for (let k = 0; k < 34; k++) seen += vis.mine[k] + vis.discarded[k] + vis.other[k];
+  return { left, odds: hitChance(136 - seen, left, drawsLeft(view)) };
+}
+
 export function liveInfo(view: PlayerView, kinds: number[]): Live[] {
   const vis = visibility(view);
   let seen = 0;

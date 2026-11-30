@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import {
   intentOf, isSet, hitChance, drawsLeft, liveInfo, arrange,
   groups, activeGroup, tapTile, closeGroup, syncGroups, armedClaim, toggleArmed,
-  worthOf, packRows, holdTile,
+  worthOf, packRows, holdTile, liveAny,
 } from './groups';
 import type { PlayerView } from '@mahjong/engine';
 
@@ -74,6 +74,13 @@ describe('liveInfo', () => {
     expect(l4).toMatchObject({ mine: 1, other: 1, left: 2 });
     expect(l5!.drawOdds).toBeGreaterThan(0);
     expect(l5!.drawOdds).toBeLessThan(l4!.drawOdds);
+  });
+  it('liveAny sums copies and beats either side alone', () => {
+    const v = viewWith([p(5), p(5), p(4)]);
+    const any = liveAny(v, [p(5), p(4)]);
+    const [l5, l4] = liveInfo(v, [p(5), p(4)]);
+    expect(any.left).toBe(3);
+    expect(any.odds).toBeGreaterThan(Math.max(l5!.drawOdds, l4!.drawOdds));
   });
 });
 

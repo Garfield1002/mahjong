@@ -4,7 +4,7 @@
   import { auto, queuedDiscard } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
-    groups, activeGroup, blockedDiscard, justJoined, arrange, intentOf, liveInfo, worthOf, packRows,
+    groups, activeGroup, blockedDiscard, justJoined, arrange, intentOf, liveAny, worthOf, packRows,
     tapTile, holdTile, closeGroup, toggleArmed, dissolve, syncGroups, spotKind, type Group,
   } from '../lib/groups';
   import type { PlayerView, Action } from '@mahjong/shared';
@@ -44,26 +44,26 @@
   ]) as Cell[];
   // the hand always reserves two rows, so the tray never changes height
   $: tileH = Math.round(handSize * (4 / 3));
-  $: handMinH = Math.max(rows.length, 2) * tileH + 11 + 6;
+  // under each row: the group brackets, then the group pills
+  const ROW_GAP = 34;
+  $: handMinH = Math.max(rows.length, 2) * (tileH + ROW_GAP) - ROW_GAP + 30;
 
   // the chips list groups in the order they appear in the hand
   $: kindOf = new Map(hand.map((t) => [t.id, t.kind]));
   $: seatWind = 27 + ((view.you - view.dealer + 4) % 4);
-  $: chips = [...new Set(rows.flat().map((t) => groupOf.get(t.id)).filter((g): g is Group => !!g))].map((g) => {
-    const kinds = g.tiles.map((id) => kindOf.get(id)!).filter((k) => k !== undefined);
-    const it = intentOf(kinds);
-    const live = it.wants.length ? liveInfo(view, it.wants) : [];
-    const worth = worthOf(kinds, seatWind, view.roundWind);
-    return { g, kinds, it, live, worth, anyLeft: live.some((l) => l.left > 0) };
-  });
+  // one pill per group, hung under the group's tiles
+  $: pills = new Map(
+    $groups.map((g) => {
+      const kinds = g.tiles.map((id) => kindOf.get(id)!).filter((k) => k !== undefined);
+      const it = intentOf(kinds);
+      const any = it.wants.length ? liveAny(view, it.wants) : { left: 0, odds: 0 };
+      const worth = worthOf(kinds, seatWind, view.roundWind);
+      // the pill is centred under the group: its width in tiles
+      const w = g.tiles.length * handSize + (g.tiles.length - 1) * 4;
+      return [g.id, { g, kinds, it, any, worth, w }] as const;
+    }),
+  );
   const pct = (x: number) => (x <= 0 ? '0%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
-  // 4 pips per wanted tile: yours · seen in melds/indicators · discarded · still live
-  const pips = (l: { mine: number; other: number; discarded: number; left: number }) => [
-    ...Array(Math.min(4, l.mine)).fill('mine'),
-    ...Array(l.other).fill('other'),
-    ...Array(l.discarded).fill('gone'),
-    ...Array(l.left).fill('live'),
-  ].slice(0, 4);
 
   // FLIP-slide tiles into their new slots, except the one under the finger
   function slide(node: Element, fromTo: { from: DOMRect; to: DOMRect }) {
@@ -288,23 +288,29 @@
     onAct(a);
   }
 
-  interface PTile { kind: number; red: boolean; taken: boolean; }
-  function preview(a: Action): PTile[] {
+  interface PTile { kind: number; red: boolean; taken: boolean; color?: string }
+  // hand tiles of a kind, grouped ones first (a call that uses a grouped tile shows
+  // that tile with its group's underline)
+  function fromHand(kind: number, n: number): PTile[] {
+    return hand
+      .filter((t) => t.kind === kind)
+      .sort((x, y) => Number(groupOf.has(y.id)) - Number(groupOf.has(x.id)))
+      .slice(0, n)
+      .map((t) => ({ kind: t.kind, red: !!t.red, taken: false, color: groupOf.get(t.id)?.color }));
+  }
+  // `_groups` is passed only so the template re-renders previews when groups change
+  function preview(a: Action, _groups: Map<number, Group>): PTile[] {
     const ct = claimTile;
     if (!ct) return [];
-    const got = (kind: number, n: number): PTile[] =>
-      hand.filter((t) => t.kind === kind).slice(0, n).map((t) => ({ kind: t.kind, red: !!t.red, taken: false }));
+    const taken = { kind: ct.kind, red: !!ct.red, taken: true };
     if (a.type === 'chi') {
       // a.tiles are tile KINDS (from the engine's chiOptions), not ids
-      const mine = (a.tiles as number[]).map((k) => {
-        const t = hand.find((x) => x.kind === k);
-        return { kind: k, red: !!t?.red, taken: false };
-      });
-      return [...mine, { kind: ct.kind, red: !!ct.red, taken: true }].sort((x, y) => x.kind - y.kind);
+      const mine = (a.tiles as number[]).flatMap((k) => fromHand(k, 1));
+      return [...mine, taken].sort((x, y) => x.kind - y.kind);
     }
-    if (a.type === 'pon') return [...got(ct.kind, 2), { kind: ct.kind, red: !!ct.red, taken: true }];
-    if (a.type === 'daiminkan') return [...got(ct.kind, 3), { kind: ct.kind, red: !!ct.red, taken: true }];
-    if (a.type === 'ron') return [{ kind: ct.kind, red: !!ct.red, taken: true }];
+    if (a.type === 'pon') return [...fromHand(ct.kind, 2), taken];
+    if (a.type === 'daiminkan') return [...fromHand(ct.kind, 3), taken];
+    if (a.type === 'ron') return [taken];
     return [];
   }
   const callLabel = (t: string) => (t === 'daiminkan' ? 'Kan' : t === 'ron' ? 'Ron' : t === 'pon' ? 'Pon' : 'Chi');
@@ -316,15 +322,15 @@
   }
 </script>
 
-<div class="handbar">
+<div class="handbar" class:myturn={isMyTurn && playing}>
   {#if showCalls}
     <!-- pick the exact meld to call -->
     <div class="calls">
       {#each claimActions as a}
         <button class="call {a.type === 'ron' ? 'ron' : ''}" on:click={() => doClaim(a)}>
           <span class="ctiles">
-            {#each preview(a) as p}
-              <span class="ct" class:taken={p.taken}><Tile kind={p.kind} red={p.red} size={26} /></span>
+            {#each preview(a, groupOf) as p}
+              <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={26} /></span>
             {/each}
           </span>
           <span class="clabel">{callLabel(a.type)}</span>
@@ -339,12 +345,25 @@
     </div>
   {/if}
 
-  <!-- transient hints float over the bottom of the mat: they never take tray space -->
-  {#if $blockedDiscard != null}
-    <div class="toast warn">grouped tiles are kept — hold it, then tap it to free it</div>
-  {:else if $queuedDiscard != null}
-    <div class="toast premove">premove set · pull it out again to cancel</div>
-  {/if}
+  <!-- things that come and go float over the bottom of the mat, never taking tray space -->
+  <div class="floaters">
+    {#if blocked}
+      <div class="blocked" class:furi={blocked.reason === 'furiten'}>
+        <span class="bzone"><Tile kind={blocked.tile.kind} red={blocked.tile.red} size={20} /></span>
+        <span class="btxt">
+          <b>{blocked.reason === 'furiten' ? 'Furiten' : 'No yaku'}</b>
+          <small>{blocked.reason === 'furiten'
+            ? 'your wait is in your own discards — you can’t ron'
+            : `complete hand, but no yaku — can’t ${blocked.tsumo ? 'tsumo' : 'ron'}`}</small>
+        </span>
+      </div>
+    {/if}
+    {#if $blockedDiscard != null}
+      <div class="toast warn">grouped tiles are kept — hold it, then tap it to free it</div>
+    {:else if $queuedDiscard != null}
+      <div class="toast premove">premove set · pull it out again to cancel</div>
+    {/if}
+  </div>
 
   <div class="controls">
     {#if canTsumo}
@@ -374,56 +393,6 @@
     </div>
   </div>
 
-  <!-- the info strip: one fixed-height line (scrolls sideways) for everything that
-       comes and goes — the no-yaku banner and one chip per group -->
-  <div class="strip">
-    {#if blocked}
-      <div class="blocked" class:furi={blocked.reason === 'furiten'}>
-        <span class="bzone"><Tile kind={blocked.tile.kind} red={blocked.tile.red} size={20} /></span>
-        <span class="btxt">
-          <b>{blocked.reason === 'furiten' ? 'Furiten' : 'No yaku'}</b>
-          <small>{blocked.reason === 'furiten'
-            ? 'your wait is in your own discards — you can’t ron'
-            : `complete hand, but no yaku — can’t ${blocked.tsumo ? 'tsumo' : 'ron'}`}</small>
-        </span>
-      </div>
-    {/if}
-    {#each chips as c (c.g.id)}
-      <div class="gchip" class:active={$activeGroup === c.g.id} style="--gc:{c.g.color}">
-        {#if c.it.complete}
-          <span class="done">✓ {c.worth?.label ?? 'set'}</span>
-          {#if c.worth}
-            <span class="fu">{c.worth.fu} fu</span>
-            {#if c.worth.yakuhai}<span class="fu yaku">yakuhai</span>{/if}
-          {/if}
-        {:else if c.live.length}
-          {#each c.live as l}
-            <span class="want" class:dead={l.left === 0}>
-              <Tile kind={l.kind} size={19} />
-              <span class="wtxt">
-                <span class="pips">{#each pips(l) as pp}<i class={pp}></i>{/each}</span>
-                <b>{l.left === 0 ? 'dead' : `${l.left} left · ${pct(l.drawOdds)}`}</b>
-              </span>
-            </span>
-          {/each}
-          {#if c.worth}<span class="fu">+{c.worth.fu} fu</span>{/if}
-          {#if c.it.call && c.anyLeft && !inRiichi}
-            <!-- 碰 pon / 吃 chi: outlined = suggestion, filled = will auto-call -->
-            <button class="arm" class:on={c.g.armed} on:click={() => toggleArmed(c.g.id)}
-              aria-label="{c.g.armed ? 'disarm' : 'arm'} auto-{c.it.call}" aria-pressed={c.g.armed}>
-              {c.it.call === 'pon' ? '碰' : '吃'}
-            </button>
-          {/if}
-        {:else}
-          {#if c.kinds.length > 1}<span class="noread">grouped</span>{/if}
-        {/if}
-        {#if $activeGroup === c.g.id}
-          <button class="ungroup" aria-label="ungroup" on:click={() => dissolve(c.g.id)}>✕</button>
-        {/if}
-      </div>
-    {/each}
-  </div>
-
   <div class="hand" class:editing={$activeGroup != null} style="min-height:{handMinH}px" bind:this={handEl} bind:clientWidth={handW}>
     {#each cells as t (t.id)}
       <div
@@ -450,6 +419,32 @@
       >
         {#if !t.br}
           <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} />
+          {#if t.s && t.g && pills.get(t.g.id)}
+            {@const c = pills.get(t.g.id)}
+            {#if c && (c.it.complete || c.it.wants.length || $activeGroup === c.g.id)}
+              <!-- the group's pill, hung under its tiles -->
+              <div class="gpill" class:active={$activeGroup === c.g.id} style="--gw:{c.w}px;--gc:{c.g.color}" on:pointerdown|stopPropagation>
+                {#if c.it.complete}
+                  <span class="done">✓{#if c.worth && c.worth.fu} {c.worth.fu} fu{/if}</span>
+                  {#if c.worth?.yakuhai}<span class="yk" title="yakuhai">役</span>{/if}
+                {:else if c.it.wants.length}
+                  <span class="wants">{#each c.it.wants as k}<Tile kind={k} size={13} />{/each}</span>
+                  <b class:dead={c.any.left === 0}>{c.any.left === 0 ? 'dead' : `${c.any.left} · ${pct(c.any.odds)}`}</b>
+                  {#if c.worth}<span class="vfu">+{c.worth.fu}</span>{/if}
+                  {#if c.it.call && c.any.left > 0 && !inRiichi}
+                    <!-- 碰 pon / 吃 chi: outlined = suggestion, filled = will auto-call -->
+                    <button class="arm" class:on={c.g.armed} on:click={() => toggleArmed(c.g.id)}
+                      aria-label="{c.g.armed ? 'disarm' : 'arm'} auto-{c.it.call}" aria-pressed={c.g.armed}>
+                      {c.it.call === 'pon' ? '碰' : '吃'}
+                    </button>
+                  {/if}
+                {/if}
+                {#if $activeGroup === c.g.id}
+                  <button class="ungroup" aria-label="ungroup" on:click={() => dissolve(c.g.id)}>✕</button>
+                {/if}
+              </div>
+            {/if}
+          {/if}
         {/if}
       </div>
     {/each}
@@ -479,32 +474,25 @@
     height: 46px;
     max-width: 100%;
   }
-  /* the info strip: one line, fixed height; overflow scrolls sideways */
-  .strip {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 6px;
-    height: 42px;
-    width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-  .strip::-webkit-scrollbar {
-    display: none;
-  }
-  .strip > :first-child { margin-left: auto; }
-  .strip > :last-child { margin-right: auto; }
-  .strip > * { flex: none; }
+
+
   /* hints float just above the tray, over the bottom of the mat */
-  .toast {
+  /* banner + hints float just above the tray, over the bottom of the mat */
+  .floaters {
     position: absolute;
     left: 50%;
     bottom: 100%;
     transform: translate(-50%, -6px);
     z-index: 40;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 6px;
     pointer-events: none;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+  }
+  .toast {
     white-space: nowrap;
     padding: 5px 12px;
     border-radius: 999px;
@@ -519,22 +507,10 @@
   .toast.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
   .toast.premove { color: #4aa3df; }
   @keyframes toastin {
-    from { opacity: 0; transform: translate(-50%, 2px); }
-    to { opacity: 1; transform: translate(-50%, -6px); }
+    from { opacity: 0; transform: translateY(6px); }
   }
-  .fu {
-    font-size: 10.5px;
-    font-weight: 800;
-    color: #e4ece8;
-    background: #ffffff14;
-    border-radius: 6px;
-    padding: 3px 6px;
-    white-space: nowrap;
-  }
-  .fu.yaku {
-    color: #241a05;
-    background: var(--gold);
-  }
+
+
   /* floating call prompt — sits just above the hand, clear of the mat/hub */
   .calls {
     position: fixed;
@@ -687,7 +663,8 @@
     gap: 9px;
     padding: 4px 12px 4px 8px;
     border-radius: 12px;
-    background: #ffffff10;
+    background: #16231ef0;
+    box-shadow: 0 6px 16px #0008;
     border: 1px solid #ffffff26;
     box-shadow: inset 0 1px 0 #ffffff0d;
   }
@@ -717,12 +694,7 @@
     font-size: 10.5px;
     color: #ffffff9a;
   }
-  .hint {
-    font-size: 11px;
-    color: #ffffff5a;
-    font-weight: 600;
-    letter-spacing: 0.2px;
-  }
+
   .hand {
     display: flex;
     gap: 4px;
@@ -732,12 +704,12 @@
     align-content: center;
     width: 100%;
     row-gap: 0; /* rows are split by explicit .br cells, which carry the spacing */
-    padding-bottom: 5px;
+    padding-bottom: 30px; /* pills under the last row */
   }
   /* an explicit row break (rows are packed in script so groups never straddle) */
   .br {
     flex-basis: 100%;
-    height: 11px; /* room for the group brackets under the row above */
+    height: 34px; /* = ROW_GAP: the group brackets + pills under the row above */
     pointer-events: none;
   }
   .slot {
@@ -816,76 +788,19 @@
     80% { translate: 3px 0; }
   }
 
-  .gchip {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 4px 6px 4px 9px;
-    border-radius: 11px;
-    background: #0c1a16cc;
-    border: 1px solid color-mix(in srgb, var(--gc) 45%, transparent);
-    box-shadow: inset 3px 0 0 var(--gc);
-    animation: chipin 0.22s cubic-bezier(0.2, 1.3, 0.4, 1) both;
-  }
-  .gchip.active {
-    border-color: var(--gc);
-    box-shadow: inset 3px 0 0 var(--gc), 0 0 0 1px var(--gc), 0 4px 14px color-mix(in srgb, var(--gc) 30%, transparent);
-  }
-  @keyframes chipin {
-    from { transform: scale(0.85); opacity: 0; }
-    to { transform: scale(1); opacity: 1; }
-  }
-  .gchip :global(.tile) {
-    pointer-events: none;
-  }
-  .want {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .want.dead {
-    opacity: 0.55;
-  }
-  .want.dead b {
-    color: #ff8a8c;
-  }
-  .wtxt {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    line-height: 1;
-  }
-  .wtxt b {
-    font-size: 10.5px;
-    font-weight: 700;
-    color: #e4ece8;
-    white-space: nowrap;
-  }
-  .pips {
-    display: flex;
-    gap: 2px;
-  }
-  .pips i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    box-sizing: border-box;
-  }
-  .pips i.live { background: #f2f6f4; }
-  .pips i.mine { background: var(--gc); }
-  .pips i.other { border: 1.5px solid #ffffff55; }
-  .pips i.gone { background: #e5484d; }
-  .done,
-  .noread {
-    font-size: 11px;
-    font-weight: 700;
-    color: color-mix(in srgb, var(--gc) 80%, #fff);
-    padding: 3px 2px;
-  }
-  .noread {
-    color: #ffffff80;
-    font-weight: 600;
-  }
+
+
+
+
+
+
+
+
+
+
+
+
+
   .arm {
     flex: none;
     display: grid;
@@ -952,5 +867,99 @@
     width: 3px;
     border-radius: 3px;
     background: var(--accent);
+  }
+  /* your turn: the tray lights up */
+  .handbar {
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+  }
+  .handbar.myturn {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 80%, transparent),
+      inset 0 14px 22px -14px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+
+  /* a grouped tile inside a call preview keeps its group's underline */
+  .ct.grouped {
+    position: relative;
+  }
+  .ct.grouped::after {
+    content: '';
+    position: absolute;
+    left: 1px;
+    right: 1px;
+    bottom: -5px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--gc);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--gc) 60%, transparent);
+  }
+
+  /* group pill: hangs under the group's bracket, centred on the group */
+  .gpill {
+    position: absolute;
+    top: calc(100% + 9px);
+    left: calc(var(--gw) / 2);
+    transform: translateX(-50%);
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 3px 0 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+    background: #0c1a16f0;
+    border: 1px solid color-mix(in srgb, var(--gc) 55%, transparent);
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #e4ece8;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    animation: pillin 0.2s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  }
+  .gpill.active {
+    border-color: var(--gc);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--gc) 35%, transparent);
+  }
+  @keyframes pillin {
+    from { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(0.9); }
+  }
+  .gpill :global(.tile) {
+    pointer-events: none;
+  }
+  .gpill .wants {
+    display: inline-flex;
+    gap: 1px;
+  }
+  .gpill b.dead {
+    color: #ff8a8c;
+  }
+  .gpill .done {
+    color: color-mix(in srgb, var(--gc) 75%, #fff);
+    padding-right: 3px;
+  }
+  .gpill .yk,
+  .gpill .vfu {
+    display: grid;
+    place-items: center;
+    height: 16px;
+    min-width: 16px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: var(--gold);
+    color: #241a05;
+    font-size: 10px;
+    font-weight: 800;
+  }
+  .gpill .arm {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+    border-width: 1px;
+  }
+  .gpill .ungroup {
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
   }
 </style>
