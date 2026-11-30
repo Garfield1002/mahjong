@@ -1,3 +1,5 @@
+import { writable } from 'svelte/store';
+
 /** Tile face data for rendering. */
 
 export interface Face {
@@ -86,3 +88,6 @@ export const YAKU_EN: Record<string, string> = {
 export function yakuEnglish(name: string): string {
   return YAKU_EN[name] ?? '';
 }
+
+/** kinds that are dora right now (set by the table; Tile gives them a holo sheen) */
+export const doraKinds = writable<Set<number>>(new Set());

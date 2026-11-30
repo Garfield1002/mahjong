@@ -7,9 +7,12 @@
   import { uiScale } from '../lib/ui';
   import { discardArmed } from '../lib/hand';
   import { spotKind } from '../lib/groups';
+  import { doraKinds } from '../lib/tiles';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
+  // every Tile on screen reads this to give the current dora its holo sheen
+  $: doraKinds.set(new Set(view.doraIndicators.map(doraFromIndicator)));
   export let onAct: (a: Action) => void = () => {};
   export let onNext: () => void = () => {};
   export let onNewGame: () => void = () => location.reload();
