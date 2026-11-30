@@ -144,21 +144,68 @@ export const demoResult: PlayerView = {
             { name: 'Riichi', han: 1 },
             { name: 'Pinfu', han: 1 },
             { name: 'Tanyao', han: 1 },
-            { name: 'Dora', han: 2 },
+            { name: 'Dora', han: 1 },
+            { name: 'Ura dora', han: 1 },
           ],
           han: 5,
           fu: 30,
           yakuman: 0,
-          points: 12000,
-          payments: { ron: 12000, riichiSticks: 1000 },
+          points: 13300,
+          payments: { ron: 12300, riichiSticks: 1000 },
           dealer: true,
           limit: 'Mangan',
         },
+        handPoints: 12000,
+        honbaPoints: 300,
+        stickPoints: 1000,
+        ura: [11],
       },
     ],
-    deltas: [13000, -12000, 0, 0],
+    deltas: [13300, -12300, 0, 0],
     renchan: true,
   },
+};
+
+// an exhaustive draw: two seats tenpai, hands shown, noten payments
+export const demoDraw: PlayerView = {
+  ...demoView,
+  phase: 'hand_end',
+  lastResult: {
+    type: 'draw',
+    wins: [],
+    tenpai: [0, 2],
+    tenpaiHands: [
+      {
+        seat: 0,
+        concealed: [1, 2, 3, 11, 12, 13, 14, 15, 16, 20, 21, 10, 10].map((kind) => ({ kind, red: false })),
+        melds: [],
+      },
+      {
+        seat: 2,
+        concealed: [4, 4, 5, 6, 7, 27, 27, 27, 31, 31].map((kind) => ({ kind, red: false })),
+        melds: [{ type: 'pon', tiles: [33, 33, 33], low: 33, from: 1, takenKind: 33 }],
+      },
+    ],
+    deltas: [1500, -1500, 1500, -1500],
+    renchan: true,
+  },
+};
+
+// tenpai on 1m/4m, with a 1m in my own pond: the waits slip shows furiten
+export const demoWaits: PlayerView = {
+  ...demoView,
+  turn: 2,
+  legal: [],
+  seats: demoView.seats.map((s) =>
+    s.seat === demoView.you
+      ? {
+          ...s,
+          drawnId: undefined,
+          hand: [1, 2, 12, 13, 14, 24, 25, 26, 27, 27, 27, 28, 28].map((kind, i) => ({ kind, red: false, id: 300 + i })),
+          discards: [...s.discards, { kind: 0, red: false, tsumogiri: true, riichi: false }],
+        }
+      : s,
+  ),
 };
 
 // a tenpai hand that's complete on an available tile but has no yaku → the

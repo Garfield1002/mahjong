@@ -3,6 +3,7 @@
 import { get, writable } from 'svelte/store';
 import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent } from '@mahjong/shared';
 import { showCutin } from './fx';
+import { play } from './sound';
 
 export const conn = writable<'idle' | 'connecting' | 'open' | 'closed'>('idle');
 export const lobby = writable<LobbyState | null>(null);
@@ -66,11 +67,21 @@ export function pushToast(t: Omit<Toast, 'id'>, ms = 2300): void {
   setTimeout(() => toasts.update((list) => list.filter((x) => x.id !== toast.id)), ms);
 }
 
+/** sounds from what changed between two views: a discard landed, my turn began */
+function soundsFor(prev: PlayerView | null, next: PlayerView): void {
+  if (!prev || next.phase !== 'playing') return;
+  const count = (v: PlayerView) => v.seats.reduce((n, s) => n + s.discards.length, 0);
+  if (count(next) > count(prev)) play('discard');
+  const mine = (v: PlayerView) => v.sub === 'action' && v.turn === v.you;
+  if (mine(next) && !mine(prev)) play('tick');
+}
+
 function pushEvent(ev: GameEvent): void {
   if (ev.type === 'riichi') {
     // riichi gets the full-screen cut-in instead of a toast
     showCutin(seatName(ev.seat), ev.seat === get(mySeat));
   } else if (ev.type === 'call') {
+    play('call');
     const [word, kana] = CALL[ev.kind] ?? [ev.kind, undefined];
     const me = get(mySeat) ?? 0;
     pushToast({
@@ -82,6 +93,7 @@ function pushEvent(ev: GameEvent): void {
       side: SIDES[(ev.seat - me + 4) % 4]!,
     });
   } else if (ev.type === 'dora') {
+    play('dora');
     pushToast({ tone: 'dora', name: '', word: 'new dora', tile: ev.indicator, side: 'center' });
   }
 }
@@ -183,6 +195,7 @@ function handle(m: ServerMsg): void {
         ),
       );
       away.set(m.away ?? []);
+      soundsFor(get(view), m.view);
       view.set(m.view);
       break;
     }

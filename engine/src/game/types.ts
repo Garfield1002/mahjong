@@ -110,6 +110,8 @@ export interface HandResult {
   wins: WinInfo[];
   /** exhaustive-draw tenpai seats */
   tenpai?: number[];
+  /** exhaustive draw: the tenpai hands, shown face up */
+  tenpaiHands?: { seat: number; concealed: { kind: number; red: boolean }[]; melds: CalledMeld[] }[];
   /** per-seat score delta applied by this hand */
   deltas: number[];
   renchan: boolean;
@@ -124,6 +126,12 @@ export interface WinInfo {
   concealed: { kind: number; red: boolean }[];
   winTile: { kind: number; red: boolean };
   melds: CalledMeld[];
+  /** what the total is made of: the hand itself, the honba bonus, the riichi sticks collected */
+  handPoints?: number;
+  honbaPoints?: number;
+  stickPoints?: number;
+  /** ura-dora indicators, revealed for a riichi winner (empty otherwise) */
+  ura?: number[];
 }
 
 export interface Standing {

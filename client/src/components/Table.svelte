@@ -14,6 +14,7 @@
   import SeatClock from './SeatClock.svelte';
   import { clocks, away } from '../lib/net';
   import { shake, haptic, countUp } from '../lib/fx';
+  import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
 
@@ -94,6 +95,7 @@
     if (view.lastResult?.type === 'win' && !view.standings) {
       setTimeout(shake, 230); // as the seal lands
       haptic([0, 230, 80, 60, 120]);
+      setTimeout(() => play('win'), 200);
     }
   }
 
@@ -103,7 +105,10 @@
   // in the last tiles every draw is felt: a tick in the hand
   let lastWall = -1;
   $: if (view.wallRemaining !== lastWall) {
-    if (final && lastWall !== -1) haptic(view.wallRemaining === 0 ? [30, 40, 30, 40, 60] : 18);
+    if (final && lastWall !== -1) {
+      haptic(view.wallRemaining === 0 ? [30, 40, 30, 40, 60] : 18);
+      play('beat');
+    }
     lastWall = view.wallRemaining;
   }
 
@@ -250,7 +255,11 @@
                 {/if}
                 <div class="dorarow">
                   <span class="dlabel">Dora</span>
-                  {#each view.doraIndicators as ind (ind)}<Tile kind={doraFromIndicator(ind)} size={24} />{/each}
+                  {#each view.doraIndicators as ind, i (i)}<Tile kind={doraFromIndicator(ind)} size={24} />{/each}
+                  {#if w.ura?.length}
+                    <span class="dlabel ura">Ura</span>
+                    {#each w.ura as ind, i (i)}<Tile kind={doraFromIndicator(ind)} size={24} />{/each}
+                  {/if}
                 </div>
                 <div class="ledger">
                   {#each w.score.yaku as y, i}
@@ -272,6 +281,14 @@
                   <span class="num serif" use:countUp={{ to: w.score.points, delay: 900, ms: 1000 }}>{w.score.points.toLocaleString()}</span><span class="pts">pts</span>
                   {#if lk}<span class="lseal"><Seal text={lk} tone="gold" size={lk.length > 2 ? 64 : 56} slam delay={1950} /></span>{/if}
                 </div>
+                {#if (w.honbaPoints ?? 0) + (w.stickPoints ?? 0) > 0}
+                  <!-- what the total is made of, so 4 700 for a 2 400 hand isn't a mystery -->
+                  <div class="parts">
+                    <span>{(w.handPoints ?? 0).toLocaleString()} hand</span>
+                    {#if w.honbaPoints}<span>+{w.honbaPoints.toLocaleString()} honba</span>{/if}
+                    {#if w.stickPoints}<span>+{w.stickPoints.toLocaleString()} riichi sticks</span>{/if}
+                  </div>
+                {/if}
               </div>
             {/each}
           {:else}
@@ -280,9 +297,33 @@
               <h2 class="serif">{r.type === 'draw' ? 'Exhaustive draw' : 'Abortive draw'}</h2>
             </div>
             {#if r.type === 'draw'}
-              <div class="tenpai">tenpai: {(r.tenpai ?? []).map((s) => seatOf(s).name).join(', ') || 'none'}</div>
+              {#if r.tenpaiHands?.length}
+                <!-- the tenpai hands, face up -->
+                {#each r.tenpaiHands as th}
+                  <div class="tenpaihand">
+                    <span class="tname">{seatOf(th.seat).name}</span>
+                    <span class="ttiles">
+                      {#each th.concealed as t}<Tile kind={t.kind} red={t.red} size={19} />{/each}
+                      {#each th.melds as m}<span class="wmeld"><MeldRow melds={[m]} owner={th.seat} size={17} reveal /></span>{/each}
+                    </span>
+                  </div>
+                {/each}
+              {:else}
+                <div class="tenpai">Nobody tenpai</div>
+              {/if}
             {/if}
           {/if}
+          <!-- every seat's change this hand -->
+          <div class="deltas">
+            {#each [you, right, top, left] as seat}
+              {@const d = r.deltas[seat] ?? 0}
+              <div class="dseat" class:me={seat === you}>
+                <span class="dw">{seatLetter(seat)}</span>
+                <span class="dn">{seatOf(seat).name}</span>
+                <span class="dv" class:pos={d > 0} class:neg={d < 0}>{d > 0 ? '+' : ''}{d === 0 ? '±0' : d.toLocaleString()}</span>
+              </div>
+            {/each}
+          </div>
           <button class="btn primary next" on:click={onNext}>Next hand ▸</button>
         {/if}
       </div>
@@ -974,5 +1015,40 @@
     to { transform: scale(1); opacity: 1; }
   }
   .tenpai { color: var(--muted); margin-top: 8px; }
+  .dlabel.ura { margin-left: 10px; }
+  /* the total's parts, under the big number */
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .tenpaihand {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 10px 0 0;
+  }
+  .tname { font-family: var(--serif); font-weight: 800; font-size: 14px; }
+  .ttiles { display: flex; flex-wrap: wrap; gap: 1px; align-items: flex-end; }
+  /* each seat's points change this hand */
+  .deltas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 14px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .dseat { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .dw { font-family: var(--brush); font-size: 15px; color: var(--muted); }
+  .dn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .dseat.me .dn { font-weight: 800; }
+  .dv { font-family: var(--serif); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .dv.pos { color: var(--good); }
+  .dv.neg { color: var(--bad); }
   .next { width: 100%; margin-top: 16px; padding: 12px; }
 </style>

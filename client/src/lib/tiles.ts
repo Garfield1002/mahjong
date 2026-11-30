@@ -71,6 +71,8 @@ export const YAKU_EN: Record<string, string> = {
   'Rinshan kaihou': 'Win on kan replacement',
   Chankan: 'Robbing a kan',
   Dora: 'Bonus tiles',
+  'Aka dora': 'Red fives',
+  'Ura dora': 'Hidden bonus (riichi)',
   Tenhou: 'Blessing of heaven',
   Chiihou: 'Blessing of earth',
   Daisangen: 'Big three dragons',

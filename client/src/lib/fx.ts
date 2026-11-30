@@ -1,6 +1,7 @@
 /** Game-feel helpers: screen shake, haptics, count-up numbers, the riichi cut-in. */
 
 import { writable } from 'svelte/store';
+import { play } from './sound';
 
 export const reducedMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -68,6 +69,7 @@ export function showCutin(name: string, you: boolean): void {
   const id = ++cutinId;
   cutin.set({ id, name, you });
   haptic([30, 40, 60]);
+  play('riichi');
   setTimeout(() => shake(), 380);
   setTimeout(() => cutin.update((c) => (c?.id === id ? null : c)), 1700);
 }

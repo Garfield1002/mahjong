@@ -3,6 +3,8 @@
   import Tile from './Tile.svelte';
   import { haptic } from '../lib/fx';
   import { clocks, away, sendBack } from '../lib/net';
+  import { waitsOf } from '../lib/waits';
+  import { soundOn, toggleSound } from '../lib/sound';
   import { auto, queuedDiscard, premoveCanceled, togglePremove } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
@@ -293,6 +295,8 @@
   // the engine tells us when the hand is shape-complete on an available tile but
   // the win is illegal, so we can say WHY there's no Ron/Tsumo button
   $: blocked = playing ? view.blockedWin : undefined;
+  // while tenpai: what I'm waiting on, how many are left, and whether I'm furiten
+  $: waits = playing ? waitsOf(view) : null;
 
   // ---- claim (call) options with concrete tile previews ----
   $: claimTile = view.claim?.tile;
@@ -398,6 +402,18 @@
     </div>
   {/if}
 
+  <!-- my waits (tenpai): a small ivory slip on the mat's bottom-left edge; the
+       "can't win" explainer below says it better when that's showing -->
+  {#if waits && !blocked}
+    <div class="waits" class:furi={waits.furiten} aria-label="waits">
+      <span class="wk">待</span>
+      {#each waits.waits as w}
+        <span class="wt" class:dead={w.left === 0}><Tile kind={w.kind} size={18} /><b>{w.left}</b></span>
+      {/each}
+      {#if waits.furiten}<span class="furiseal" title="furiten">振</span>{/if}
+    </div>
+  {/if}
+
   <!-- things that come and go float over the bottom of the mat, never taking tray space -->
   <div class="floaters">
     {#if blocked}
@@ -454,6 +470,9 @@
       <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>pass</button>
       <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>auto</button>
       {#if $handOrder}<button class="achip" on:click={resetOrder}>↕ sort</button>{/if}
+      <button class="achip snd" class:on={$soundOn} on:click={toggleSound} aria-label={$soundOn ? 'sound on' : 'sound off'} aria-pressed={$soundOn}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6h3l4-3v10l-4-3H2z" />{#if $soundOn}<path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{:else}<path d="M11.5 6l3 4m0-4l-3 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{/if}</svg>
+      </button>
     </div>
   </div>
 
@@ -586,6 +605,62 @@
 
   /* hints float just above the tray, over the bottom of the mat */
   /* banner + hints float just above the tray, over the bottom of the mat */
+  .waits {
+    position: absolute;
+    left: 8px;
+    bottom: 100%;
+    transform: translateY(-8px);
+    z-index: 39;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px 4px 7px;
+    border-radius: 5px;
+    background: #f2e8d4;
+    color: #17130f;
+    border-left: 4px solid var(--shu);
+    box-shadow: 0 6px 16px #0008;
+    pointer-events: none;
+    max-width: calc(100vw - 16px);
+    animation: waitsin 0.3s cubic-bezier(0.25, 1.4, 0.45, 1) both;
+  }
+  @keyframes waitsin {
+    from { transform: translateY(4px) scale(0.92); opacity: 0; }
+  }
+  .waits .wk {
+    font-family: var(--brush);
+    font-size: 18px;
+    line-height: 1;
+  }
+  .waits .wt {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    line-height: 0;
+  }
+  .waits .wt b {
+    font-family: var(--serif);
+    font-size: 12px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .waits .wt.dead {
+    opacity: 0.45;
+  }
+  /* furiten: you can't ron on these — a small vermilion seal says so */
+  .furiseal {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 3px;
+    background: var(--shu);
+    color: #fff3e4;
+    font-family: var(--brush);
+    font-size: 15px;
+    line-height: 1;
+    transform: rotate(-6deg);
+  }
   .floaters {
     position: absolute;
     left: 50%;
@@ -827,6 +902,33 @@
   }
   .achip.on {
     color: var(--accent);
+  }
+  /* the sound toggle: an icon, no dot */
+  .achip.snd {
+    padding: 6px 8px;
+    line-height: 0;
+  }
+  .achip.snd::before {
+    display: none;
+  }
+  /* narrow phones: tighter chips so the row never spills off-screen */
+  @media (max-width: 380px) {
+    .achip {
+      padding: 6px 6px 6px 15px;
+      font-size: 11px;
+    }
+    .achip::before {
+      left: 4px;
+    }
+    .autos {
+      gap: 2px;
+    }
+    .controls {
+      gap: 6px;
+    }
+    .controls :global(.btn) {
+      padding: 9px 11px;
+    }
   }
   .achip.on::before {
     background: var(--accent);

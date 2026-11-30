@@ -254,7 +254,7 @@ describe('scoreHand', () => {
     expect(names(r)).toContain('Junsei chuuren poutou');
   });
 
-  it('counts dora + aka together into han', () => {
+  it('counts dora and aka as separate lines, both into han', () => {
     const r = scoreHand({
       ...base,
       concealed: counts('234m 678m 234p 234s 99s'),
@@ -263,9 +263,9 @@ describe('scoreHand', () => {
       aka: 1,
       doraIndicators: [kindOf('m', 1)], // -> 2m dora, hand has one 2m
     } as ScoreInput);
-    const dora = r.yaku.find((y) => y.name === 'Dora');
-    expect(dora?.han).toBe(2); // 1 dora + 1 aka
-    expect(r.han).toBe(5); // sanshoku(2) + pinfu(1) + dora(2)
+    expect(r.yaku.find((y) => y.name === 'Dora')?.han).toBe(1);
+    expect(r.yaku.find((y) => y.name === 'Aka dora')?.han).toBe(1);
+    expect(r.han).toBe(5); // sanshoku(2) + pinfu(1) + dora(1) + aka(1)
   });
 
   it('rejects a yakuless open hand (dora alone is not a yaku)', () => {

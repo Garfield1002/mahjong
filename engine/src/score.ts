@@ -287,11 +287,12 @@ function evaluate(
     return null;
   }
 
-  // ----- dora (only counts once a yaku exists) -----
-  const doraHan = countDora(input, ctx);
-  if (doraHan > 0) {
-    yaku.push({ name: 'Dora', han: doraHan });
-  }
+  // ----- dora (only counts once a yaku exists) — listed separately -----
+  const d = countDora(input, ctx);
+  if (d.dora > 0) yaku.push({ name: 'Dora', han: d.dora });
+  if (d.aka > 0) yaku.push({ name: 'Aka dora', han: d.aka });
+  if (d.ura > 0) yaku.push({ name: 'Ura dora', han: d.ura });
+  const doraHan = d.dora + d.aka + d.ura;
 
   const han = yakuHan + doraHan;
   return { yaku, han, fu, yakuman: 0 };
@@ -671,20 +672,14 @@ function isChuuren(fullCounts: number[]): boolean {
 
 // ---- dora ----
 
-function countDora(input: ScoreInput, ctx: Ctx): number {
+function countDora(input: ScoreInput, ctx: Ctx): { dora: number; aka: number; ura: number } {
   let dora = 0;
-  for (const ind of input.doraIndicators) {
-    const d = doraFromIndicator(ind);
-    dora += ctx.fullCounts[d]!;
-  }
+  for (const ind of input.doraIndicators) dora += ctx.fullCounts[doraFromIndicator(ind)]!;
+  let ura = 0;
   if (input.riichi || input.doubleRiichi) {
-    for (const ind of input.uraIndicators ?? []) {
-      const d = doraFromIndicator(ind);
-      dora += ctx.fullCounts[d]!;
-    }
+    for (const ind of input.uraIndicators ?? []) ura += ctx.fullCounts[doraFromIndicator(ind)]!;
   }
-  dora += input.aka ?? 0;
-  return dora;
+  return { dora, aka: input.aka ?? 0, ura };
 }
 
 // ---- points ----

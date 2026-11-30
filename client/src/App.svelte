@@ -7,7 +7,7 @@
   import Landscape from './components/Landscape.svelte';
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
-  import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked } from './lib/demo';
+  import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
@@ -85,6 +85,10 @@
   />
 {:else if isDemo && demoKind === 'result'}
   <Table view={demoResult} onAct={() => {}} />
+{:else if isDemo && demoKind === 'waits'}
+  <Table view={demoWaits} onAct={() => {}} />
+{:else if isDemo && demoKind === 'draw'}
+  <Table view={demoDraw} onAct={() => {}} />
 {:else if isDemo && demoKind === 'standings'}
   <Table view={demoStandings} onAct={() => {}} />
 {:else if isDemo && demoKind === 'call'}

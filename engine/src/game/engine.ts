@@ -710,12 +710,18 @@ export class GameEngine {
       else deltas[o]! -= p.tsumoEach ?? 0;
     }
     deltas[seat]! = -deltas.reduce((a, b) => a + b, 0);
+    const honbaPoints = this.state.honba * 300;
+    const handPoints = deltas[seat]! - honbaPoints;
     deltas[seat]! += this.state.riichiSticks * 1000;
     const win: WinInfo = {
       seat,
       from: seat,
       tsumo: true,
       score,
+      handPoints,
+      honbaPoints,
+      stickPoints: this.state.riichiSticks * 1000,
+      ura: h.riichi[seat] ? this.wall.uraIndicators() : [],
       concealed: h.hands[seat]!.filter((t) => t.id !== h.drawn!.id).map((t) => ({ kind: t.kind, red: t.red })),
       winTile: { kind: h.drawn.kind, red: h.drawn.red },
       melds: h.melds[seat]!,
@@ -786,11 +792,16 @@ export class GameEngine {
       deltas[from]! -= pay;
       deltas[seat]! += pay;
       if (nearest) deltas[seat]! += s.riichiSticks * 1000;
+      const honbaPoints = nearest ? s.honba * 300 : 0;
       wins.push({
         seat,
         from,
         tsumo: false,
         score,
+        handPoints: pay - honbaPoints,
+        honbaPoints,
+        stickPoints: nearest ? s.riichiSticks * 1000 : 0,
+        ura: this.state.hand.riichi[seat] ? this.wall.uraIndicators() : [],
         concealed: this.state.hand.hands[seat]!.map((t) => ({ kind: t.kind, red: t.red })),
         winTile: { kind: tile.kind, red: tile.red },
         melds: this.state.hand.melds[seat]!,
@@ -867,7 +878,12 @@ export class GameEngine {
       for (const seat of SEATS) deltas[seat]! += tenpai.includes(seat) ? each : -notenEach;
     }
     const renchan = tenpai.includes(s.dealer);
-    return this.endHand({ type: 'draw', wins: [], tenpai, deltas, renchan });
+    const tenpaiHands = tenpai.map((seat) => ({
+      seat,
+      concealed: h.hands[seat]!.map((t) => ({ kind: t.kind, red: t.red })),
+      melds: h.melds[seat]!,
+    }));
+    return this.endHand({ type: 'draw', wins: [], tenpai, tenpaiHands, deltas, renchan });
   }
 
   private abortResult(_reason: string): HandResult {
