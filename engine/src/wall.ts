@@ -9,7 +9,7 @@
  */
 
 import { kindOf } from './tiles.js';
-import { mulberry32, hashSeed, shuffleInPlace } from './rng.js';
+import { mulberry32, shuffleInPlace, shuffleUniform, seededUint32 } from './rng.js';
 
 export interface WallTile {
   id: number; // 0..135, stable identity
@@ -55,8 +55,10 @@ export class Wall {
         }
       }
     }
-    const seedNum = typeof seed === 'number' ? seed : hashSeed(seed);
-    shuffleInPlace(tiles, mulberry32(seedNum));
+    // string seeds: SHA-256 -> xoshiro128**, exactly uniform shuffle (2^128
+    // walls); numeric seeds keep the small generator
+    if (typeof seed === 'number') shuffleInPlace(tiles, mulberry32(seed));
+    else shuffleUniform(tiles, seededUint32(seed));
     return new Wall(tiles);
   }
 

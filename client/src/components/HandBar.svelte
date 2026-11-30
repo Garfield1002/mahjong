@@ -99,13 +99,59 @@
 
   // a plain tap: light up every visible copy of this tile on the mat (tap again
   // to clear). While a group is open, the tap also toggles the tile in/out of it.
+  // a second tap on the same tile, quickly: discard it (or queue it on others' turns)
+  const DOUBLE_TAP_MS = 330;
+  let lastTap = { id: -1, t: 0 };
   function tap(id: number) {
+    const now = performance.now();
+    if ($activeGroup == null && lastTap.id === id && now - lastTap.t < DOUBLE_TAP_MS) {
+      lastTap = { id: -1, t: 0 };
+      spotKind.set(null);
+      quickDiscard(id);
+      return;
+    }
+    lastTap = { id, t: now };
     const kind = kindOf.get(id);
     if ($activeGroup != null) {
       tapTile(id);
       spotKind.set(kind ?? null);
     } else {
       spotKind.update((k) => (k === kind ? null : kind ?? null));
+    }
+  }
+
+  /** discard without dragging (double-tap, keyboard); premove on others' turns */
+  function quickDiscard(id: number) {
+    if (!playing) return;
+    if (groupOf.has(id)) {
+      refuse(id); // grouped tiles are kept
+      return;
+    }
+    if (isMyTurn) {
+      if (tileEnabled(id) && !undiscardable.has(id)) discardTile(id);
+    } else togglePremove(id);
+  }
+
+  // keyboard: ←/→ walk the hand, Enter/Space discards the selected tile, Esc clears
+  let kbSel: number | null = null;
+  function onKey(e: KeyboardEvent) {
+    if (!playing || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
+    const ids = rows.flat().map((t) => t.id);
+    if (!ids.length) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const i = kbSel == null ? -1 : ids.indexOf(kbSel);
+      const next = e.key === 'ArrowRight' ? (i + 1) % ids.length : (i - 1 + ids.length) % ids.length;
+      kbSel = ids[i < 0 ? (e.key === 'ArrowRight' ? 0 : ids.length - 1) : next]!;
+      spotKind.set(kindOf.get(kbSel) ?? null);
+      e.preventDefault();
+    } else if ((e.key === 'Enter' || e.key === ' ') && kbSel != null && ids.includes(kbSel)) {
+      quickDiscard(kbSel);
+      kbSel = null;
+      spotKind.set(null);
+      e.preventDefault();
+    } else if (e.key === 'Escape') {
+      kbSel = null;
+      spotKind.set(null);
     }
   }
 
@@ -292,6 +338,7 @@
     view.legal.filter((a) => a.type === 'discard' && a.riichi).map((a: any) => a.tileId),
   );
   $: canRiichi = riichiTiles.size > 0;
+  $: kyuushu = isMyTurn ? view.legal.find((a) => a.type === 'kyuushu') : undefined;
   $: ankanKinds = view.legal.filter((a) => a.type === 'ankan').map((a: any) => a.kind);
   $: kakanKinds = view.legal.filter((a) => a.type === 'kakan').map((a: any) => a.kind);
 
@@ -462,18 +509,19 @@
         premove{pc.items.length > 1 ? 's' : ''} canceled
       </div>
     {/if}
-    {#if $blockedDiscard != null}
-      <div class="toast warn">grouped tiles are kept — hold it, then tap it to free it</div>
-    {/if}
   </div>
 
   <div class="controls">
     {#if canTsumo}
       <button class="btn win" on:click={() => onAct({ type: 'tsumo', seat: view.you })}>Tsumo</button>
     {/if}
+    {#if kyuushu}
+      <!-- nine different terminals/honors on the first draw: the hand may be abandoned -->
+      <button class="btn call kyu" on:click={() => kyuushu && onAct(kyuushu)}>九種九牌</button>
+    {/if}
     {#if isMyTurn && canRiichi && !inRiichi}
       <button class="btn rii" class:armed={riichiArmed} on:click={() => (riichiArmed = !riichiArmed)}>
-        {riichiArmed ? 'pick a tile ▸' : 'Riichi'}
+        Riichi
       </button>
     {/if}
     {#each ankanKinds as k}
@@ -495,7 +543,7 @@
       <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>win</button>
       <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>pass</button>
       <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>auto</button>
-      {#if $handOrder}<button class="achip" on:click={resetOrder}>↕ sort</button>{/if}
+      {#if $handOrder}<button class="achip act" on:click={resetOrder}>↕ sort</button>{/if}
       <button class="achip snd" class:on={$soundOn} on:click={toggleSound} aria-label={$soundOn ? 'sound on' : 'sound off'} aria-pressed={$soundOn}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6h3l4-3v10l-4-3H2z" />{#if $soundOn}<path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{:else}<path d="M11.5 6l3 4m0-4l-3 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{/if}</svg>
       </button>
@@ -517,7 +565,8 @@
         class:trash={!t.br && t.g?.id === TRASH}
         class:dragging={dragId === t.id}
         class:armed={dragId === t.id && overMat && isMyTurn}
-        class:nodisc={!t.br && undiscardable.has(t.id)}
+        class:kbsel={!t.br && kbSel === t.id}
+        class:nodisc={!t.br && (undiscardable.has(t.id) || (riichiArmed && isMyTurn && !riichiTiles.has(t.id)))}
         data-tid={t.br ? undefined : t.id}
         style="{!t.br && t.g ? `--gc:${t.g.color};` : ''}{dragId === t.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}"
         animate:slide
@@ -568,7 +617,7 @@
   </div>
 </div>
 
-<svelte:window on:pointerdown={outside} bind:innerHeight={viewH} />
+<svelte:window on:pointerdown={outside} on:keydown={onKey} bind:innerHeight={viewH} />
 
 <style>
   /* the tray: everything under the mat. Every row in it has a fixed height, so
@@ -931,6 +980,17 @@
   .achip.on {
     color: var(--accent);
   }
+  /* a one-off action chip (sort): no toggle dot */
+  .achip.act {
+    padding-left: 8px;
+  }
+  .achip.act::before {
+    display: none;
+  }
+  .kyu {
+    font-family: var(--serif);
+    font-weight: 800;
+  }
   /* the sound toggle: an icon, no dot */
   .achip.snd {
     padding: 6px 8px;
@@ -1156,6 +1216,11 @@
     box-shadow: 0 0 0 2px var(--accent), 0 10px 12px rgba(0, 0, 0, 0.5);
   }
 
+  /* the keyboard's selected tile */
+  .slot.kbsel :global(.tile) {
+    box-shadow: 0 0 0 2px var(--gold), 0 6px 10px rgba(0, 0, 0, 0.4);
+    transform: translateY(-6px);
+  }
   /* can't be discarded right now (kuikae after a call) */
   .slot.nodisc :global(.tile) {
     filter: grayscale(0.7) brightness(0.72);

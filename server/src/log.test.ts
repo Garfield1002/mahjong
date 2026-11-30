@@ -40,3 +40,36 @@ describe('game log', () => {
     tables.delete(t.id);
   });
 });
+
+describe('play again', () => {
+  it('rematch restarts the same table with a running session total', async () => {
+    const { WebSocket } = await import('ws');
+    const ws = new WebSocket(BASE.replace('http', 'ws') + '/ws');
+    const msgs: any[] = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(d.toString())));
+    await new Promise((r) => ws.once('open', r));
+    ws.send(JSON.stringify({ t: 'join', table: 'again', name: 'H' }));
+    await new Promise((r) => setTimeout(r, 100));
+    ws.send(JSON.stringify({ t: 'clock', preset: 'relaxed' }));
+    for (let i = 0; i < 3; i++) ws.send(JSON.stringify({ t: 'addbot' }));
+    await new Promise((r) => setTimeout(r, 100));
+    const t = tables.get('again')!;
+    expect(t.clockPreset).toBe('relaxed');
+    ws.send(JSON.stringify({ t: 'start' }));
+    await new Promise((r) => setTimeout(r, 100));
+    // jump to the end of the game
+    const st = t.engine!.getState();
+    st.phase = 'game_end';
+    st.standings = [0, 1, 2, 3].map((seat, i) => ({ seat, score: 25000, placement: i + 1, finalPoints: [30, 10, -10, -30][i]! }));
+    const seedBefore = t.seed;
+    ws.send(JSON.stringify({ t: 'rematch' }));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(t.engine!.getState().phase).toBe('playing');
+    expect(t.seed).not.toBe(seedBefore);
+    expect(t.session).toEqual({ games: 1, totals: [30, 10, -10, -30] });
+    const lob = [...msgs].reverse().find((m) => m.t === 'lobby');
+    expect(lob.lobby.session.games).toBe(1);
+    ws.close();
+    tables.delete('again');
+  });
+});

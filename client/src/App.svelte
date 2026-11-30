@@ -8,7 +8,7 @@
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin } from './lib/net';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts, history } from './lib/net';
@@ -71,7 +71,10 @@
 
   let name = localStorage.getItem('mahjong.name') ?? '';
   let nameInput = name;
-  let joined = false;
+  // back at a table we already sit at (reload, killed tab, a deploy's reload):
+  // take the seat straight back — no name screen
+  let joined = !isDemo && !!name && !!localStorage.getItem(`mahjong.token.${tableId}`);
+  if (joined) connect(tableId, name);
 
   function join() {
     const n = nameInput.trim();
@@ -159,9 +162,9 @@
     </div>
   </div>
 {:else if $view}
-  <Table view={$view} onAct={sendAction} onNext={sendNext} />
+  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} />
 {:else}
-  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} />
+  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} />
 {/if}
 
 <!-- phones held sideways: the table needs portrait -->

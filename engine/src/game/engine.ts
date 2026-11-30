@@ -33,7 +33,6 @@ import {
   type BlockedWin,
   DEFAULT_RULES,
 } from './types.js';
-import { hashSeed } from '../rng.js';
 
 const SEATS = [0, 1, 2, 3];
 

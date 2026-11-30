@@ -11,6 +11,7 @@
   export let onRules: (r: Record<string, unknown>) => void = () => {};
   export let onAddBot: () => void = () => {};
   export let onKick: (seat: number) => void = () => {};
+  export let onClock: (preset: 'normal' | 'relaxed') => void = () => {};
 
   let copied = false;
   function copy() {
@@ -82,6 +83,13 @@
             </div>
           </div>
           <div class="rrow">
+            <span class="rlabel">Clock</span>
+            <div class="seg">
+              <button class="segbtn" class:on={(lobby?.clock ?? 'normal') === 'normal'} on:click={() => onClock('normal')}>Normal</button>
+              <button class="segbtn" class:on={lobby?.clock === 'relaxed'} on:click={() => onClock('relaxed')}>Relaxed</button>
+            </div>
+          </div>
+          <div class="rrow">
             <span class="rlabel">Open tanyao</span>
             <div class="seg">
               <button class="segbtn" class:on={rules.kuitan} on:click={() => onRules({ kuitan: true })}>On</button>
@@ -95,6 +103,7 @@
           <span class="chip">{rules.aka} red five{rules.aka === 1 ? '' : 's'}/suit</span>
           <span class="chip">{rules.kuitan ? 'kuitan' : 'no kuitan'}</span>
           <span class="chip">start {rules.startPoints.toLocaleString()}</span>
+          {#if lobby?.clock === 'relaxed'}<span class="chip">relaxed clock</span>{/if}
         </div>
       {/if}
     {/if}

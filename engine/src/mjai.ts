@@ -39,10 +39,13 @@ export function toMjaiLog(seed: string, rules: Partial<RuleConfig>, actions: Act
   const eng = GameEngine.newGame(seed, rules);
   const s = () => eng.getState();
   const out: MjaiEvent[] = [{ type: 'start_game', names }];
+  /** the last closed kan logged (actor:kind), to log a robbable one once */
+  let lastAnkan = '';
   /** id of each seat's latest draw (for tsumogiri) */
   const lastDraw: (number | null)[] = [null, null, null, null];
 
   const startKyoku = () => {
+    lastAnkan = '';
     const st = s();
     const h = st.hand;
     const drawn = h.drawn;
@@ -60,34 +63,49 @@ export function toMjaiLog(seed: string, rules: Partial<RuleConfig>, actions: Act
     });
   };
 
+  /** mjai's names for abortive draws */
+  const ABORT: Record<string, string> = {
+    'four riichi': 'suuchariichi',
+    'four winds': 'suufonrenda',
+    'four kans': 'suukaikan',
+    'triple ron': 'sanchaho',
+    'kyuushu kyuuhai': 'kyushukyuhai',
+  };
+
   const endHand = (r: HandResult) => {
     const st = s();
     if (r.type === 'win') {
+      // scores before this hand's payments, so each win shows the scores after it
+      const running = st.scores.map((v, i) => v - r.deltas[i]!);
       for (const w of r.wins) {
         const deltas = [0, 0, 0, 0];
         const total = (w.handPoints ?? 0) + (w.honbaPoints ?? 0) + (w.stickPoints ?? 0);
         deltas[w.seat] = total;
         if (w.tsumo) for (let o = 0; o < 4; o++) { if (o !== w.seat) deltas[o] = r.deltas[o]!; }
         else deltas[w.from] = -((w.handPoints ?? 0) + (w.honbaPoints ?? 0));
+        const own = r.wins.length === 1 ? [...r.deltas] : deltas;
+        for (let i = 0; i < 4; i++) running[i]! += own[i]!;
         out.push({
           type: 'hora',
           actor: w.seat,
           target: w.from,
           pai: toMjaiTile(w.winTile.kind, w.winTile.red),
+          // Mortal/libriichi read ura_markers; the original mjai name is kept too
+          ura_markers: (w.ura ?? []).map((k) => toMjaiTile(k)),
           uradora_markers: (w.ura ?? []).map((k) => toMjaiTile(k)),
           hora_tehais: tiles(w.concealed),
           yakus: w.score.yaku.map((y) => [y.name, y.han]),
           fu: w.score.fu,
           fan: w.score.han,
           hora_points: w.score.points,
-          deltas: r.wins.length === 1 ? [...r.deltas] : deltas,
-          scores: [...st.scores],
+          deltas: own,
+          scores: [...running],
         });
       }
     } else {
       out.push({
         type: 'ryukyoku',
-        reason: r.type === 'draw' ? (r.nagashi?.length ? 'nagashimangan' : 'fanpai') : 'abort',
+        reason: r.type === 'draw' ? (r.nagashi?.length ? 'nagashimangan' : 'fanpai') : (ABORT[r.reason ?? ''] ?? 'abort'),
         tenpais: [0, 1, 2, 3].map((i) => (r.tenpai ?? []).includes(i)),
         tehais: [0, 1, 2, 3].map((i) => {
           const th = r.tenpaiHands?.find((x) => x.seat === i);
@@ -122,24 +140,36 @@ export function toMjaiLog(seed: string, rules: Partial<RuleConfig>, actions: Act
           lastDraw[ev.seat] = null;
           break;
         case 'riichi':
-          out.push({ type: 'reach_accepted', actor: ev.seat, scores: [...st.scores] });
+          out.push({
+            type: 'reach_accepted',
+            actor: ev.seat,
+            deltas: [0, 1, 2, 3].map((i) => (i === ev.seat ? -1000 : 0)),
+            scores: [...st.scores],
+          });
           break;
         case 'call': {
           const meld = st.hand.melds[ev.seat]!.at(-1);
           const tile = ev.tile ? { kind: ev.tile.kind, red: ev.tile.red } : null;
           if (ev.kind === 'ankan') {
             const kind = ev.tile!.kind;
+            // a closed kan a kokushi could rob is announced when the window opens
+            // and again when it completes: log it once
+            const key = `${ev.seat}:${kind}`;
+            if (lastAnkan === key) break;
+            lastAnkan = key;
             const m = st.hand.melds[ev.seat]!.find((x) => x.type === 'ankan' && x.low === kind);
-            // a kokushi-robbable ankan is logged when the kan completes (meld exists then)
-            if (m) out.push({ type: 'ankan', actor: ev.seat, consumed: consumedOf(m, null) });
-            else out.push({ type: 'ankan', actor: ev.seat, consumed: [0, 1, 2, 3].map(() => toMjaiTile(kind)) });
+            const reds = m ? m.aka ?? 0 : st.hand.hands[ev.seat]!.filter((t) => t.kind === kind && t.red).length;
+            out.push({ type: 'ankan', actor: ev.seat, consumed: [0, 1, 2, 3].map((i) => toMjaiTile(kind, i < reds)) });
           } else if (ev.kind === 'kakan') {
             const kind = ev.tile!.kind;
+            const pon = st.hand.melds[ev.seat]!.find((x) => (x.type === 'pon' || x.type === 'minkan') && x.low === kind);
+            // the pon's own red fives (the added tile, if red, is `pai`)
+            const reds = Math.max(0, (pon?.aka ?? 0) - (pon?.type === 'minkan' && ev.tile!.red ? 1 : 0));
             out.push({
               type: 'kakan',
               actor: ev.seat,
               pai: toMjaiTile(kind, ev.tile!.red),
-              consumed: [toMjaiTile(kind), toMjaiTile(kind), toMjaiTile(kind)],
+              consumed: [0, 1, 2].map((i) => toMjaiTile(kind, i < reds)),
             });
           } else if (meld) {
             out.push({

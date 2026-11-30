@@ -43,6 +43,10 @@ const readyNext = new Map<string, Set<number>>();
 // until its player comes back.
 const CLOCK_BASE_MS = Number(process.env.CLOCK_BASE_MS ?? 5000);
 const CLOCK_BANK_MS = Number(process.env.CLOCK_BANK_MS ?? 20_000);
+/** a table's clock: the host can pick "relaxed" (3x) for a teaching game */
+const clockMul = (t: Table) => (t.clockPreset === 'relaxed' ? 3 : 1);
+const baseMs = (t: Table) => CLOCK_BASE_MS * clockMul(t);
+const bankMs = (t: Table) => CLOCK_BANK_MS * clockMul(t);
 const AWAY_AFTER = Number(process.env.AWAY_AFTER ?? 3);
 const AWAY_DISCONNECT_MS = Number(process.env.AWAY_DISCONNECT_MS ?? 60_000);
 const clockTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -53,7 +57,7 @@ function afterChange(t: Table): void {
   const phase = t.engine?.getState().phase;
   if (phase === 'hand_end' || phase === 'game_end') t.recordHand();
   if (phase === 'hand_end') {
-    t.syncClock(Date.now(), CLOCK_BASE_MS); // close out the clocks of the finished hand
+    t.syncClock(Date.now(), baseMs(t)); // close out the clocks of the finished hand
     scheduleHandAdvance(t);
   } else {
     driveBots(t);
@@ -69,7 +73,7 @@ function doAdvance(t: Table): void {
   readyNext.delete(t.id);
   if (!t.engine || t.engine.getState().phase !== 'hand_end') return;
   t.advanceHand();
-  t.newHandClocks(CLOCK_BANK_MS);
+  t.newHandClocks(bankMs(t));
   afterChange(t);
 }
 
@@ -97,8 +101,8 @@ function scheduleClock(t: Table): void {
   if (prev) clearTimeout(prev);
   clockTimers.delete(t.id);
   const now = Date.now();
-  t.syncClock(now, CLOCK_BASE_MS);
-  const next = t.nextDeadline(CLOCK_BASE_MS);
+  t.syncClock(now, baseMs(t));
+  const next = t.nextDeadline(baseMs(t));
   if (next === null) return;
   clockTimers.set(t.id, setTimeout(() => onClock(t), Math.max(0, next - now) + 5));
 }
@@ -109,7 +113,7 @@ function onClock(t: Table): void {
   if (tables.get(t.id) !== t || !t.engine) return;
   const now = Date.now();
   let changed = false;
-  for (const seat of t.expiredSeats(now, CLOCK_BASE_MS)) {
+  for (const seat of t.expiredSeats(now, baseMs(t))) {
     // no safe move found (shouldn't happen): hand the seat to the bot rather
     // than re-arming the same expired deadline forever
     if (t.timeOut(seat, AWAY_AFTER) || t.setAway(seat, true)) changed = true;
@@ -508,7 +512,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         return;
       }
       t.start();
-      t.newHandClocks(CLOCK_BANK_MS);
+      t.newHandClocks(bankMs(t));
       t.broadcastLobby();
       afterChange(t); // a bot dealer opens the game
       return;
@@ -542,6 +546,34 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       t.rules = { ...t.rules, ...msg.rules }; // already reduced to known keys/values
       store?.save(t);
       t.broadcastLobby();
+      return;
+    }
+
+    case 'clock': {
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
+      if (!t.isHost(ctx.token) || t.started) {
+        send(ws, { t: 'error', msg: 'only the host can change the clock, before start' });
+        return;
+      }
+      t.clockPreset = msg.preset;
+      store?.save(t);
+      t.broadcastLobby();
+      return;
+    }
+
+    case 'rematch': {
+      // after the final standings: the same table again, same seats, with a
+      // running session total
+      const b = bound(ws);
+      if (!b) return;
+      const { t } = b;
+      if (t.engine?.getState().phase !== 'game_end') return;
+      t.rematch();
+      t.newHandClocks(bankMs(t));
+      t.broadcastLobby();
+      afterChange(t);
       return;
     }
 
@@ -599,7 +631,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
 /** Restart a restored table's clocks and bots (they don't survive a restart on their own). */
 export function rearm(t: Table): void {
   if (!t.engine) return;
-  t.newHandClocks(CLOCK_BANK_MS);
+  t.newHandClocks(bankMs(t));
   if (t.engine.getState().phase === 'hand_end') scheduleHandAdvance(t);
   else {
     driveBots(t);

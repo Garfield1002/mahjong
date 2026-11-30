@@ -12,7 +12,7 @@
   import Seal from './Seal.svelte';
   import MatArt from './MatArt.svelte';
   import SeatClock from './SeatClock.svelte';
-  import { clocks, away, history } from '../lib/net';
+  import { clocks, away, history, lobby } from '../lib/net';
   import { shake, haptic, countUp } from '../lib/fx';
   import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
@@ -54,6 +54,9 @@
   // Length is capped by board width (top/bottom) and board height (side bars),
   // with margins so the rectangles breathe.
   $: wm = Math.max(Math.min(z(140), boardW - 28), Math.min(boardW - 28, boardH - 2 * HM - z(40)));
+  // the table sticks hang under the plate when there's room above your pond;
+  // otherwise they move inside it
+  $: sticksInside = boardH > 0 && (boardH - 200 * hubScale) / 2 - HM - 10 < 34;
   // the centre plate scales down to the space left inside the four bars
   $: hubScale = boardH
     ? Math.max(0.6, Math.min(1, (boardW - 2 * HM - 24) / HUB_W, (boardH - 2 * HM - 24) / 200))
@@ -149,7 +152,7 @@
       <div class="area left" role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
       <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
 
-      <div class="hub" style="scale:{hubScale}">
+      <div class="hub" class:compact={sticksInside} style="scale:{hubScale}">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
           <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
@@ -240,6 +243,16 @@
               </li>
             {/each}
           </ol>
+          {#if $lobby?.session?.games}
+            <!-- several games at this table: the running total, this game included -->
+            <div class="session">
+              <span class="slabel">Session · {$lobby.session.games + 1} games</span>
+              {#each view.standings as st}
+                {@const total = ($lobby.session.totals[st.seat] ?? 0) + st.finalPoints}
+                <span class="sv"><b>{seatOf(st.seat).name}</b> <i class:neg={total < 0}>{total > 0 ? '+' : ''}{Math.round(total * 10) / 10}</i></span>
+              {/each}
+            </div>
+          {/if}
           {#if $history.length}
             <!-- the whole game, hand by hand -->
             <ol class="hands">
@@ -262,7 +275,7 @@
             </ol>
           {/if}
           <a class="loglink" href={`/log/${location.hash.slice(1)}.mjai.jsonl`} download>Game log · mjai</a>
-          <button class="btn primary next" on:click={onNewGame}>New game</button>
+          <button class="btn primary next" on:click={onNewGame}>Play again</button>
         {:else if view.lastResult}
           {@const r = view.lastResult}
           {#if r.type === 'win'}
@@ -680,6 +693,18 @@
     gap: 18px;
     align-items: center;
     pointer-events: none;
+  }
+  /* small boards: the sticks sit inside the plate instead of on your pond */
+  .hub.compact .tsticks {
+    position: static;
+    transform: none;
+    margin: 2px auto 0;
+    gap: 10px;
+    justify-content: center;
+  }
+  .hub.compact .stick {
+    width: 30px;
+    height: 6px;
   }
   .pile {
     display: flex;
@@ -1101,6 +1126,18 @@
   .hd { font-family: var(--serif); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
   .hd.pos { color: var(--good); }
   .hd.neg { color: var(--bad); }
+  .session {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+  }
+  .slabel { width: 100%; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+  .sv i { font-style: normal; font-family: var(--serif); font-weight: 800; color: var(--good); }
+  .sv i.neg { color: var(--bad); }
   .loglink {
     display: block;
     margin-top: 12px;

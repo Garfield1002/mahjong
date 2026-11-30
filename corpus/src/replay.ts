@@ -212,6 +212,10 @@ export function replayGame(events: MjaiEvent[]): HoraCheck[] {
       case 'hora': {
         if (!st) break;
         checks.push(buildCheck(st, ev as Hora));
+        // double ron: honba and riichi sticks go only to the first winner listed
+        // (the one nearest the discarder)
+        st.honba = 0;
+        st.kyotaku = 0;
         break;
       }
 

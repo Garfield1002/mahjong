@@ -241,6 +241,16 @@ export function sendBack(): void {
   ws?.send(JSON.stringify({ t: 'back' }));
 }
 
+/** after the final standings: play again here, same seats */
+export function sendRematch(): void {
+  ws?.send(JSON.stringify({ t: 'rematch' }));
+}
+
+/** host, before start: the turn clock preset */
+export function setClock(preset: 'normal' | 'relaxed'): void {
+  ws?.send(JSON.stringify({ t: 'clock', preset }));
+}
+
 export function kick(seat: number): void {
   ws?.send(JSON.stringify({ t: 'kick', seat }));
 }

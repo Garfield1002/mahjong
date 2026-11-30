@@ -17,6 +17,10 @@ export interface LobbyState {
   host: number;
   started: boolean;
   rules: RuleConfig;
+  /** turn clock preset */
+  clock?: 'normal' | 'relaxed';
+  /** finished games at this table and each seat's running total */
+  session?: { games: number; totals: number[] };
 }
 
 // ---- client -> server ----
@@ -53,13 +57,22 @@ export interface PingMsg {
 export interface BackMsg {
   t: 'back';
 }
+/** host-only, before start: the turn clock preset */
+export interface ClockMsg {
+  t: 'clock';
+  preset: 'normal' | 'relaxed';
+}
+/** after the final standings: play again at this table, same seats */
+export interface RematchMsg {
+  t: 'rematch';
+}
 /** host-only, before start: remove the player in a seat */
 export interface KickMsg {
   t: 'kick';
   seat: number;
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg;
 
 // ---- server -> client ----
 

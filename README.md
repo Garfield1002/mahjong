@@ -13,13 +13,15 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 ## What's in it
 
 **At the table**
-- Tap a tile to see every visible copy; hold to group tiles; drag to the mat to
-  discard. Queue discards ahead of your turn (premoves) — the draw cancels any it
-  would make a set with.
+- Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or
+  double-tap, to discard; or ←/→ and Enter on a keyboard. Queue discards ahead of
+  your turn (premoves) — the draw cancels any it would make a set with.
 - Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed.
 - While you're tenpai: your waits with live counts, and a 振 seal when furiten.
-- Turn clock (5 s free per decision + 20 s bank per hand); a seat that keeps
-  timing out or drops is played by a bot until its player taps *I'm back*.
+- Turn clock (5 s free per decision + 20 s bank per hand, or a relaxed 3× for
+  teaching); a seat that keeps timing out or drops is played by a bot until its
+  player taps *I'm back*. Reloading drops you straight back into your seat.
+- *Play again* keeps the table and seats and shows a running session total.
 - Results that explain themselves: yaku with han, hand + honba + riichi sticks,
   ura dora, every seat's change, tenpai hands on a draw, the whole game hand by
   hand at the end, and the game log as **mjai** (for Mortal, mjai-reviewer, viewers).
@@ -68,8 +70,10 @@ corpus/   mjai parser + an independent replayer that re-scores every win in a lo
 tools/    browser test harnesses, benchmarks, simulations
 ```
 
-A game is `(seed, rules, actions)`: the wall comes from the seed, so replaying the
-action log rebuilds the exact game. Saves, restarts and log export all use this.
+A game is `(seed, rules, actions)`: the wall comes from the seed (SHA-256 into
+xoshiro128**, exactly uniform shuffle), so replaying the action log rebuilds the
+exact game. Saves, restarts and log export all use this. `apply()` accepts only
+moves `legalActions()` offers.
 
 ## Engine use
 
@@ -105,6 +109,7 @@ npm run test:ui           # a real game in a headless browser
 npm run test:layout       # measures the ponds (rows of 6, symmetry, sizes)
 npm run test:discard      # real-pointer drag discards
 npm run test:away         # turn clock and bot takeover in the browser
+npm run test:quick        # double-tap and keyboard discards, reload-rejoin
 npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
 ```
 

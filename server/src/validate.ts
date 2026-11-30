@@ -117,6 +117,7 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
     case 'next':
     case 'addbot':
     case 'back':
+    case 'rematch':
       return ok({ t: x.t });
     case 'join': {
       if (typeof x.table !== 'string' || !LIMITS.tableId.test(x.table)) return bad('bad table id');
@@ -137,6 +138,8 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
     }
     case 'kick':
       return isInt(x.seat, 0, 3) ? ok({ t: 'kick', seat: x.seat }) : bad('bad seat');
+    case 'clock':
+      return x.preset === 'normal' || x.preset === 'relaxed' ? ok({ t: 'clock', preset: x.preset }) : bad('bad clock');
     case 'action': {
       const a = parseAction(x.action);
       return a.ok ? ok({ t: 'action', action: a.value }) : a;

@@ -67,6 +67,26 @@ export class Table {
   bankTotal = 0;
   /** every finished hand, in order */
   history: HandSummary[] = [];
+  /** turn clock preset chosen in the lobby */
+  clockPreset: 'normal' | 'relaxed' = 'normal';
+  /** games played at this table and each seat's running total (final points) */
+  session = { games: 0, totals: [0, 0, 0, 0] };
+
+  /** start the next game at the same table, same seats; adds the last result to the session */
+  rematch(): void {
+    const st = this.engine?.getState();
+    if (st?.phase !== 'game_end') return;
+    for (const p of st.standings ?? []) this.session.totals[p.seat]! += p.finalPoints;
+    this.session.games += 1;
+    this.seed = randomUUID();
+    this.engine = GameEngine.newGame(this.seed, this.rules);
+    this.actionLog = [];
+    this.history = [];
+    this.lastEvents = [];
+    this.away = [false, false, false, false];
+    this.timeouts = [0, 0, 0, 0];
+    this.lastActive = Date.now();
+  }
 
   /** add the hand that just ended to the history (once) */
   recordHand(): void {
@@ -419,6 +439,8 @@ export class Table {
       host: this.seats.findIndex((s) => s?.token === this.hostToken),
       started: this.started,
       rules: this.rules,
+      clock: this.clockPreset,
+      ...(this.session.games ? { session: { games: this.session.games, totals: [...this.session.totals] } } : {}),
     };
   }
 
