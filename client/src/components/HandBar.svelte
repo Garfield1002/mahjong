@@ -497,6 +497,33 @@
     align-items: center;
     gap: 6px;
     padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+    /* a lacquered wooden rack: black-brown urushi over grain, gold lip on top */
+    background:
+      url('/art/wood.svg') 0 0 / 600px 160px,
+      linear-gradient(180deg, #2a1d15, #17100c 55%, #0f0a07);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 55%, transparent),
+      inset 0 2px 0 #00000080, inset 0 12px 18px -10px #ffffff10, 0 -6px 18px #00000059;
+  }
+  /* sheen on the lacquer (and the your-turn glow): behind the tiles */
+  .handbar {
+    isolation: isolate;
+  }
+  .handbar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg, #ffffff08, transparent 30%);
+  }
+  @media (prefers-color-scheme: light) {
+    .handbar {
+      /* pale hinoki instead of black lacquer */
+      background:
+        url('/art/wood-light.svg') 0 0 / 600px 160px,
+        linear-gradient(180deg, #ecdcbd, #e2cda8 60%, #d8c096);
+      box-shadow: inset 0 1px 0 #fff8, inset 0 2px 0 #8a6a3f55, 0 -6px 18px #3b2a1422;
+    }
   }
   .controls {
     display: flex;
@@ -699,6 +726,13 @@
     font-size: 11px;
     font-weight: 700;
     text-transform: lowercase;
+  }
+  @media (prefers-color-scheme: light) {
+    .achip {
+      background: #fffaf080;
+      border-color: #8a6a3f40;
+      color: #3a2e20;
+    }
   }
   .achip.on {
     background: var(--accent);
@@ -917,12 +951,12 @@
   }
   /* your turn: the tray lights up */
   .handbar {
-    transition: background 0.3s ease, box-shadow 0.3s ease;
+    transition: box-shadow 0.3s ease;
   }
-  .handbar.myturn {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
-    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 80%, transparent),
-      inset 0 14px 22px -14px color-mix(in srgb, var(--accent) 55%, transparent);
+  /* your turn: the lip glows vermilion and warm light spills onto the wood */
+  .handbar.myturn::before {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent 55%);
+    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 90%, transparent);
     animation: yourturn 0.6s ease-out;
   }
   /* the moment your turn starts: one bright flash along the tray's edge */

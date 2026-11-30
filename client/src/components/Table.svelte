@@ -10,6 +10,7 @@
   import { doraKinds } from '../lib/tiles';
   import type { PlayerView, Action } from '@mahjong/shared';
   import Seal from './Seal.svelte';
+  import MatArt from './MatArt.svelte';
   import { shake, haptic, countUp } from '../lib/fx';
   import { fly } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
@@ -109,6 +110,7 @@
 
 <div class="wrap">
   <div class="board" class:late class:final class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH}>
+    <MatArt />
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
       <!-- an ensō brushed on the cloth around the hub -->
@@ -338,12 +340,16 @@
     justify-content: center;
     padding: 8px;
     margin: 6px auto 0;
+    /* dyed cloth: flat indigo-green with uneven dye, framed by a lacquer rim */
     background:
-      radial-gradient(135% 100% at 50% 30%, #ffffff0a, transparent 45%),
-      radial-gradient(120% 95% at 50% 36%, var(--felt-core), var(--felt-edge) 80%);
-    border-radius: 24px;
-    /* felt sits in a well: deep edge vignette + a thin dark rail, no hairline div border */
-    box-shadow: inset 0 0 70px #0006, inset 0 0 160px #00000055, inset 0 0 0 1px #0007,
+      url('/art/cloth.svg') 0 0 / 400px 400px,
+      linear-gradient(180deg, color-mix(in srgb, var(--felt-core) 92%, #fff 3%), var(--felt-core) 40%, color-mix(in srgb, var(--felt-core) 80%, #000));
+    border-radius: 22px;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent),
+      inset 0 0 0 5px #120c08,
+      inset 0 0 0 6px color-mix(in srgb, var(--gold) 22%, transparent),
+      inset 0 2px 24px 4px #0000008c,
       0 14px 40px #0008;
     min-height: 0;
     overflow: hidden;
@@ -386,15 +392,17 @@
   .enso path {
     fill: none;
     stroke: #f4ecdc;
-    stroke-opacity: 0.075;
-    stroke-width: 15;
+    stroke-opacity: 0.12;
+    stroke-width: 17;
     stroke-linecap: round;
     filter: url(#ink-brush);
   }
   /* lit while a tile is dragged over the mat, ready to be discarded */
   .board.droptarget {
-    box-shadow: inset 0 0 70px #0006, inset 0 0 160px #00000055,
-      inset 0 0 0 2px color-mix(in srgb, var(--accent) 85%, transparent),
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent),
+      inset 0 0 0 5px #120c08,
+      inset 0 0 0 7px color-mix(in srgb, var(--accent) 85%, transparent),
       inset 0 0 60px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 40px #0008;
   }
   /* faint fabric grain so the surface reads as felt, not a flat gradient */
@@ -426,8 +434,9 @@
     justify-content: flex-start; /* discards on the left, melds just to their right */
     gap: 16px;
     padding: 6px 11px;
-    background: #0000002b;
-    border-radius: 14px;
+    background: #00000024;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px #f4ecdc0f;
     overflow: hidden;
   }
   .area.you {
