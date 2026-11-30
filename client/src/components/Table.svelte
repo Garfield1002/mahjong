@@ -98,6 +98,12 @@
   // late in the hand the table tightens: few tiles left, every discard matters
   $: late = view.phase === 'playing' && view.wallRemaining <= 10;
   $: final = view.phase === 'playing' && view.wallRemaining <= 4;
+  // in the last tiles every draw is felt: a tick in the hand
+  let lastWall = -1;
+  $: if (view.wallRemaining !== lastWall) {
+    if (final && lastWall !== -1) haptic(view.wallRemaining === 0 ? [30, 40, 30, 40, 60] : 18);
+    lastWall = view.wallRemaining;
+  }
 
   /** a newly revealed dora indicator flips face-up */
   function flipIn(_node: Element, { delay = 0 } = {}) {
@@ -145,7 +151,9 @@
             <div class="dora">
               {#each view.doraIndicators as ind, i (i)}<span class="dind" in:flipIn><Tile kind={ind} size={z(26)} /></span>{/each}
             </div>
-            <div class="wall"><b>{view.wallRemaining}</b><span>left</span></div>
+            <div class="wall" class:cd={final}>
+              {#key view.wallRemaining}<b class="wn">{view.wallRemaining}</b>{/key}<span>{final ? (view.wallRemaining === 1 ? 'tile' : 'tiles') : 'left'}</span>
+            </div>
           </div>
           <div class="plane">
             <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi}>
@@ -372,8 +380,8 @@
   }
   .board.final::after {
     opacity: 0.3;
-    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--shu) 55%, transparent);
-    animation: breathe 1.1s ease-in-out infinite;
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--shu) 75%, transparent);
+    animation: breathe 1s ease-in-out infinite;
   }
   @keyframes breathe {
     50% { opacity: 0.16; }
@@ -693,19 +701,75 @@
     font-variant-numeric: tabular-nums;
     transition: color 0.4s ease;
   }
+  /* under 10: the count turns vermilion and pops on every draw */
   .late .wall b {
-    color: #ff9a7c;
-  }
-  .final .wall b {
-    color: #ff6b4a;
+    color: #ff8a68;
     display: inline-block;
-    animation: beat 1.1s ease-in-out infinite;
+    animation: tick 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  @keyframes tick {
+    from { transform: scale(1.6); }
+  }
+  /* the last 4: the count takes over the centre — huge, slammed in on each
+     draw with a ripple, then beating like a heart */
+  .wall.cd {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    margin-top: -2px;
+  }
+  .final .wall.cd b {
+    position: relative;
+    font-size: 40px;
+    line-height: 1;
+    color: #ff5a3a;
+    animation: slamin 0.45s cubic-bezier(0.3, 1.7, 0.5, 1), beat 1s 0.45s ease-in-out infinite;
+  }
+  .final .wall.cd b::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+    border-radius: 50%;
+    border: 2px solid #ff5a3a;
+    animation: ripple 1s ease-out infinite;
+  }
+  .final .wall.cd span {
+    color: #ff8a68;
+    font-weight: 800;
+    letter-spacing: 2px;
+  }
+  @keyframes slamin {
+    0% { transform: scale(2.6) rotate(-8deg); opacity: 0; }
+    60% { transform: scale(0.9); opacity: 1; }
   }
   @keyframes beat {
-    0%, 40%, 100% { transform: scale(1); }
-    10% { transform: scale(1.28); }
-    22% { transform: scale(1.08); }
-    30% { transform: scale(1.2); }
+    0%, 45%, 100% { transform: scale(1); }
+    12% { transform: scale(1.3); }
+    24% { transform: scale(1.05); }
+    34% { transform: scale(1.22); }
+  }
+  @keyframes ripple {
+    0% { transform: scale(0.6); opacity: 0.9; }
+    100% { transform: scale(2); opacity: 0; }
+  }
+  /* the hub's rim goes vermilion and the whole plate thumps with the beat */
+  .final .hub {
+    border-color: #ff5a3a;
+    animation: hubbeat 1s ease-in-out infinite;
+  }
+  @keyframes hubbeat {
+    0%, 45%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 10px 26px #0000008c, 0 0 0 0 transparent; }
+    12% { transform: translate(-50%, -50%) scale(1.035); box-shadow: 0 10px 26px #0000008c, 0 0 0 3px #ff5a3a66; }
+    34% { transform: translate(-50%, -50%) scale(1.025); }
+  }
+  .final .rk {
+    color: #ff5a3a;
+    opacity: 0.1;
   }
 
   .overlay {

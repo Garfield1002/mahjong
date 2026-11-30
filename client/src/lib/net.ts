@@ -10,12 +10,19 @@ export const view = writable<PlayerView | null>(null);
 export const mySeat = writable<number | null>(null);
 export const errorMsg = writable<string | null>(null);
 
-/** Brief activity-feed callouts: "Mika riichi", "Ken pon", "new dora". */
+/** Brief callouts on the table: "Ken ポン", a new dora. */
 export interface Toast {
   id: number;
-  tone: 'call' | 'riichi' | 'dora';
-  text: string;
+  tone: 'call' | 'dora';
+  /** who did it ('' for table events like a new dora) */
+  name: string;
+  /** what happened, in English (pon / chi / kan / new dora) */
+  word: string;
+  /** the same in brushed katakana, when there is one */
+  kana?: string;
   tile?: number;
+  /** where the banner appears: by the caller's seat, or mid-table */
+  side: 'you' | 'right' | 'top' | 'left' | 'center';
 }
 export const toasts = writable<Toast[]>([]);
 let toastId = 0;
@@ -23,34 +30,39 @@ let toastId = 0;
 const seatName = (seat: number): string =>
   get(view)?.seats.find((s) => s.seat === seat)?.name ?? `Seat ${seat + 1}`;
 
-const CALL_LABEL: Record<string, string> = {
-  pon: 'pon',
-  chi: 'chi',
-  daiminkan: 'kan',
-  ankan: 'kan',
-  kakan: 'kan',
+const CALL: Record<string, [string, string]> = {
+  pon: ['pon', 'ポン'],
+  chi: ['chi', 'チー'],
+  daiminkan: ['kan', 'カン'],
+  ankan: ['kan', 'カン'],
+  kakan: ['kan', 'カン'],
 };
+const SIDES = ['you', 'right', 'top', 'left'] as const;
+
+export function pushToast(t: Omit<Toast, 'id'>, ms = 2300): void {
+  const toast = { ...t, id: ++toastId };
+  toasts.update((list) => [...list, toast].slice(-4));
+  setTimeout(() => toasts.update((list) => list.filter((x) => x.id !== toast.id)), ms);
+}
 
 function pushEvent(ev: GameEvent): void {
-  let t: Toast | null = null;
   if (ev.type === 'riichi') {
     // riichi gets the full-screen cut-in instead of a toast
     showCutin(seatName(ev.seat), ev.seat === get(mySeat));
-    return;
   } else if (ev.type === 'call') {
-    t = {
-      id: ++toastId,
+    const [word, kana] = CALL[ev.kind] ?? [ev.kind, undefined];
+    const me = get(mySeat) ?? 0;
+    pushToast({
       tone: 'call',
-      text: `${seatName(ev.seat)} · ${CALL_LABEL[ev.kind] ?? ev.kind}`,
+      name: seatName(ev.seat),
+      word,
+      kana,
       tile: ev.tile?.kind,
-    };
+      side: SIDES[(ev.seat - me + 4) % 4]!,
+    });
   } else if (ev.type === 'dora') {
-    t = { id: ++toastId, tone: 'dora', text: 'new dora', tile: ev.indicator };
+    pushToast({ tone: 'dora', name: '', word: 'new dora', tile: ev.indicator, side: 'center' });
   }
-  if (!t) return;
-  const toast = t;
-  toasts.update((list) => [...list, toast].slice(-4));
-  setTimeout(() => toasts.update((list) => list.filter((x) => x.id !== toast.id)), 2000);
 }
 
 let ws: WebSocket | null = null;

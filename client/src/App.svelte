@@ -19,6 +19,15 @@
     installScale();
     if (!isDemo) installAutoPlay();
     if (demoKind === 'riichi') showCutin('Mika', false);
+    if (demoKind === 'calls') {
+      // banners from every side, for review/screenshots
+      toasts.set([
+        { id: 1, tone: 'call', name: 'Ken', word: 'pon', kana: 'ポン', tile: 31, side: 'top' },
+        { id: 2, tone: 'call', name: 'Mika', word: 'chi', kana: 'チー', tile: 5, side: 'right' },
+        { id: 3, tone: 'call', name: 'Aya', word: 'kan', kana: 'カン', tile: 22, side: 'left' },
+        { id: 4, tone: 'call', name: 'You', word: 'pon', kana: 'ポン', tile: 13, side: 'you' },
+      ]);
+    }
     if (demoKind === 'features') {
       // showcase the interactive features for review/screenshots
       auto.set({ win: true, passCalls: false, tsumogiri: true });
@@ -26,8 +35,8 @@
       handOrder.set([108, 107, 106, 105, 104, 103, 102, 101, 100, 109, 110, 111, 112]);
       // show the activity-feed callouts for the screenshot/showcase
       toasts.set([
-        { id: 1, tone: 'call', text: 'Ken · pon', tile: 18 },
-        { id: 2, tone: 'riichi', text: 'Mika · riichi' },
+        { id: 1, tone: 'call', name: 'Ken', word: 'pon', kana: 'ポン', tile: 18, side: 'top' },
+        { id: 2, tone: 'call', name: 'Mika', word: 'chi', kana: 'チー', tile: 5, side: 'right' },
       ]);
     }
   });
@@ -78,6 +87,8 @@
   <Table view={demoStandings} onAct={() => {}} />
 {:else if isDemo && demoKind === 'call'}
   <Table view={demoCall} onAct={() => {}} />
+{:else if isDemo && demoKind === 'calls'}
+  <Table view={demoView} onAct={() => {}} />
 {:else if isDemo && demoKind === 'late'}
   <Table view={{ ...demoView, wallRemaining: 3 }} onAct={() => {}} />
 {:else if isDemo && demoKind === 'blocked'}

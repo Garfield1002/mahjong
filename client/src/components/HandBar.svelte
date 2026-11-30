@@ -1,6 +1,7 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import Tile from './Tile.svelte';
+  import { haptic } from '../lib/fx';
   import { auto, queuedDiscard, premoveCanceled, togglePremove } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
@@ -310,6 +311,14 @@
     claimActed = false;
   }
   $: showCalls = claimActions.length > 0 && !claimActed;
+  // a call offer is a moment: buzz once when it opens
+  let callsWere = false;
+  $: if (showCalls !== callsWere) {
+    callsWere = showCalls;
+    if (showCalls) haptic(claimActions.some((a) => a.type === 'ron') ? [40, 50, 40] : 25);
+  }
+  const KANA: Record<string, string> = { pon: 'ポン', chi: 'チー', daiminkan: 'カン', ron: 'ロン' };
+  $: claimFrom = view.claim ? view.seats.find((x) => x.seat === view.claim!.from)?.name ?? '' : '';
   function doClaim(a: Action) {
     claimActed = true;
     onAct(a);
@@ -353,22 +362,31 @@
   {#if showCalls}
     <!-- pick the exact meld to call -->
     <div class="calls">
-      {#each claimActions as a}
-        <button class="call {a.type === 'ron' ? 'ron' : ''}" on:click={() => doClaim(a)}>
-          <span class="ctiles">
-            {#each preview(a, groupOf) as p}
-              <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={26} /></span>
-            {/each}
-          </span>
-          <span class="clabel">{callLabel(a.type)}</span>
-        </button>
-      {/each}
-      {#if canPass}
-        <button class="call pass" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
-          <span class="plabel">Pass</span>
-          <span class="ptimer"></span>
-        </button>
+      <span class="ctimer"></span>
+      {#if claimTile}
+        <div class="offer">
+          <span class="otile"><Tile kind={claimTile.kind} red={claimTile.red} size={40} /></span>
+          <span class="ofrom">{claimFrom}</span>
+        </div>
       {/if}
+      <div class="cbtns">
+        {#each claimActions as a, i}
+          <button class="call {a.type === 'ron' ? 'ron' : ''}" style="animation-delay:{120 + i * 60}ms" on:click={() => doClaim(a)}>
+            <span class="kana">{KANA[a.type] ?? ''}</span>
+            <span class="ctiles">
+              {#each preview(a, groupOf) as p}
+                <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={24} /></span>
+              {/each}
+            </span>
+            <span class="clabel">{callLabel(a.type)}</span>
+          </button>
+        {/each}
+        {#if canPass}
+          <button class="call pass" style="animation-delay:{120 + claimActions.length * 60}ms" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
+            <span class="plabel">Pass</span>
+          </button>
+        {/if}
+      </div>
     </div>
   {/if}
 
@@ -618,21 +636,78 @@
     transform: translateX(-50%);
     z-index: 46;
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 14px 14px 14px;
+    overflow: hidden;
+    background: var(--panel);
+    border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+    border-top: 0;
+    border-radius: 14px;
+    box-shadow: 0 18px 44px #000c;
+    animation: callpop 0.36s cubic-bezier(0.25, 1.45, 0.45, 1) both;
+  }
+  @keyframes callpop {
+    0% { transform: translateX(-50%) translateY(40px) scale(0.85); opacity: 0; }
+    100% { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+  }
+  /* the window closing: a vermilion bar burning down across the top */
+  .ctimer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 4px;
+    width: 100%;
+    background: var(--shu);
+    transform-origin: left center;
+    animation: deplete 8s linear forwards, hurry 0.5s 6s steps(2, jump-none) infinite;
+  }
+  @keyframes hurry {
+    50% { background: #ffd2c4; }
+  }
+  /* the tile on offer drops onto the slip */
+  .offer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .otile {
+    position: relative;
+    line-height: 0;
+    animation: drop 0.4s 0.05s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  }
+  .otile::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 8px;
+    border: 2px solid var(--shu);
+    animation: ring 1.1s 0.4s ease-out infinite;
+  }
+  @keyframes drop {
+    0% { transform: translateY(-26px) scale(1.4) rotate(-10deg); opacity: 0; }
+    100% { transform: none; opacity: 1; }
+  }
+  @keyframes ring {
+    0% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(1.35); opacity: 0; }
+  }
+  .ofrom {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--muted);
+  }
+  .cbtns {
+    display: flex;
     gap: 10px;
     flex-wrap: wrap;
     justify-content: center;
     align-items: stretch;
-    padding: 12px 14px;
-    background: color-mix(in srgb, var(--panel) 94%, transparent);
-    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
-    border-radius: 16px;
-    box-shadow: 0 18px 44px #000c;
-    backdrop-filter: blur(8px);
-    animation: callpop 0.18s cubic-bezier(0.2, 1.2, 0.3, 1) both;
-  }
-  @keyframes callpop {
-    from { transform: translateX(-50%) scale(0.92); opacity: 0; }
-    to { transform: translateX(-50%) scale(1); opacity: 1; }
   }
   /* tiles inside call/kan buttons are decoration — never let them eat the tap */
   .call :global(.tile),
@@ -645,10 +720,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 5px;
     min-width: 104px;
     min-height: 86px;
-    padding: 12px 16px;
+    padding: 10px 16px 12px;
+    animation: btnin 0.32s cubic-bezier(0.25, 1.5, 0.45, 1) both;
     border: none;
     border-radius: 12px;
     color: #1d1914;
@@ -657,9 +733,32 @@
     cursor: pointer;
     transition: transform 0.05s ease, filter 0.1s ease;
   }
+  @keyframes btnin {
+    from { transform: translateY(16px) scale(0.9); opacity: 0; }
+  }
   .call:active {
-    transform: translateY(1px);
-    filter: brightness(0.97);
+    transform: translateY(2px) scale(0.97);
+    filter: brightness(0.95);
+  }
+  .call .kana {
+    white-space: nowrap;
+    font-family: var(--brush);
+    font-size: 34px;
+    line-height: 1;
+    letter-spacing: -2px;
+    color: var(--shu);
+    filter: url(#ink-rough);
+  }
+  .call.ron .kana {
+    color: var(--on-accent);
+    font-size: 40px;
+  }
+  /* a ron on offer throbs: you don't want to miss it */
+  .call.ron {
+    animation: btnin 0.32s cubic-bezier(0.25, 1.5, 0.45, 1) both, ronpulse 0.9s 0.4s ease-in-out infinite;
+  }
+  @keyframes ronpulse {
+    50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--shu) 35%, transparent), 0 4px 12px #0006; }
   }
   .call.ron {
     color: var(--on-accent);
@@ -680,17 +779,6 @@
     letter-spacing: 1px;
     text-transform: uppercase;
   }
-  /* the claim timer: a bar that depletes over the auto-pass window */
-  .ptimer {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 3px;
-    width: 100%;
-    background: var(--warn);
-    transform-origin: left center;
-    animation: deplete 8s linear forwards;
-  }
   @keyframes deplete {
     from { transform: scaleX(1); }
     to { transform: scaleX(0); }
@@ -708,10 +796,11 @@
     outline-color: var(--on-accent);
   }
   .clabel {
-    font-family: var(--serif);
-    font-size: 18px;
+    font-size: 10px;
     font-weight: 800;
-    letter-spacing: 0.5px;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    opacity: 0.7;
   }
   .kan {
     display: inline-flex;

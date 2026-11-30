@@ -1,110 +1,125 @@
 <script lang="ts">
-  import { fly } from 'svelte/transition';
-  import { flip } from 'svelte/animate';
-  import { backOut, cubicIn } from 'svelte/easing';
   import Tile from './Tile.svelte';
   import { toasts } from '../lib/net';
-
-  // sweep across the whole screen: fly in from the far left, exit to the far right
-  const SWEEP = 560;
 </script>
 
-<div class="feed">
-  {#each $toasts as t (t.id)}
-    {@const parts = t.text.split(' · ')}
-    <div
-      class="splash {t.tone}"
-      in:fly={{ x: -SWEEP, duration: 360, easing: backOut }}
-      out:fly={{ x: SWEEP, duration: 420, easing: cubicIn }}
-      animate:flip={{ duration: 220 }}
-    >
-      <div class="slab">
-        <div class="txt">
-          {#if parts.length > 1}<span class="who">{parts[0]}</span>{/if}
-          <span class="act">{parts[parts.length - 1]}</span>
-        </div>
-        {#if t.tile != null}<span class="tl"><Tile kind={t.tile} size={38} /></span>{/if}
-      </div>
-    </div>
-  {/each}
-</div>
+<!-- Call banners: a washi slip stamped by the caller's seat — brushed katakana,
+     the caller's name, the tile they took. Animated with plain CSS keyframes
+     (transform + opacity only) so mobile Safari always paints them. -->
+{#each $toasts as t (t.id)}
+  <div class="slip {t.side} {t.tone}" aria-live="polite">
+    {#if t.kana}<span class="kana">{t.kana}</span>{/if}
+    <span class="who">
+      {#if t.name}<span class="nm">{t.name}</span>{/if}
+      <span class="wd">{t.word}</span>
+    </span>
+    {#if t.tile != null}<span class="tl"><Tile kind={t.tile} size={28} /></span>{/if}
+  </div>
+{/each}
 
 <style>
-  .feed {
+  .slip {
     position: fixed;
-    top: 56%;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
     z-index: 45;
     pointer-events: none;
-  }
-  /* a dramatic angled call banner, not a little pill */
-  .splash {
-    transform: skewX(-7deg);
-    filter: drop-shadow(0 12px 26px #000a);
-  }
-  .slab {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 13px 28px;
-    border-radius: 7px;
-    background: #1b1916f5;
-    border-left: 5px solid var(--edge, var(--gold));
-    box-shadow: 0 0 0 1px #ffffff12, inset 0 1px 0 #ffffff22, inset -1px 0 0 #ffffff0d;
+    gap: 10px;
+    padding: 6px 12px 6px 10px;
+    white-space: nowrap;
+    max-width: calc(100vw - 20px);
+    border-radius: 6px;
+    background: #f2e8d4;
+    color: #17130f;
+    border-left: 6px solid var(--shu);
+    box-shadow: 0 10px 26px #000000a6;
+    /* stamped down: lands big and crooked, settles */
+    animation:
+      land 0.42s cubic-bezier(0.25, 1.5, 0.45, 1) both,
+      leave 0.3s 2s ease-in forwards;
   }
-  .txt {
-    transform: skewX(7deg);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+  /* each side enters from its own edge of the table */
+  .slip.top {
+    top: 13%;
+    left: 50%;
+    --from: translate(-50%, -40px);
+    --at: translate(-50%, 0) rotate(-2deg);
+  }
+  .slip.left {
+    top: 33%;
+    left: 10px;
+    --from: translate(-60px, 0);
+    --at: translate(0, 0) rotate(-3deg);
+  }
+  .slip.right {
+    top: 52%;
+    right: 10px;
+    --from: translate(60px, 0);
+    --at: translate(0, 0) rotate(3deg);
+  }
+  .slip.you {
+    bottom: 250px;
+    left: 50%;
+    --from: translate(-50%, 40px);
+    --at: translate(-50%, 0) rotate(-2deg);
+  }
+  .slip.center {
+    top: 30%;
+    left: 50%;
+    --from: translate(-50%, -20px);
+    --at: translate(-50%, 0);
+    border-left-color: var(--gold);
+  }
+  @keyframes land {
+    0% { opacity: 0; transform: var(--from) scale(1.35); }
+    60% { opacity: 1; transform: var(--at) scale(0.96); }
+    100% { opacity: 1; transform: var(--at) scale(1); }
+  }
+  @keyframes leave {
+    to { opacity: 0; transform: var(--at) scale(0.9); }
+  }
+  .kana {
+    font-family: var(--brush);
+    font-size: 32px;
     line-height: 1;
+    letter-spacing: -3px;
+    filter: url(#ink-rough);
   }
   .who {
-    font-size: 12px;
-    font-weight: 700;
-    color: #c6d3cc;
-    letter-spacing: 0.4px;
-    margin-bottom: 3px;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
   }
-  .act {
-    font-size: 42px;
-    font-weight: 900;
-    letter-spacing: 2px;
+  .nm {
+    font-family: var(--serif);
+    font-weight: 800;
+    font-size: 15px;
+    max-width: 28vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wd {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
     text-transform: uppercase;
-    color: #fff;
-    text-shadow: 0 2px 12px #0008;
+    color: var(--shu);
+  }
+  .dora .wd {
+    font-family: var(--serif);
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    text-transform: none;
+    color: #7a5a1c;
   }
   .tl {
-    transform: skewX(7deg);
     line-height: 0;
-    filter: drop-shadow(0 3px 6px #0007);
   }
-
-  /* tone colours drive the accent bar + the big word */
-  .splash.call {
-    --edge: var(--gold);
-  }
-  .splash.call .act {
-    color: #ffd877;
-    text-shadow: 0 0 18px #f4cf7466, 0 2px 10px #0008;
-  }
-  .splash.riichi {
-    --edge: #e5484d;
-  }
-  .splash.riichi .act {
-    color: #ff8a8e;
-    text-shadow: 0 0 18px #e5484d66, 0 2px 10px #0008;
-  }
-  .splash.dora {
-    --edge: var(--accent);
-  }
-  .splash.dora .act {
-    color: #74e0b0;
-    text-shadow: 0 0 18px #3f9e7866, 0 2px 10px #0008;
+  @media (prefers-reduced-motion: reduce) {
+    .slip {
+      animation: leave 0.3s 2s ease-in forwards;
+      transform: var(--at);
+    }
   }
 </style>
