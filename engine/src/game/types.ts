@@ -115,6 +115,8 @@ export interface HandResult {
   wins: WinInfo[];
   /** exhaustive-draw tenpai seats */
   tenpai?: number[];
+  /** abortive draw: why (four riichi, four winds, four kans, triple ron, kyuushu kyuuhai) */
+  reason?: string;
   /** exhaustive draw: seats that made nagashi mangan (paid instead of tenpai payments) */
   nagashi?: number[];
   /** exhaustive draw: the tenpai hands, shown face up */

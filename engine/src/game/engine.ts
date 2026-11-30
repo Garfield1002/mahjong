@@ -261,6 +261,14 @@ export class GameEngine {
     };
   }
 
+  /** turn over a kan-dora still held back from an earlier open/added kan */
+  private revealHeldKanDora(): GameEvent[] {
+    const h = this.state.hand;
+    if (!h.pendingKanDora) return [];
+    h.pendingKanDora = false;
+    return this.wall.revealKanDora().map((indicator) => ({ type: 'dora' as const, indicator }));
+  }
+
   /** the dora indicators showing now (for logs and replays) */
   doraIndicatorsForLog(): number[] {
     return this.wall.doraIndicators();
@@ -328,6 +336,33 @@ export class GameEngine {
     return out;
   }
 
+  /** is this exact action among the seat's legal actions right now? */
+  isOffered(action: Action): boolean {
+    if (action.type === 'advance') return this.state.phase === 'hand_end';
+    for (const a of this.legalActions(action.seat)) {
+      if (a.type !== action.type) continue;
+      switch (a.type) {
+        case 'discard': {
+          const r = action as Extract<Action, { type: 'discard' }>;
+          if (a.tileId === r.tileId && (!r.riichi || a.riichi)) return true;
+          break;
+        }
+        case 'ankan':
+        case 'kakan':
+          if (a.kind === (action as typeof a).kind) return true;
+          break;
+        case 'chi': {
+          const t = (action as typeof a).tiles;
+          if (a.tiles[0] === t[0] && a.tiles[1] === t[1]) return true;
+          break;
+        }
+        default:
+          return true;
+      }
+    }
+    return false;
+  }
+
   /** Eligible claimants who have not yet responded (for a claim-window timer). */
   pendingClaimants(): number[] {
     const h = this.state.hand;
@@ -339,6 +374,9 @@ export class GameEngine {
     if (action.type === 'advance') return this.advanceHand();
     const s = this.state;
     if (s.phase !== 'playing') throw new Error('game not in playing phase');
+    // the engine applies only what legalActions offers (a discard may drop its
+    // riichi flag). Replays of saved logs skip this: they were checked when played.
+    if (!this.replaying && !this.isOffered(action)) throw new Error(`not a legal move: ${action.type}`);
     const h = s.hand;
     switch (action.type) {
       case 'discard':
@@ -379,6 +417,9 @@ export class GameEngine {
     // discarding closes this seat's ippatsu window (unless this is the riichi-declaring discard,
     // whose ippatsu is only set on acceptance after claims resolve)
     if (h.ippatsu[seat]) h.ippatsu[seat] = false;
+    // temporary furiten (from passing a ron) ends with your own discard;
+    // riichi furiten never does
+    if (!h.riichi[seat]) h.furitenLock[seat] = false;
 
     hand.splice(idx, 1);
     h.drawn = null;
@@ -393,10 +434,12 @@ export class GameEngine {
     h.lastDiscard = { seat, tile };
     this.pendingRiichi = declareRiichi ? seat : null;
 
-    // reveal a pending kan-dora now (minkan/kakan reveal after the kan-caller's discard)
-    if (h.pendingKanDora) h.pendingKanDora = false;
-
     const events: GameEvent[] = [{ type: 'discard', seat, tile, riichi: declareRiichi }];
+    // an open/added kan's dora turns over now, with the kan-caller's discard
+    if (h.pendingKanDora) {
+      h.pendingKanDora = false;
+      for (const ind of this.wall.revealKanDora()) events.push({ type: 'dora', indicator: ind });
+    }
 
     // open claims
     const eligible = this.claimants(seat, tile.kind);
@@ -637,7 +680,9 @@ export class GameEngine {
 
     if (caller.type === 'daiminkan') {
       // rinshan draw; kan-dora revealed after the ensuing discard (minkan timing)
+      events.push(...this.revealHeldKanDora()); // a kan right after a kan shows the earlier one
       const rt = this.wall.drawRinshan();
+      this.wall.holdKanDora(); // this kan's dora waits for the discard
       hand.push(rt);
       sortHand(hand);
       h.drawn = rt;
@@ -646,7 +691,6 @@ export class GameEngine {
       h.rinshan = true;
       h.pendingKanDora = true;
       events.push({ type: 'draw', seat, tile: rt });
-      events.push({ type: 'dora', indicator: this.wall.doraIndicators().at(-1)! });
     } else {
       // pon / chi: caller must discard, no draw; no swap-calling
       h.kuikae = kuikaeKinds(caller.type, tile.kind, meld.tiles);
@@ -700,6 +744,7 @@ export class GameEngine {
     this.checkSuukaikan();
     h.firstGoAround = false;
     h.ippatsu = [false, false, false, false];
+    const held = this.revealHeldKanDora(); // an earlier open kan's dora shows now too
     const rt = this.wall.drawRinshan();
     hand.push(rt);
     sortHand(hand);
@@ -711,6 +756,7 @@ export class GameEngine {
     this.pendingAnkan = null;
     // ankan: kan-dora revealed immediately
     return [
+      ...held,
       { type: 'call', seat, kind: 'ankan', tile: used[0]! },
       { type: 'dora', indicator: this.wall.doraIndicators().at(-1)! },
       { type: 'draw', seat, tile: rt },
@@ -757,7 +803,9 @@ export class GameEngine {
     this.checkSuukaikan();
     h.firstGoAround = false;
     h.ippatsu = [false, false, false, false];
+    const held = this.revealHeldKanDora(); // a kan right after a kan shows the earlier one
     const rt = this.wall.drawRinshan();
+    this.wall.holdKanDora(); // this kan's dora waits for the discard
     hand.push(rt);
     sortHand(hand);
     h.drawn = rt;
@@ -767,10 +815,7 @@ export class GameEngine {
     h.pendingKanDora = true;
     h.lastDiscard = null;
     this.pendingKakan = null;
-    return [
-      { type: 'draw', seat, tile: rt },
-      { type: 'dora', indicator: this.wall.doraIndicators().at(-1)! },
-    ];
+    return [...held, { type: 'draw', seat, tile: rt }];
   }
 
   // ---- wins ----
@@ -870,7 +915,7 @@ export class GameEngine {
       const pay = score.payments.ron ?? 0;
       deltas[from]! -= pay;
       deltas[seat]! += pay;
-      this.applyPaoRon(seat, from, score, pay - (nearest ? s.honba * 300 : 0), deltas);
+      this.applyPaoRon(seat, from, score, pay - (nearest ? s.honba * 300 : 0), nearest ? s.honba * 300 : 0, deltas);
       if (nearest) deltas[seat]! += s.riichiSticks * 1000;
       const honbaPoints = nearest ? s.honba * 300 : 0;
       wins.push({
@@ -996,27 +1041,29 @@ export class GameEngine {
     const p = this.paoShare(seat, score);
     if (!p) return;
     let moved = 0;
+    const honbaEach = this.state.honba * 100;
     for (const o of SEATS) {
       if (o === seat) continue;
-      const handPart = -deltas[o]! - this.state.honba * 100;
+      const handPart = -deltas[o]! - honbaEach;
       const share = Math.round((handPart * p.frac) / 100) * 100;
-      deltas[o]! += share; // refunded…
-      moved += share;
+      deltas[o]! += share + honbaEach; // refunded, honba included…
+      moved += share + honbaEach;
     }
-    deltas[p.liable]! -= moved; // …and paid by the liable seat
+    deltas[p.liable]! -= moved; // …and paid by the liable seat (the honba too)
   }
 
   /** ron under pao: the liable seat and the discarder split the pao yakuman */
-  private applyPaoRon(seat: number, from: number, score: ScoreResult, handPart: number, deltas: number[]): void {
+  private applyPaoRon(seat: number, from: number, score: ScoreResult, handPart: number, honba: number, deltas: number[]): void {
     const p = this.paoShare(seat, score);
     if (!p || p.liable === from) return;
+    // the pao yakuman is split; the honba is on the liable seat
     const half = Math.round((handPart * p.frac) / 200) * 100;
-    deltas[from]! += half;
-    deltas[p.liable]! -= half;
+    deltas[from]! += half + honba;
+    deltas[p.liable]! -= half + honba;
   }
 
-  private abortResult(_reason: string): HandResult {
-    return { type: 'abort', wins: [], deltas: SEATS.map(() => 0), renchan: true };
+  private abortResult(reason: string): HandResult {
+    return { type: 'abort', wins: [], deltas: SEATS.map(() => 0), renchan: true, reason };
   }
 
   private endHand(result: HandResult): GameEvent[] {
@@ -1136,7 +1183,8 @@ export class GameEngine {
       // (houtei): only a ron can take the final tile
       if (!h.riichi[seat] && this.wall.liveRemaining() > 0) {
         if (counts[kind]! >= 3 && this.canKan()) kinds.push('daiminkan');
-        if (counts[kind]! >= 2) kinds.push('pon');
+        // a pon needs something other than that kind left to discard (kuikae)
+        if (counts[kind]! >= 2 && counts.some((n, k) => n > 0 && k !== kind)) kinds.push('pon');
         // chi: only shimocha (seat right after discarder) and suited
         if (seat === (from + 1) % 4 && isSuited(kind) && this.chiOptions(seat, kind).length > 0) {
           kinds.push('chi');
@@ -1165,7 +1213,14 @@ export class GameEngine {
     if (has(r - 2) && has(r - 1)) opts.push([base + (r - 3), base + (r - 2)]);
     if (has(r - 1) && has(r + 1)) opts.push([base + (r - 2), base + r]);
     if (has(r + 1) && has(r + 2)) opts.push([base + r, base + (r + 1)]);
-    return opts;
+    // a chi that would leave only swap-call (kuikae) tiles to discard isn't offered
+    return opts.filter(([a, b]) => {
+      const left = counts.slice();
+      left[a]!--;
+      left[b]!--;
+      const ban = new Set(kuikaeKinds('chi', kind, [a, b, kind].sort((x, y) => x - y)));
+      return left.some((n, k) => n > 0 && !ban.has(k));
+    });
   }
 
   /** Can `seat` win on `kind` (tsumo if self)? Checks shape, yaku, and furiten for ron. */

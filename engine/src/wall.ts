@@ -109,9 +109,22 @@ export class Wall {
     return t;
   }
 
-  /** Reveal count: 1 initial dora indicator + one per kan already made. */
+  /** kan-dora held back: an open/added kan's indicator turns over after the discard */
+  private heldKanDora = 0;
+  /** hold back the newest kan's indicator (open or added kan) */
+  holdKanDora(): void {
+    this.heldKanDora = 1;
+  }
+  /** turn over every held kan-dora; returns the newly shown indicator kinds */
+  revealKanDora(): number[] {
+    const before = this.revealedIndicatorCount();
+    this.heldKanDora = 0;
+    return this.doraIndicators().slice(before);
+  }
+
+  /** Reveal count: 1 initial dora indicator + one per kan made, minus any held back. */
   revealedIndicatorCount(): number {
-    return 1 + this.kanCount;
+    return 1 + this.kanCount - this.heldKanDora;
   }
 
   /** The currently revealed dora indicator kinds. */

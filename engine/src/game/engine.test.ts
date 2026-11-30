@@ -321,7 +321,7 @@ describe('kuikae', () => {
     const legal = eng.legalActions(seat).filter((a) => a.type === 'discard') as any[];
     expect(legal.some((a) => h.hands[seat]!.find((t) => t.id === a.tileId)!.kind === banned)).toBe(false);
     const bad = h.hands[seat]!.find((t) => t.kind === banned)!;
-    expect(() => eng.apply({ type: 'discard', seat, tileId: bad.id })).toThrow(/kuikae/);
+    expect(() => eng.apply({ type: 'discard', seat, tileId: bad.id })).toThrow(/not a legal move|kuikae/);
     h.kuikae = [...new Set(h.hands[seat]!.map((t) => t.kind))];
     expect(eng.legalActions(seat).some((a) => a.type === 'discard')).toBe(true);
   });

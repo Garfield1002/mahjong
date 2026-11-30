@@ -220,3 +220,62 @@ describe('pao (liability)', () => {
     expect(r.deltas).toEqual([48000, -24000, -24000, 0]);
   });
 });
+
+describe('yakuman found by the reference-engine review', () => {
+  const sc = (hand: string, win: number, extra: object = {}) => {
+    const p = parseHand(hand);
+    return scoreHand({ concealed: p.counts, melds: [], winTile: win, winType: 'tsumo', roundWind: 27, seatWind: 28, doraIndicators: [0], ...extra } as any);
+  };
+  it('ryuuiisou counts 8s as green (223344666888s + hatsu pair)', () => {
+    const r = sc('223344666888s66z', 32);
+    expect(r.yaku.map((y) => y.name)).toContain('Ryuuiisou');
+    expect(r.yakuman).toBeGreaterThanOrEqual(1);
+  });
+  it('kokushi on the first draw is also tenhou', () => {
+    const r = sc('19m19p19s12345677z', 33, { tenhou: true, seatWind: 27 });
+    // all 13 singles before the draw: the 13-sided wait (double) + tenhou
+    expect(r.yaku.map((y) => y.name)).toEqual(expect.arrayContaining(['Kokushi musou juusan menmachi', 'Tenhou']));
+    expect(r.yakuman).toBe(3);
+  });
+});
+
+describe('reference-engine review: rules', () => {
+  it('apply() refuses moves that were not offered', () => {
+    const e: any = GameEngine.newGame('val');
+    const turn = e.state.hand.turn;
+    expect(() => e.apply({ type: 'pon', seat: turn })).toThrow(/not a legal move/);
+    expect(() => e.apply({ type: 'discard', seat: (turn + 1) % 4, tileId: e.state.hand.hands[(turn + 1) % 4][0].id })).toThrow(/not a legal move/);
+  });
+
+  it("an open kan's new dora turns over only with the kan-caller's discard", () => {
+    const e: any = GameEngine.newGame('kd');
+    rig(e, ['123m456p789s5z1122z', '2468m2468p2468s5z', '5z5z5z1m4m7m1p4p7p1s4s7s9p', JUNK]);
+    const h = e.state.hand;
+    const haku = h.hands[0].find((t: any) => t.kind === 31);
+    h.drawn = haku;
+    step(e, { type: 'discard', seat: 0, tileId: haku.id });
+    // seat 2 holds three haku: daiminkan
+    for (const s of e.pendingClaimants()) step(e, s === 2 ? { type: 'daiminkan', seat: 2 } : { type: 'pass', seat: s });
+    expect(e.state.hand.melds[2]).toHaveLength(1);
+    expect(e.doraIndicatorsForLog()).toHaveLength(1); // still hidden after the rinshan draw
+    const ev = step(e, { type: 'discard', seat: 2, tileId: e.state.hand.drawn.id });
+    expect(ev.filter((x: any) => x.type === 'dora')).toHaveLength(1);
+    expect(e.doraIndicatorsForLog()).toHaveLength(2);
+  });
+
+  it('pao: the liable seat also pays the honba', () => {
+    const e: any = GameEngine.newGame('paoh');
+    rig(e, ['123m55p', '2468m2468p2468s1s', '2468m2468p2468s1s', '2468m2468p2468s1s']);
+    const h = e.state.hand;
+    e.state.honba = 1;
+    h.melds[0] = [31, 32, 33].map((k) => ({ type: 'pon', tiles: [k, k, k], low: k, from: 2, takenKind: k }));
+    h.pao = [2, null, null, null];
+    const r = step(e, { type: 'tsumo', seat: 0 }).find((x: any) => x.type === 'hand_end').result;
+    expect(r.deltas).toEqual([48300, 0, -48300, 0]);
+  });
+
+  it('abortive draws keep their reason', () => {
+    const e: any = GameEngine.newGame('ab');
+    expect(e.abortResult('four winds').reason).toBe('four winds');
+  });
+});

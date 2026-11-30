@@ -38,7 +38,7 @@ import type {
   Payments,
 } from './types.js';
 
-const GREEN_KINDS = new Set([19, 20, 21, 23, 32]); // 2s,3s,4s,6s,8s,hatsu
+const GREEN_KINDS = new Set([19, 20, 21, 23, 25, 32]); // 2s,3s,4s,6s,8s,hatsu
 
 interface Part extends DecompPart {}
 
@@ -164,19 +164,14 @@ function chooseBest(input: ScoreInput, ctx: Ctx): Eval | null {
   if (ctx.menzen && input.melds.length === 0 && isKokushi(input.concealed)) {
     // 13-wait (juusan menmachi): the winning tile is the one that paired up
     const thirteenWait = input.concealed[input.winTile] === 2;
-    const mult = thirteenWait ? 2 : 1;
-    candidates.push({
-      yaku: [
-        {
-          name: thirteenWait ? 'Kokushi musou juusan menmachi' : 'Kokushi musou',
-          han: 13 * mult,
-          yakuman: true,
-        },
-      ],
-      han: 13 * mult,
-      fu: 0,
-      yakuman: mult,
-    });
+    const yaku: Yaku[] = [
+      { name: thirteenWait ? 'Kokushi musou juusan menmachi' : 'Kokushi musou', han: thirteenWait ? 26 : 13, yakuman: true },
+    ];
+    // kokushi can also be a first-draw win
+    if (input.tenhou) yaku.push({ name: 'Tenhou', han: 13, yakuman: true });
+    if (input.chiihou) yaku.push({ name: 'Chiihou', han: 13, yakuman: true });
+    const mult = yaku.reduce((n, y) => n + y.han / 13, 0);
+    candidates.push({ yaku, han: 13 * mult, fu: 0, yakuman: mult });
   }
 
   // --- Chiitoitsu ---
