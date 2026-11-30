@@ -239,3 +239,87 @@ describe('dead connections and idle tables', () => {
     expect(tables.has(t.id)).toBe(false);
   });
 });
+
+// ---- re-review of Phase 1 (2026-11-30) ----
+const { expireClaims, handEndArmed } = await import('./index.js');
+
+describe('re-review: ghosts and stalls', () => {
+  it('a reconnect retires the old socket: it can no longer act for the seat', async () => {
+    const tid = id();
+    const a = client();
+    await a.open;
+    a.send({ t: 'join', table: tid, name: 'Host' });
+    const j = await a.next('joined');
+    const b = client();
+    await b.open;
+    b.send({ t: 'join', table: tid, name: 'Host', token: j.token }); // same player, new tab
+    await b.next('joined');
+    expect(await a.closed).toBeGreaterThan(0); // the old socket is closed…
+    const t = tables.get(tid)!;
+    expect(t.seats[0]!.ws).not.toBeNull();
+    b.send({ t: 'addbot' }); // …and the live one still works
+    await new Promise((r) => setTimeout(r, 100));
+    expect(t.filledCount()).toBe(2);
+    b.ws.close();
+  });
+
+  it('a claim that times out on the last discard still arms the result screen', () => {
+    // find a deal where a claim window is open on the last tile, with tsumogiri play
+    for (let n = 0; n < 60; n++) {
+      const t = new Table(`last${n}`);
+      t.seed = `f-${n}`;
+      for (let i = 0; i < 4; i++) t.join(`P${i}`, stub());
+      t.start();
+      tables.set(t.id, t);
+      for (let k = 0; k < 400; k++) {
+        const st = t.engine!.getState();
+        if (st.phase !== 'playing') break;
+        if (st.hand.sub === 'claim') {
+          if (t.engine!.wallRemaining() === 0) {
+            expireClaims(t);
+            expect(t.engine!.getState().phase).toBe('hand_end');
+            expect(handEndArmed(t)).toBe(true);
+            tables.delete(t.id);
+            return;
+          }
+          t.autoPassClaims();
+          continue;
+        }
+        const s = st.hand.turn;
+        const legal = t.engine!.legalActions(s);
+        const win = legal.find((a) => a.type === 'tsumo');
+        if (win) break; // not the case we want
+        t.applyAction(s, legal.find((a) => a.type === 'discard')!);
+      }
+      tables.delete(t.id);
+    }
+    throw new Error('no deal with a claim on the last discard');
+  });
+
+  it('a lobby seat freed only after a full grace period since the LAST drop', () => {
+    const t = new Table(id());
+    const res = t.join('A', stub())!;
+    t.join('B', stub());
+    t.disconnect(t.seats[0]!.ws as any);
+    t.droppedAt[0] = Date.now() - 100; // dropped a moment ago (a reconnect + re-drop)
+    expect(t.freeIfGone(0, res.token, 30_000)).toBe(false);
+    t.droppedAt[0] = Date.now() - 31_000;
+    expect(t.freeIfGone(0, res.token, 30_000)).toBe(true);
+  });
+
+  it('a wifi blip does not make a long-paused game look idle', () => {
+    const t = new Table(id());
+    tables.set(t.id, t);
+    t.join('A', stub());
+    t.lastActive = Date.now() - 31 * 60_000; // long think on the result screen
+    t.disconnect(t.seats[0]!.ws as any); // then a blip
+    expect(sweepTables()).toBe(0);
+    expect(tables.has(t.id)).toBe(true);
+    tables.delete(t.id);
+  });
+
+  it('ignores tokens that are not server-issued UUIDs', () => {
+    const j = parseClientMsg(JSON.stringify({ t: 'join', table: 'abc', name: 'x', token: '' }));
+    expect(j.ok && j.value.t === 'join' && 'token' in j.value).toBe(false);
+  });
+});

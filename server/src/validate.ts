@@ -44,6 +44,8 @@ export function cleanRules(x: unknown): Partial<RuleConfig> | null {
   return out;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 const ACTION_TYPES = new Set(['discard', 'tsumo', 'kyuushu', 'ankan', 'kakan', 'ron', 'pon', 'daiminkan', 'chi', 'pass']);
 
 /** shape-check an action (not its legality) */
@@ -117,13 +119,14 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
       return ok({ t: x.t });
     case 'join': {
       if (typeof x.table !== 'string' || !LIMITS.tableId.test(x.table)) return bad('bad table id');
-      if (x.token !== undefined && (typeof x.token !== 'string' || x.token.length > 64)) return bad('bad token');
+      // tokens are server-issued UUIDs; anything else is ignored (a fresh one is issued)
+      const token = typeof x.token === 'string' && UUID.test(x.token) ? x.token : undefined;
       if (x.seat !== undefined && !isInt(x.seat, 0, 3)) return bad('bad seat');
       return ok({
         t: 'join',
         table: x.table,
         name: cleanName(x.name),
-        ...(typeof x.token === 'string' ? { token: x.token } : {}),
+        ...(token ? { token } : {}),
         ...(typeof x.seat === 'number' ? { seat: x.seat } : {}),
       });
     }

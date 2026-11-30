@@ -130,15 +130,16 @@ export function rejoin(): void {
 function handle(m: ServerMsg): void {
   switch (m.t) {
     case 'joined':
-      // a client from an older deploy reloads once to pick up the new build
-      if (m.build && typeof __BUILD__ === 'string' && m.build !== __BUILD__ && !sessionStorage.getItem('mahjong.reloaded')) {
+      // keep the seat first, so a reload below comes back to the same seat
+      localStorage.setItem(tokenKey(table), m.token);
+      localStorage.setItem(seatKey(table), String(m.seat));
+      // a client from an older deploy reloads (once per new build) to pick it up
+      if (m.build && typeof __BUILD__ === 'string' && m.build !== __BUILD__ && sessionStorage.getItem('mahjong.reloaded') !== m.build) {
         sessionStorage.setItem('mahjong.reloaded', m.build);
         location.reload();
         return;
       }
       mySeat.set(m.seat);
-      localStorage.setItem(tokenKey(table), m.token);
-      localStorage.setItem(seatKey(table), String(m.seat));
       break;
     case 'lobby':
       // the server forgot our game (restart): drop the frozen table and say so

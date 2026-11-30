@@ -89,6 +89,18 @@ while (Date.now() - t0 < 30000) {
   if (m.self.count >= 6 && m.left.count >= 6 && m.right.count >= 6 && m.top.count >= 6) break;
   if (errors.length) break;
   await enableAutos(); // a new hand resets the toggles
+  // auto-discard fires on the NEXT view after it's switched on: if it's our
+  // turn and nothing moves, discard by hand once to get it going
+  if (await page.locator('.handbar.myturn').count()) {
+    const hb = await page.locator('.hand').boundingBox().catch(() => null);
+    const tb = await page.locator('.hand .slot').last().boundingBox().catch(() => null);
+    if (hb && tb) {
+      const cx = tb.x + tb.width / 2, cy = tb.y + tb.height / 2, ty = hb.y - 120;
+      await page.mouse.move(cx, cy); await page.mouse.down();
+      for (let s = 1; s <= 12; s++) await page.mouse.move(cx, cy + ((ty - cy) * s) / 12);
+      await page.mouse.up();
+    }
+  }
 }
 console.log('measured:', JSON.stringify(m));
 

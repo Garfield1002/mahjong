@@ -3,13 +3,15 @@
 //   npm run build:client && CLIENT_DIR=client/dist npx tsx tools/bench-input.mjs none,noholo
 // Measure input responsiveness (Event Timing: input delay + processing + paint)
 // in a real game, 4x CPU throttle, with optional ablations via injected CSS.
-import { chromium } from 'playwright-core';
+import { chromium, firefox } from 'playwright-core';
 import { createGameServer } from '../server/src/index.ts';
 process.env.BOT_MIN_MS = '400'; process.env.BOT_JITTER_MS = '200'; process.env.CLAIM_MS = '3000'; process.env.HAND_END_MS = '99999';
 const { server } = createGameServer();
 await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}`;
-const browser = await chromium.launch({ executablePath: '/home/2020royerj/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell' });
+// BROWSER=firefox uses Playwright's Firefox (no CPU throttling there: compare runs relatively)
+const FF = process.env.BROWSER === 'firefox';
+const browser = FF ? await firefox.launch() : await chromium.launch({ executablePath: '/home/2020royerj/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell' });
 const ABL = {
   none: '',
   noholo: '.tile.holo::before,.tile.holo::after{display:none!important}',
@@ -21,9 +23,9 @@ const ABL = {
   noblend: '.tile.holo::before,.tile.holo::after{mix-blend-mode:normal!important}',
 };
 async function run(name) {
-  const ctx = await browser.newContext({ viewport: { width: 393, height: 851 }, deviceScaleFactor: 2.75, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 851 }, deviceScaleFactor: 2.75, hasTouch: true, ...(FF ? {} : { isMobile: true }) });
   const page = await ctx.newPage();
-  const cdp = await ctx.newCDPSession(page);
+  const cdp = FF ? null : await ctx.newCDPSession(page);
   await page.addInitScript((css) => {
     localStorage.setItem('mahjong.name', 'Jack');
     window.__ev = [];
@@ -36,7 +38,7 @@ async function run(name) {
   for (let i = 0; i < 3; i++) { await page.waitForSelector('.addbot'); await page.click('.addbot'); await page.waitForTimeout(80); }
   await page.click('button.big'); await page.waitForTimeout(1500);
   await page.locator('.achip', { hasText: 'pass' }).click();
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  if (cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.evaluate(() => { window.__ev = []; window.__lt = 0; });
   const t0 = Date.now();
   let taps = 0, drags = 0;

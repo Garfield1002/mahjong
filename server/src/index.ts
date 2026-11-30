@@ -49,6 +49,9 @@ function doAdvance(t: Table): void {
   driveBots(t); // a bot dealer should open the new hand
 }
 
+/** is the result screen armed (Next can complete)? for tests */
+export const handEndArmed = (t: Table): boolean => readyNext.has(t.id);
+
 function scheduleHandAdvance(t: Table): void {
   if (handEndTimers.has(t.id)) return;
   readyNext.set(t.id, new Set(t.botSeats())); // bots are always ready to advance
@@ -64,19 +67,25 @@ function scheduleClaimTimer(t: Table): void {
   claimTimers.delete(t.id);
   const eng = t.engine;
   if (!eng || eng.getState().phase !== 'playing' || eng.getState().hand.sub !== 'claim') return;
-  claimTimers.set(
-    t.id,
-    setTimeout(() => {
-      claimTimers.delete(t.id);
-      if (!t.engine || t.engine.getState().hand.sub !== 'claim') return;
-      t.autoPassClaims();
-      store?.save(t);
-      t.broadcastViews();
-      t.broadcastEvents();
-      scheduleClaimTimer(t); // a resolved call may open a new claim window
-      driveBots(t); // resolution may hand the turn to a bot
-    }, CLAIM_MS),
-  );
+  claimTimers.set(t.id, setTimeout(() => expireClaims(t), CLAIM_MS));
+}
+
+/** The claim window ran out: everyone who hasn't answered passes. */
+export function expireClaims(t: Table): void {
+  claimTimers.delete(t.id);
+  if (!t.engine || t.engine.getState().hand.sub !== 'claim') return;
+  t.autoPassClaims();
+  store?.save(t);
+  t.broadcastViews();
+  t.broadcastEvents();
+  // the pass may end the hand (a claim on the last discard): the result
+  // screen must be armed or Next can never complete
+  if (t.engine.getState().phase === 'hand_end') {
+    scheduleHandAdvance(t);
+    return;
+  }
+  scheduleClaimTimer(t); // a resolved call may open a new claim window
+  driveBots(t); // resolution may hand the turn to a bot
 }
 
 // ---- bots (fill empty seats; see engine/src/bot.ts for the policy) ----
@@ -191,6 +200,35 @@ interface Ctx {
 }
 const ctxOf = new WeakMap<WebSocket, Ctx>();
 
+/**
+ * The table and seat this socket may act for — only while it is still the
+ * seat's live connection. A socket replaced by a reconnect, or whose seat was
+ * freed or kicked, is a ghost: it loses its binding and can't act for whoever
+ * sits there next.
+ */
+function bound(ws: WebSocket): { ctx: Ctx; t: Table } | null {
+  const ctx = ctxOf.get(ws);
+  if (!ctx) return null;
+  const t = tables.get(ctx.tableId);
+  if (!t || t.seats[ctx.seat]?.ws !== ws) {
+    ctxOf.delete(ws);
+    return null;
+  }
+  return { ctx, t };
+}
+
+/** close a socket that no longer holds a seat (and forget its binding) */
+function retire(ws: WebSocket | null | undefined, reason?: 'kicked'): void {
+  if (!ws) return;
+  ctxOf.delete(ws);
+  if (reason) send(ws, { t: 'closed', reason });
+  try {
+    ws.close();
+  } catch {
+    /* already closing */
+  }
+}
+
 // ---- static file serving ----
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -249,6 +287,13 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     res.writeHead(200, headers);
     res.end(body);
   } catch {
+    // a missing hashed bundle is a real 404 (a stale page asking for an old
+    // chunk must fail loudly, not get index.html as JavaScript)
+    if (rel.startsWith('/assets/')) {
+      res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-cache' });
+      res.end('not found');
+      return;
+    }
     // SPA fallback
     try {
       const body = await readFile(join(CLIENT_DIR, 'index.html'));
@@ -330,17 +375,16 @@ function onConnection(ws: WebSocket): void {
   });
 
   ws.on('close', () => {
-    const ctx = ctxOf.get(ws);
-    if (!ctx) return;
-    const t = tables.get(ctx.tableId);
-    if (!t) return;
+    const b = bound(ws);
+    if (!b) return; // a replaced or retired socket: nothing to release
+    const { ctx, t } = b;
     const seat = t.disconnect(ws);
     t.broadcastLobby();
     // before the game starts, a player who doesn't come back frees the seat
     if (seat !== null && !t.started) {
       const token = ctx.token;
       setTimeout(() => {
-        if (tables.get(t.id) === t && t.freeIfGone(seat, token)) {
+        if (tables.get(t.id) === t && t.freeIfGone(seat, token, LOBBY_FREE_MS)) {
           store?.save(t);
           t.broadcastLobby();
         }
@@ -360,7 +404,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       return;
 
     case 'join': {
-      if (ctxOf.has(ws)) {
+      if (bound(ws)) {
         // one seat per connection: a socket can't take a second seat
         send(ws, { t: 'error', msg: 'already seated' });
         return;
@@ -370,7 +414,10 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         send(ws, { t: 'closed', reason: 'kicked' });
         return;
       }
+      const previous = msg.token ? t.seats.find((x) => x?.token === msg.token)?.ws : null;
       const res = t.join(msg.name, ws, msg.token, msg.seat);
+      // a reconnect replaces the seat's socket: the old one must not linger
+      if (res && previous && previous !== ws) retire(previous);
       if (!res) {
         send(ws, { t: 'closed', reason: 'full' });
         return;
@@ -387,10 +434,9 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
     }
 
     case 'start': {
-      const ctx = ctxOf.get(ws);
-      if (!ctx) return;
-      const t = tables.get(ctx.tableId);
-      if (!t) return;
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
       if (!t.canStart(ctx.token)) {
         send(ws, { t: 'error', msg: 'cannot start (need 4 connected players; host only)' });
         return;
@@ -405,10 +451,9 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
     }
 
     case 'addbot': {
-      const ctx = ctxOf.get(ws);
-      if (!ctx) return;
-      const t = tables.get(ctx.tableId);
-      if (!t) return;
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
       if (!t.isHost(ctx.token) || t.started) {
         send(ws, { t: 'error', msg: 'only the host can add bots, before start' });
         return;
@@ -423,10 +468,9 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
     }
 
     case 'rules': {
-      const ctx = ctxOf.get(ws);
-      if (!ctx) return;
-      const t = tables.get(ctx.tableId);
-      if (!t) return;
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
       if (!t.isHost(ctx.token) || t.started) {
         send(ws, { t: 'error', msg: 'only the host can change rules, before start' });
         return;
@@ -438,30 +482,23 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
     }
 
     case 'kick': {
-      const ctx = ctxOf.get(ws);
-      if (!ctx) return;
-      const t = tables.get(ctx.tableId);
-      if (!t) return;
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
       if (!t.isHost(ctx.token) || t.started || msg.seat === ctx.seat) {
         send(ws, { t: 'error', msg: 'only the host can remove a player, before start' });
         return;
       }
-      const gone = t.kick(msg.seat);
-      if (gone) {
-        send(gone, { t: 'closed', reason: 'kicked' });
-        ctxOf.delete(gone);
-        gone.close();
-      }
+      retire(t.kick(msg.seat), 'kicked');
       store?.save(t);
       t.broadcastLobby();
       return;
     }
 
     case 'action': {
-      const ctx = ctxOf.get(ws);
-      if (!ctx) return;
-      const t = tables.get(ctx.tableId);
-      if (!t) return;
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
       const err = t.applyAction(ctx.seat, msg.action);
       if (err) {
         send(ws, { t: 'error', msg: err });
@@ -477,16 +514,16 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
     }
 
     case 'next': {
-      const ctx = ctxOf.get(ws);
-      if (!ctx) return;
-      const t = tables.get(ctx.tableId);
-      if (!t || t.engine?.getState().phase !== 'hand_end') return;
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
+      if (t.engine?.getState().phase !== 'hand_end') return;
       const ready = readyNext.get(t.id) ?? new Set<number>();
       ready.add(ctx.seat);
       readyNext.set(t.id, ready);
-      // advance once every connected player is ready
-      const connected = t.lobby().players.filter((p) => p.connected).map((p) => p.seat);
-      if (connected.every((s) => ready.has(s))) doAdvance(t);
+      // advance once every connected human is ready (bots never hold it up)
+      const humans = t.lobby().players.filter((p) => p.connected && !p.bot).map((p) => p.seat);
+      if (humans.every((s) => ready.has(s))) doAdvance(t);
       return;
     }
   }

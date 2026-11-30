@@ -64,7 +64,12 @@
     display: inline-block;
     flex: none;
     line-height: 0;
-    transition: transform 0.08s ease, filter 0.1s ease;
+    /* the shadow is a box-shadow on the tile's own rounded shape, not a
+       drop-shadow filter: filters cost an offscreen pass per tile (~70 on
+       screen), which made Firefox on phones lag */
+    border-radius: 8.5% / 6.4%;
+    box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.28);
+    transition: transform 0.08s ease, box-shadow 0.1s ease;
   }
   .tile img {
     width: 100%;
@@ -72,13 +77,12 @@
     object-fit: fill;
     display: block;
     -webkit-user-drag: none;
-    filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.28));
   }
   .tile.dim {
     opacity: 0.5;
   }
-  .tile.selected img {
-    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+  .tile.selected {
+    box-shadow: 0 6px 8px rgba(0, 0, 0, 0.45);
   }
   .tile.clickable {
     cursor: pointer;
@@ -105,8 +109,6 @@
   .shine {
     position: absolute;
     inset: 0;
-    /* the img's drop-shadow filter stacks it like a positioned element:
-       these sit explicitly above it */
     z-index: 1;
     overflow: hidden;
     pointer-events: none;

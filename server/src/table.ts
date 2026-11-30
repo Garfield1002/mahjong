@@ -109,10 +109,13 @@ export class Table {
     return s.ws;
   }
 
-  /** Before start: free a seat whose player dropped and never came back. */
-  freeIfGone(seat: number, token: string): boolean {
+  /** Before start: free a seat whose player dropped `graceMs` ago and never came back. */
+  freeIfGone(seat: number, token: string, graceMs = 0): boolean {
     const s = this.seats[seat];
     if (!s || this.started || s.token !== token || s.connected) return false;
+    // an older timer from an earlier drop must not cut a later absence short
+    const since = this.droppedAt[seat] ?? null;
+    if (since === null || Date.now() - since < graceMs) return false;
     this.seats[seat] = null;
     this.droppedAt[seat] = null;
     this.passHost();
@@ -158,6 +161,8 @@ export class Table {
         s.ws = null;
         s.connected = false;
         this.droppedAt[i] = Date.now();
+        // idle time counts from when people leave, not from the last move
+        this.lastActive = Date.now();
         return i;
       }
     }

@@ -309,7 +309,7 @@
   }
   /* a tapped hand tile: every visible copy on the mat lights up, the rest steps back */
   .board :global(.tile) {
-    transition: opacity 0.18s ease, filter 0.18s ease;
+    transition: opacity 0.18s ease;
   }
   .board.spotting :global(.tile:not(.spot)) {
     opacity: 0.38;
@@ -319,16 +319,18 @@
     position: relative;
     z-index: 2;
   }
-  .board :global(.tile.spot img) {
-    filter: drop-shadow(1.5px 0 0 #ffe066) drop-shadow(-1.5px 0 0 #ffe066)
-      drop-shadow(0 1.5px 0 #ffe066) drop-shadow(0 -1.5px 0 #ffe066)
-      drop-shadow(0 0 6px #ffe066aa);
+  /* a gold ring hugging the tile; only its glow's opacity pulses (cheap) */
+  .board :global(.tile.spot)::after {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 9% / 6.8%;
+    box-shadow: 0 0 0 1.5px #ffe066, 0 0 10px 1px #ffe066;
+    pointer-events: none;
     animation: spotpulse 1.4s ease-in-out infinite;
   }
   @keyframes spotpulse {
-    50% { filter: drop-shadow(1.5px 0 0 #ffe066) drop-shadow(-1.5px 0 0 #ffe066)
-      drop-shadow(0 1.5px 0 #ffe066) drop-shadow(0 -1.5px 0 #ffe066)
-      drop-shadow(0 0 12px #ffe066); }
+    50% { opacity: 0.55; }
   }
   .board {
     position: relative;

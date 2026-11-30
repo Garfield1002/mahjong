@@ -136,6 +136,10 @@ export function worthOf(kinds: number[], seatWind: number, roundWind: number): W
  * of a row waits for the next row, while the loose tiles after it fill the gap.
  * `last` (the loose drawn tile) always goes at the very end.
  */
+/**
+ * Lay the hand out in rows of `cap`, keeping each group on one row when it can,
+ * and never using more than 2 rows for a hand that fits in 2.
+ */
 export function packRows<T extends { id: number }>(tiles: T[], gs: Group[], cap: number, last?: T): T[][] {
   const groupOf = new Map<number, number>();
   for (const g of gs) for (const id of g.tiles) groupOf.set(id, g.id);
@@ -165,14 +169,22 @@ export function packRows<T extends { id: number }>(tiles: T[], gs: Group[], cap:
     if (row.length >= cap) flush();
   }
   while (carry.length) flush();
-  if (last) {
-    if (row.length < cap) row.push(last);
-    else {
-      if (row.length) rows.push(row);
-      row = [last];
-    }
-  }
   if (row.length) rows.push(row);
+  if (last) {
+    // the drawn tile goes at the end of the last row with room for it (an
+    // earlier row may have a gap a group couldn't fill)
+    const open = [...rows].reverse().find((r) => r.length < cap);
+    if (open) open.push(last);
+    else rows.push([last]);
+  }
+  // The tray has room for exactly 2 rows (its height never changes). If the
+  // groups can't be packed into 2 rows without splitting one, let groups wrap:
+  // plain rows of `cap`, in the same order.
+  const total = tiles.length + (last ? 1 : 0);
+  if (rows.length > 2 && total <= cap * 2) {
+    const flat = [...tiles, ...(last ? [last] : [])];
+    return [flat.slice(0, cap), flat.slice(cap)].filter((r) => r.length);
+  }
   return rows;
 }
 

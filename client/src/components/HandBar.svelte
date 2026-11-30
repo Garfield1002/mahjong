@@ -908,8 +908,8 @@
     height: 4px;
     bottom: -8px;
   }
-  .slot.gact :global(.tile img) {
-    filter: drop-shadow(0 0 0.5px var(--gc)) drop-shadow(0 6px 9px rgba(0, 0, 0, 0.45));
+  .slot.gact :global(.tile) {
+    box-shadow: 0 0 0 1px var(--gc), 0 6px 9px rgba(0, 0, 0, 0.45);
   }
   /* a drawn tile that just slid home into its group */
   .slot.joined :global(.tile img) {
@@ -987,12 +987,10 @@
     z-index: 60;
     transition: none; /* follow the finger without lag while dragging */
   }
-  /* highlight rings hug the tile's actual shape (drop-shadow follows the alpha),
-     so there's no gap between the border and the tile face */
-  .slot.armed :global(.tile img) {
-    filter: drop-shadow(2px 0 0 var(--accent)) drop-shadow(-2px 0 0 var(--accent))
-      drop-shadow(0 2px 0 var(--accent)) drop-shadow(0 -2px 0 var(--accent))
-      drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
+  /* ready to drop on the mat: a ring on the tile's rounded shape (a box-shadow:
+     moving a filtered tile every frame was costly on phones) */
+  .slot.armed :global(.tile) {
+    box-shadow: 0 0 0 2px var(--accent), 0 10px 12px rgba(0, 0, 0, 0.5);
   }
 
   /* can't be discarded right now (kuikae after a call) */

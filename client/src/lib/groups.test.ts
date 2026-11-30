@@ -174,6 +174,19 @@ describe('packRows', () => {
     expect(new Set([10, 11, 12].map(rowOf)).size).toBe(1);
     expect(rows.flat().length).toBe(13);
   });
+  it('puts the drawn tile in an earlier row with room instead of a 3rd row', () => {
+    // groups 0-1 (2), 2-4 (3), 5-7 (3), 8-10 (3), 11-12 (2): row 1 = 2+3 (+room), row 2 = 3+3
+    const rows = packRows(T(13), [g(1, [0, 1]), g(2, [2, 3, 4]), g(3, [5, 6, 7]), g(4, [8, 9, 10]), g(5, [11, 12])], 7, { id: 99 });
+    expect(rows.length).toBe(2);
+    expect(rows.flat().length).toBe(14);
+  });
+  it('never uses a 3rd row for 14 tiles: groups wrap if they must', () => {
+    // four groups of 3 + a pair can't fill two rows of 7 without a split
+    const gs = [g(1, [0, 1, 2]), g(2, [3, 4, 5]), g(3, [6, 7, 8]), g(4, [9, 10, 11]), g(5, [12, 13])];
+    const rows = packRows(T(14), gs, 7);
+    expect(rows.length).toBe(2);
+    expect(rows.every((r) => r.length <= 7)).toBe(true);
+  });
 });
 
 describe('holdTile', () => {
