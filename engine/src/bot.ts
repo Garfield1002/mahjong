@@ -55,7 +55,6 @@ function context(v: PlayerView, me: SeatView): Ctx {
     for (const m of s.melds) for (const k of m.tiles) see(k);
   }
   for (const i of v.doraIndicators) see(i);
-  if (v.claim) see(v.claim.tile.kind);
 
   const seatWind = 27 + ((v.you - v.dealer + 4) % 4);
   const valueHonors = new Set([31, 32, 33, seatWind, v.roundWind]);
@@ -66,7 +65,8 @@ function context(v: PlayerView, me: SeatView): Ctx {
   const threats: Ctx['threats'] = [];
   for (const s of v.seats) {
     if (s.seat === v.you) continue;
-    if (s.riichi) threats.push({ seat: s, weight: 1 });
+    // a riichi tile still open for claims hasn't set `riichi` yet: count it already
+    if (s.riichi || s.discards.some((d) => d.riichi)) threats.push({ seat: s, weight: 1 });
     else if (s.melds.filter((m) => m.type !== 'ankan').length >= 3) threats.push({ seat: s, weight: 0.6 });
     else if (s.melds.length >= 2 && v.wallRemaining < 30) threats.push({ seat: s, weight: 0.3 });
   }
@@ -144,7 +144,10 @@ function dangerVs(c: Ctx, s: SeatView, k: number): number {
   }
   // kabe: all 4 of a neighbour visible kills runs through it
   const dead = (x: number) => x >= 1 && x <= 9 && c.unseen[k - r + x] === 0;
-  if ((r <= 3 || dead(r - 1) || dead(r - 2)) && (r >= 7 || dead(r + 1) || dead(r + 2))) d = Math.min(d, 2);
+  const leftRyanmen = r <= 2 || dead(r - 1) || dead(r - 2); // waits on k from (r-2, r-1)
+  const rightRyanmen = r >= 8 || dead(r + 1) || dead(r + 2); // from (r+1, r+2)
+  const kanchan = r === 1 || r === 9 || dead(r - 1) || dead(r + 1); // from (r-1, r+1)
+  if (leftRyanmen && rightRyanmen && kanchan) d = Math.min(d, 2);
   if (c.dora.has(k)) d *= 1.3;
   return d;
 }
@@ -176,11 +179,18 @@ function chooseTurn(c: Ctx, legal: Action[]): Action {
   if (!c.threats.length) {
     for (const a of legal) {
       if (a.type === 'ankan') {
+        // a kan of a non-value honor/terminal would wreck an open tanyao
+        if (c.openTanyao && !isSimple(a.kind)) continue;
         const after = counts.slice();
         after[a.kind] = 0;
-        if (sh(c, after, melds + 1) <= cur) return a;
+        if (sh(c, after, melds + 1) <= cur && keepsWait(c, after, melds + 1, cur)) return a;
       }
-      if (a.type === 'kakan' && cur <= 1) return a;
+      if (a.type === 'kakan') {
+        // the 4th tile may be doing work in a run: only kan it if the hand is no worse
+        const after = counts.slice();
+        after[a.kind]!--;
+        if (sh(c, after, melds) <= cur && keepsWait(c, after, melds, cur)) return a;
+      }
     }
   }
 
@@ -192,7 +202,9 @@ function chooseTurn(c: Ctx, legal: Action[]): Action {
     const u = ukeire(c, counts, melds, s);
     const furiten = s === 0 && waits(c, counts, melds).some((w) => me.discards.some((d) => d.kind === w));
     counts[k]!++;
-    return { k, s, u: furiten ? u * 0.3 : u, keep: keepValue(c, counts, k), danger: danger(c, k) };
+    // a lone red five is worth a han: don't throw it for a tie
+    const red = hand.some((t) => t.kind === k && t.red) && !hand.some((t) => t.kind === k && !t.red);
+    return { k, s, u: furiten ? u * 0.3 : u, furiten, keep: keepValue(c, counts, k) + (red ? 3 : 0), danger: danger(c, k) * (red ? 1.3 : 1) };
   });
 
   // push or fold?
@@ -218,9 +230,14 @@ function chooseTurn(c: Ctx, legal: Action[]): Action {
   const ofKind = discards.filter((d) => hand.find((t) => t.id === d.tileId)!.kind === pick.k);
   const choice = ofKind.find((d) => !hand.find((t) => t.id === d.tileId)!.red) ?? ofKind[0]!;
 
-  // riichi on a closed tenpai with a live wait (not when folding)
-  if (choice.riichi && pick.s === 0 && pick.u > 0 && !fold) return choice;
+  // riichi on a closed tenpai with a live, non-furiten wait (not when folding)
+  if (choice.riichi && pick.s === 0 && pick.u > 0 && !pick.furiten && !fold) return choice;
   return plain(choice);
+}
+
+/** a tenpai hand (13 tiles, or 14 for after-the-fact checks) still has a wait after a kan */
+function keepsWait(c: Ctx, after: number[], melds: number, cur: number): boolean {
+  return cur > 0 || waits(c, after, melds).length > 0;
 }
 
 const plain = (d: Discard): Discard => ({ type: 'discard', seat: d.seat, tileId: d.tileId });

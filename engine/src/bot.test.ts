@@ -61,4 +61,32 @@ describe('bot', () => {
     v.legal = [{ type: 'tsumo', seat: 0 }, ...v.legal];
     expect(chooseBotAction(v)?.type).toBe('tsumo');
   });
+
+  it('keeps a lone red five over a plain five when the rest ties', () => {
+    const v = view('234s456s678s11z5m5p');
+    v.seats[0]!.hand!.find((t) => t.kind === 4)!.red = true;
+    expect(discardKind(v, chooseBotAction(v))).toBe(13);
+  });
+
+  it('stays dama on a furiten wait', () => {
+    const v = view('123m456p789s11z23s9m', { riichiOk: true });
+    v.seats[0]!.discards = disc('1s4s');
+    const a = chooseBotAction(v);
+    expect(discardKind(v, a)).toBe(8);
+    expect(a).not.toMatchObject({ riichi: true });
+  });
+
+  it("treats a riichi tile still open for claims as a riichi", () => {
+    const v = view('123m456p78s119m77z', { claim: 33, opp: [{}, {}, { discards: '1z' }] });
+    v.seats[3]!.discards[0]!.riichi = true;
+    v.claim!.from = 3;
+    expect(chooseBotAction(v)?.type).toBe('pass');
+  });
+
+  it("won't kakan when the 4th tile is holding a run together", () => {
+    const v = view('2347m456p33s67s');
+    v.seats[0]!.melds = [{ type: 'pon', tiles: [13, 13, 13], low: 13, from: 2, takenKind: 13 }];
+    v.legal = [{ type: 'kakan', seat: 0, kind: 13 }, ...v.legal];
+    expect(chooseBotAction(v)?.type).toBe('discard');
+  });
 });

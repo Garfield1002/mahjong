@@ -41,7 +41,20 @@ function sortHand(h: WallTile[]): void {
   h.sort((a, b) => a.kind - b.kind || Number(a.red) - Number(b.red));
 }
 
+/** kuikae: after a pon, its kind; after a chi, the called kind and the tile at the run's other end */
+function kuikaeKinds(type: 'pon' | 'chi', called: number, run: number[]): number[] {
+  if (type === 'pon') return [called];
+  const lo = run[0]!;
+  const hi = run[2]!;
+  const out = [called];
+  if (called === lo && hi % 9 !== 8) out.push(hi + 1);
+  if (called === hi && lo % 9 !== 0) out.push(lo - 1);
+  return out;
+}
+
 export class GameEngine {
+  /** true while rebuilding from a saved action log */
+  private replaying = false;
   state: GameState;
   /** seat that declared riichi on the currently-open discard (stick pending) */
   private pendingRiichi: number | null = null;
@@ -71,7 +84,10 @@ export class GameEngine {
   /** Reconstruct a game by replaying a recorded action log (event-sourcing). */
   static replay(seed: string, rules: Partial<RuleConfig>, actions: Action[]): GameEngine {
     const eng = GameEngine.newGame(seed, rules);
+    // logs saved before a rule was added must still replay: skip that check here
+    eng.replaying = true;
     for (const a of actions) eng.apply(a);
+    eng.replaying = false;
     return eng;
   }
 
@@ -245,8 +261,9 @@ export class GameEngine {
         if (h.drawn) out.push({ type: 'discard', seat, tileId: h.drawn.id });
       } else {
         const seen = new Set<number>();
+        const banned = this.kuikaeBan(seat);
         for (const t of hand) {
-          if (seen.has(t.id)) continue;
+          if (seen.has(t.id) || banned.has(t.kind)) continue;
           seen.add(t.id);
           const canRiichi = this.canDeclareRiichi(seat, t.id);
           out.push({ type: 'discard', seat, tileId: t.id, ...(canRiichi ? { riichi: true } : {}) });
@@ -323,6 +340,8 @@ export class GameEngine {
     const tsumogiri = h.drawn?.id === tileId;
 
     if (declareRiichi && !this.canDeclareRiichi(seat, tileId)) throw new Error('cannot riichi');
+    if (!this.replaying && this.kuikaeBan(seat).has(tile.kind)) throw new Error("Can't discard that tile right after calling (kuikae)");
+    h.kuikae = undefined;
 
     // discarding closes this seat's ippatsu window (unless this is the riichi-declaring discard,
     // whose ippatsu is only set on acceptance after claims resolve)
@@ -579,7 +598,8 @@ export class GameEngine {
       events.push({ type: 'draw', seat, tile: rt });
       events.push({ type: 'dora', indicator: this.wall.doraIndicators().at(-1)! });
     } else {
-      // pon / chi: caller must discard, no draw
+      // pon / chi: caller must discard, no draw; no swap-calling
+      h.kuikae = kuikaeKinds(caller.type, tile.kind, meld.tiles);
       h.drawn = null;
       h.turn = seat;
       h.sub = 'action';
@@ -958,6 +978,14 @@ export class GameEngine {
       if (kinds.length) map.set(seat, kinds);
     }
     return map;
+  }
+
+  /** kinds banned for this discard by kuikae (none if that would leave nothing to discard) */
+  private kuikaeBan(seat: number): Set<number> {
+    const h = this.state.hand;
+    if (!h.kuikae?.length || h.turn !== seat || h.drawn) return new Set(); // a kan draw lifts it
+    const ban = new Set(h.kuikae);
+    return h.hands[seat]!.every((t) => ban.has(t.kind)) ? new Set() : ban;
   }
 
   private chiOptions(seat: number, kind: number): [number, number][] {

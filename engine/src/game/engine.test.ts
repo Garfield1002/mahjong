@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GameEngine, parseHand } from '../index.js';
+import { GameEngine, parseHand, DEFAULT_RULES } from '../index.js';
 import type { Action, CalledMeld, WallTile } from '../index.js';
 
 /** Drive a full match to completion: tsumogiri discards, take any win greedily. */
@@ -307,5 +307,22 @@ describe('game engine — blockedWin (why a win is not offered)', () => {
     expect(view.blockedWin!.reason).toBe('no-yaku');
     expect(view.blockedWin!.tsumo).toBe(true);
     expect(view.legal.some((a) => a.type === 'tsumo')).toBe(false);
+  });
+});
+
+describe('kuikae', () => {
+  it('bans swap-call kinds right after a call, but never every tile', () => {
+    const eng = GameEngine.newGame('kuikae', DEFAULT_RULES);
+    const h = eng.getState().hand;
+    const seat = h.turn;
+    h.drawn = null; // as right after a call
+    const banned = h.hands[seat]![0]!.kind;
+    h.kuikae = [banned];
+    const legal = eng.legalActions(seat).filter((a) => a.type === 'discard') as any[];
+    expect(legal.some((a) => h.hands[seat]!.find((t) => t.id === a.tileId)!.kind === banned)).toBe(false);
+    const bad = h.hands[seat]!.find((t) => t.kind === banned)!;
+    expect(() => eng.apply({ type: 'discard', seat, tileId: bad.id })).toThrow(/kuikae/);
+    h.kuikae = [...new Set(h.hands[seat]!.map((t) => t.kind))];
+    expect(eng.legalActions(seat).some((a) => a.type === 'discard')).toBe(true);
   });
 });

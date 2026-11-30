@@ -70,6 +70,8 @@ export interface HandState {
   furitenLock: boolean[];
   /** an abortive draw armed by a 4th kan (different players), triggered after the ensuing discard */
   pendingAbort: string | null;
+  /** kinds the caller may not discard right after a pon/chi (kuikae / swap-calling) */
+  kuikae?: number[];
 }
 
 export interface ClaimState {
