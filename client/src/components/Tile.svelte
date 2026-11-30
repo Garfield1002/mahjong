@@ -50,6 +50,10 @@
   aria-label={back ? 'hidden tile' : f.main + f.sub}
 >
   <img {src} alt="" draggable="false" />
+  {#if holo}
+    <span class="foil" aria-hidden="true"><i></i></span>
+    <span class="shine" aria-hidden="true"><i></i></span>
+  {/if}
 </button>
 
 <style>
@@ -86,77 +90,87 @@
     cursor: default;
   }
 
-  /* holographic foil, clipped to the tile's own silhouette:
-     - ::before: fine rainbow bands (multiply, so they show on the white face)
-       drifting slowly, like foil catching coloured light;
-     - ::after: a sharp white glint that sweeps across every few seconds.
-     Shine is contrast: the tint darkens the face slightly so the glint can
-     read as brighter than the tile. Each tile's glint has its own delay. */
+  /* holographic foil, clipped to the tile's own silhouette.
+     Performance: each layer is a STILL masked box (.foil / .shine) holding an
+     oversized child that only moves by transform — the compositor slides it,
+     nothing is repainted per frame. (Animating background-position on masked
+     pseudo-elements repainted every frame and doubled tap latency on phones.)
+     - .foil: fine rainbow bands, multiply, so they tint the white face;
+     - .shine: a white glint sweeping across every few seconds, overlay, so
+       the face flashes but the dark print stays readable. */
   .tile.holo {
     position: relative;
   }
-  .tile.holo::before,
-  .tile.holo::after {
-    content: '';
+  .foil,
+  .shine {
     position: absolute;
     inset: 0;
+    /* the img's drop-shadow filter stacks it like a positioned element:
+       these sit explicitly above it */
+    z-index: 1;
+    overflow: hidden;
     pointer-events: none;
     -webkit-mask: var(--mask) center / 100% 100% no-repeat;
     mask: var(--mask) center / 100% 100% no-repeat;
   }
-  .tile.holo::before {
-    background: repeating-linear-gradient(
-      115deg,
-      #ff9fd8 0%,
-      #ffd88a 4%,
-      #9dffc4 8%,
-      #8fdcff 12%,
-      #c6a6ff 16%,
-      #ff9fd8 20%
-    );
-    background-size: 400% 400%;
+  .foil {
     mix-blend-mode: multiply;
     opacity: 0.42;
-    /* the img's drop-shadow filter stacks it like a positioned element, so
-       both layers need an explicit order above it */
-    z-index: 1;
+  }
+  .shine {
+    z-index: 2;
+    mix-blend-mode: overlay;
+  }
+  .foil i,
+  .shine i {
+    position: absolute;
+    display: block;
+    will-change: transform;
+  }
+  .foil i {
+    left: -150%;
+    top: -150%;
+    width: 400%;
+    height: 400%;
+    background: repeating-linear-gradient(
+      115deg,
+      #ff9fd8 0px,
+      #ffd88a 9px,
+      #9dffc4 18px,
+      #8fdcff 27px,
+      #c6a6ff 36px,
+      #ff9fd8 45px
+    );
     animation: foil 6s ease-in-out infinite alternate;
   }
-  .tile.holo::after {
+  .shine i {
+    left: 0;
+    top: -50%;
+    width: 60%;
+    height: 200%;
     background: linear-gradient(
-      115deg,
-      transparent 34%,
-      rgba(255, 255, 255, 0.7) 43%,
-      #fff 48%,
-      #fff 52%,
-      rgba(255, 255, 255, 0.7) 57%,
-      transparent 66%
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.7) 30%,
+      #fff 45%,
+      #fff 55%,
+      rgba(255, 255, 255, 0.7) 70%,
+      transparent 100%
     );
-    background-size: 300% 100%;
-    background-repeat: no-repeat;
-    background-position: 150% 0;
-    z-index: 2;
-    /* overlay: the face flashes white but dark print stays readable */
-    mix-blend-mode: overlay;
+    transform: translateX(-120%) rotate(25deg);
     animation: glint 4s var(--gd, 0s) ease-in-out infinite;
   }
   @keyframes foil {
-    from { background-position: 0% 0%; }
-    to { background-position: 100% 100%; }
+    from { transform: translate(-12%, -12%); }
+    to { transform: translate(12%, 12%); }
   }
   /* idle off-tile, then one quick pass left to right */
   @keyframes glint {
-    0%, 58% { background-position: 150% 0; }
-    90%, 100% { background-position: -50% 0; }
+    0%, 58% { transform: translateX(-120%) rotate(25deg); }
+    90%, 100% { transform: translateX(260%) rotate(25deg); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .tile.holo::before {
-      animation: none;
-      background-position: 50% 50%;
-    }
-    .tile.holo::after {
-      animation: none;
-      opacity: 0;
-    }
+    .foil i { animation: none; }
+    .shine { display: none; }
   }
 </style>
