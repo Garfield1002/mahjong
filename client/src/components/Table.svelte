@@ -89,6 +89,7 @@
           <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
+          {#if seatOf(top).riichi}<span class="rstick" title="riichi"></span>{/if}
         </div>
         <div class="hmid">
           <div class="plane">
@@ -96,26 +97,32 @@
               <span class="w" class:dealer={left === view.dealer}>{seatLetter(left)}</span>
               <span class="n">{seatOf(left).name}</span>
               <span class="s">{seatOf(left).score.toLocaleString()}</span>
+          {#if seatOf(left).riichi}<span class="rstick" title="riichi"></span>{/if}
             </div>
           </div>
           <div class="core">
             <div class="round">{windName(view.roundWind)} {view.kyoku}</div>
+            <!-- dora indicator flanked by the table's sticks: honba (100) on the
+                 left, riichi deposits (1000) on the right -->
             <div class="dora">
+              <div class="pile" title="{view.honba} honba">
+                {#each Array(Math.min(view.honba, 4)) as _}<i class="stick honba"></i>{/each}
+                {#if view.honba > 0}<b>{view.honba}</b>{/if}
+              </div>
               {#each view.doraIndicators as ind (ind)}<Tile kind={ind} size={z(26)} />{/each}
+              <div class="pile" title="{view.riichiSticks} riichi deposit{view.riichiSticks === 1 ? '' : 's'}">
+                {#each Array(Math.min(view.riichiSticks, 4)) as _}<i class="stick dep"></i>{/each}
+                {#if view.riichiSticks > 0}<b>{view.riichiSticks}</b>{/if}
+              </div>
             </div>
             <div class="wall"><b>{view.wallRemaining}</b><span>left</span></div>
-            {#if view.honba > 0 || view.riichiSticks > 0}
-              <div class="meta">
-                {#if view.honba > 0}<span>{view.honba}<small>本</small></span>{/if}
-                {#if view.riichiSticks > 0}<span>{view.riichiSticks}<small>供</small></span>{/if}
-              </div>
-            {/if}
           </div>
           <div class="plane">
             <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} style="--tone:{TONES.right}">
               <span class="w" class:dealer={right === view.dealer}>{seatLetter(right)}</span>
               <span class="n">{seatOf(right).name}</span>
               <span class="s">{seatOf(right).score.toLocaleString()}</span>
+          {#if seatOf(right).riichi}<span class="rstick" title="riichi"></span>{/if}
             </div>
           </div>
         </div>
@@ -123,6 +130,7 @@
           <span class="w" class:dealer={you === view.dealer}>{seatLetter(you)}</span>
           <span class="n">{seatOf(you).name}</span>
           <span class="s">{seatOf(you).score.toLocaleString()}</span>
+          {#if seatOf(you).riichi}<span class="rstick" title="riichi"></span>{/if}
         </div>
       </div>
 
@@ -441,9 +449,69 @@
     background: color-mix(in srgb, var(--accent) 30%, transparent);
     box-shadow: inset 0 0 0 1px var(--accent);
   }
-  .pseat.riichi {
-    background: #e5484d2e;
-    box-shadow: inset 0 0 0 1px #e5484d;
+  .pseat {
+    position: relative;
+  }
+  /* a riichi player's 1000-point stick, laid just under their name */
+  .rstick {
+    position: absolute;
+    left: 50%;
+    bottom: -3px;
+    transform: translateX(-50%);
+    width: 34px;
+    height: 5px;
+    border-radius: 3px;
+    background: radial-gradient(circle at 50% 50%, #e5484d 0 1.8px, transparent 2.2px), linear-gradient(180deg, #ffffff, #d9dfdc);
+    box-shadow: 0 1px 3px #0009;
+    animation: stickin 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  }
+  @keyframes stickin {
+    from { transform: translateX(-50%) translateY(-6px); opacity: 0; }
+  }
+  /* table sticks beside the dora indicator */
+  .pile {
+    position: relative;
+    width: 30px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .pile b {
+    font-size: 10px;
+    font-weight: 800;
+    color: #ffffffc0;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    margin-top: 1px;
+  }
+  .stick {
+    display: block;
+    width: 28px;
+    height: 4px;
+    border-radius: 2px;
+    box-shadow: 0 1px 2px #0008;
+  }
+  /* 100-point (honba) stick: a cluster of four black dots at each end */
+  .stick.honba {
+    position: relative;
+    background: linear-gradient(180deg, #ffffff, #d9dfdc);
+  }
+  .stick.honba::before,
+  .stick.honba::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    background: radial-gradient(circle, #1d2a25 0 0.8px, transparent 1.1px) 0 0 / 2.5px 4px repeat-x;
+  }
+  .stick.honba::before { left: 3px; }
+  .stick.honba::after { right: 3px; }
+  /* 1000-point (riichi deposit) stick: one red dot */
+  .stick.dep {
+    background: radial-gradient(circle at 50% 50%, #e5484d 0 1.6px, transparent 2px), linear-gradient(180deg, #ffffff, #d9dfdc);
   }
   .core {
     display: flex;
@@ -481,19 +549,6 @@
     color: #fff;
     letter-spacing: 0;
     font-variant-numeric: tabular-nums;
-  }
-  .meta {
-    display: flex;
-    gap: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    color: #ffffffc0;
-    font-variant-numeric: tabular-nums;
-  }
-  .meta small {
-    font-size: 9px;
-    opacity: 0.7;
-    margin-left: 1px;
   }
 
   .overlay {

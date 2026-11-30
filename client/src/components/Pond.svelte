@@ -8,14 +8,29 @@
 
   $: tw = size;
   $: th = Math.round(size * (4 / 3));
+  // explicit rows of `cols`: the riichi tile lies sideways and makes its row a
+  // little wider, as on a real table, instead of bumping a tile to the next row
+  $: rows = Array.from({ length: Math.ceil(discards.length / cols) }, (_, i) =>
+    discards.slice(i * cols, (i + 1) * cols),
+  );
 </script>
 
-<!-- A plain horizontal block of discards (rows of `cols`). The whole play area is
-     rotated as a unit by the parent, so tiles don't rotate individually here. -->
-<div class="pond" style="--tw:{tw}px;--th:{th}px;--max:calc({cols} * {tw}px + {cols - 1} * 3px)">
-  {#each discards as d}
-    <div class="slot" class:riichi={d.riichi}>
-      <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
+<!-- The whole play area is rotated as a unit by the parent, so tiles don't
+     rotate individually here (except the sideways riichi tile). -->
+<div class="pond" style="--tw:{tw}px;--th:{th}px">
+  {#each rows as row}
+    <div class="prow">
+      {#each row as d}
+        {#if d.riichi}
+          <div class="slot side">
+            <Tile kind={d.kind} red={d.red} {size} rotate={90} dim={d.calledBy !== undefined} />
+          </div>
+        {:else}
+          <div class="slot">
+            <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
+          </div>
+        {/if}
+      {/each}
     </div>
   {/each}
 </div>
@@ -23,12 +38,16 @@
 <style>
   .pond {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 3px;
-    align-content: flex-start;
-    justify-content: flex-start;
-    flex: none; /* don't let the parent squeeze it below 6-wide */
-    max-width: var(--max);
+    flex: none; /* never squeezed below 6-wide by the parent */
+  }
+  .prow {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 3px;
+    align-items: flex-end;
+    min-height: var(--th);
   }
   .slot {
     position: relative;
@@ -38,19 +57,9 @@
     display: grid;
     place-items: center;
   }
-  .slot.riichi {
-    box-shadow: 0 0 0 2px var(--warn);
-    border-radius: 7px;
-  }
-  .slot.riichi::after {
-    content: '';
-    position: absolute;
-    top: -3px;
-    right: -3px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #e53935;
-    box-shadow: 0 0 0 1.5px var(--felt);
+  /* riichi declaration tile: lying on its side */
+  .slot.side {
+    width: var(--th);
+    height: var(--tw);
   }
 </style>

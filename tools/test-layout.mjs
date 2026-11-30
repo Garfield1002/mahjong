@@ -67,8 +67,10 @@ async function measure(sel) {
       }
       return Math.max(0, ...lines.map((L) => L.n));
     };
-    const w = rects.length ? Math.round(rects[0].width) : 0;
-    const h = rects.length ? Math.round(rects[0].height) : 0;
+    // tile size from an upright tile (a sideways riichi tile is wider than tall)
+    const up = els.findIndex((e) => !e.classList.contains('side'));
+    const w = up >= 0 ? Math.round(rects[up].width) : 0;
+    const h = up >= 0 ? Math.round(rects[up].height) : 0;
     return { count: rects.length, maxRow: lineBy('top'), maxCol: lineBy('left'), w, h };
   }, sel);
 }
