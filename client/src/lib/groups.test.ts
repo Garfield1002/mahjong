@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import {
   intentOf, isSet, hitChance, drawsLeft, liveInfo, arrange,
   groups, activeGroup, tapTile, closeGroup, syncGroups, armedClaim, toggleArmed,
-  worthOf, packRows, holdTile, liveAny,
+  worthOf, packRows, holdTile, liveAny, drawImpact,
 } from './groups';
 import type { PlayerView } from '@mahjong/engine';
 
@@ -109,6 +109,27 @@ describe('tap editing', () => {
     tapTile(2);
     expect(get(activeGroup)).toBe(get(groups)[0]!.id);
     expect(get(groups)[0]!.tiles).toEqual([1, 2]);
+  });
+});
+
+describe('drawImpact (premove cancel)', () => {
+  it('same kind: pair, or triplet with a copy in hand', () => {
+    expect(drawImpact(p(5), p(5), [m(1)])).toBe('pair');
+    expect(drawImpact(p(5), p(5), [p(5)])).toBe('triplet');
+    expect(drawImpact(31, 31, [])).toBe('pair');
+  });
+  it('run only when a hand tile completes it', () => {
+    expect(drawImpact(m(4), m(6), [m(5)])).toBe('run'); // kanchan filled
+    expect(drawImpact(m(4), m(5), [m(3)])).toBe('run');
+    expect(drawImpact(m(4), m(5), [m(6)])).toBe('run');
+    expect(drawImpact(m(4), m(5), [m(9)])).toBeUndefined(); // partial only
+    expect(drawImpact(m(4), m(6), [])).toBeUndefined();
+  });
+  it('no runs across suits, edges, or honors', () => {
+    expect(drawImpact(m(9), p(1), [m(8), p(2)])).toBeUndefined();
+    expect(drawImpact(m(8), m(9), [p(1)])).toBeUndefined(); // 10m doesn't exist; 1p isn't man
+    expect(drawImpact(m(8), m(9), [m(7)])).toBe('run');
+    expect(drawImpact(27, 28, [29])).toBeUndefined();
   });
 });
 

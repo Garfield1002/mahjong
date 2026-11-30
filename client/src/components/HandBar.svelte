@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import Tile from './Tile.svelte';
-  import { auto, queuedDiscard } from '../lib/auto';
+  import { auto, queuedDiscard, premoveCanceled } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
     groups, activeGroup, blockedDiscard, justJoined, arrange, intentOf, liveAny, worthOf, packRows,
@@ -119,6 +119,11 @@
     blockedDiscard.set(id);
     clearTimeout(blockTimer);
     blockTimer = setTimeout(() => blockedDiscard.set(null), 1600);
+  }
+  let cancelTimer: ReturnType<typeof setTimeout> | undefined;
+  $: if ($premoveCanceled) {
+    clearTimeout(cancelTimer);
+    cancelTimer = setTimeout(() => premoveCanceled.set(null), 2800);
   }
   let joinTimer: ReturnType<typeof setTimeout> | undefined;
   $: if ($justJoined != null) {
@@ -358,6 +363,13 @@
         </span>
       </div>
     {/if}
+    {#if $premoveCanceled}
+      {@const pc = $premoveCanceled}
+      <div class="toast cancel">
+        <span class="tt"><Tile kind={pc.premove} size={14} /><i>+</i><Tile kind={pc.drawn} size={14} /></span>
+        {pc.impact} · premove canceled
+      </div>
+    {/if}
     {#if $blockedDiscard != null}
       <div class="toast warn">grouped tiles are kept — hold it, then tap it to free it</div>
     {:else if $queuedDiscard != null}
@@ -506,6 +518,22 @@
   }
   .toast.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
   .toast.premove { color: #4aa3df; }
+  .toast.cancel {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #4aa3df;
+    border-color: #4aa3df66;
+  }
+  .toast .tt {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .toast .tt i {
+    font-style: normal;
+    opacity: 0.6;
+  }
   @keyframes toastin {
     from { opacity: 0; transform: translateY(6px); }
   }

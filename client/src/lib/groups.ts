@@ -79,6 +79,27 @@ export function intentOf(kinds: number[]): Intent {
   return wants.length ? { complete: false, wants, call: 'chi' } : { complete: false, wants: [] };
 }
 
+// ---------------------------------------------------------------- premove vs draw
+
+export type Impact = 'pair' | 'triplet' | 'run';
+
+/**
+ * Does a fresh draw change the case for a queued premove? It does when the
+ * premove tile and the drawn tile make a set: a pair (same kind), a triplet
+ * (same kind + a copy already in hand), or a run with a tile already in hand.
+ * `rest` = the other hand tiles' kinds (not the premove tile, not the draw).
+ */
+export function drawImpact(premove: number, drawn: number, rest: number[]): Impact | undefined {
+  if (premove === drawn) return rest.includes(premove) ? 'triplet' : 'pair';
+  if (!suited(premove) || !suited(drawn) || suitBase(premove) !== suitBase(drawn)) return undefined;
+  const lo = Math.min(premove, drawn);
+  const hi = Math.max(premove, drawn);
+  // the third tile that would complete a run with these two
+  const thirds = hi - lo === 1 ? [lo - 1, hi + 1] : hi - lo === 2 ? [lo + 1] : [];
+  const ok = thirds.some((k) => k >= suitBase(lo) && k < suitBase(lo) + 9 && rest.includes(k));
+  return ok ? 'run' : undefined;
+}
+
 // ---------------------------------------------------------------- fu
 
 const yaochuu = (k: number) => k >= 27 || rank(k) === 1 || rank(k) === 9;
