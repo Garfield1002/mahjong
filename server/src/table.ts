@@ -52,6 +52,18 @@ export class Table {
   /** when each seat dropped its connection (for freeing lobby seats) */
   droppedAt: (number | null)[] = [null, null, null, null];
 
+  // ---- turn clock (see index.ts for the policy) ----
+  /** seats a bot plays because their player is away */
+  away = [false, false, false, false];
+  /** consecutive clock timeouts per seat */
+  timeouts = [0, 0, 0, 0];
+  /** per-hand time bank left, ms */
+  bank = [0, 0, 0, 0];
+  /** when each seat's current decision started (null: not deciding) */
+  pendingSince: (number | null)[] = [null, null, null, null];
+  /** free time per decision, as last used by syncClock (for views) */
+  clockBase = 0;
+
   constructor(id: string, rules: Partial<RuleConfig> = {}) {
     this.id = id;
     this.rules = { ...DEFAULT_RULES, ...rules };
@@ -151,6 +163,103 @@ export class Table {
   /** Seat indices currently occupied by a bot. */
   botSeats(): number[] {
     return this.seats.flatMap((s, i) => (s?.isBot ? [i] : []));
+  }
+
+  /** Seats the server plays: bots, and humans who are away. */
+  autoSeats(): number[] {
+    return this.seats.flatMap((s, i) => (s && (s.isBot || this.away[i]) ? [i] : []));
+  }
+
+  /** a fresh hand: every bank refilled, no decision running */
+  newHandClocks(bankMs: number): void {
+    this.bank = [bankMs, bankMs, bankMs, bankMs];
+    this.pendingSince = [null, null, null, null];
+  }
+
+  /**
+   * Bring the clocks up to date with the game: a human who now has a decision
+   * starts their clock; one whose decision ended pays for the time past the
+   * free base out of their bank.
+   */
+  syncClock(now: number, base = this.clockBase): void {
+    this.clockBase = base;
+    const playing = this.engine?.getState().phase === 'playing';
+    for (let i = 0; i < 4; i++) {
+      const s = this.seats[i];
+      const deciding = playing && !!s && !s.isBot && !this.away[i] && this.engine!.legalActions(i).length > 0;
+      const since = this.pendingSince[i] ?? null;
+      if (deciding && since === null) this.pendingSince[i] = now;
+      else if (!deciding && since !== null) {
+        this.bank[i] = Math.max(0, this.bank[i]! - Math.max(0, now - since - base));
+        this.pendingSince[i] = null;
+      }
+    }
+  }
+
+  private deadline(i: number, base: number): number | null {
+    const since = this.pendingSince[i] ?? null;
+    return since === null ? null : since + base + this.bank[i]!;
+  }
+
+  /** the earliest moment some human runs out of time, or null */
+  nextDeadline(base: number): number | null {
+    const ds = [0, 1, 2, 3].map((i) => this.deadline(i, base)).filter((d): d is number => d !== null);
+    return ds.length ? Math.min(...ds) : null;
+  }
+
+  /** seats whose time has run out */
+  expiredSeats(now: number, base: number): number[] {
+    return [0, 1, 2, 3].filter((i) => {
+      const d = this.deadline(i, base);
+      return d !== null && now >= d;
+    });
+  }
+
+  /** what each deciding human has left (sent with views) */
+  clockInfo(now: number): { seat: number; base: number; bank: number }[] {
+    const out: { seat: number; base: number; bank: number }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const since = this.pendingSince[i] ?? null;
+      if (since === null) continue;
+      const elapsed = now - since;
+      out.push({
+        seat: i,
+        base: Math.max(0, this.clockBase - elapsed),
+        bank: Math.max(0, this.bank[i]! - Math.max(0, elapsed - this.clockBase)),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Time ran out for a seat: play the safe move (pass a call; discard the drawn
+   * tile, or the last tile after a call). Returns whether a move was made.
+   * After `awayAfter` timeouts in a row the seat goes to the bot.
+   */
+  timeOut(seat: number, awayAfter: number): boolean {
+    if (!this.engine) return false;
+    const legal = this.engine.legalActions(seat);
+    if (!legal.length) return false;
+    const pass = legal.find((a) => a.type === 'pass');
+    const discards = legal.filter((a): a is Extract<Action, { type: 'discard' }> => a.type === 'discard');
+    const drawn = this.engine.getState().hand.drawn;
+    const discard = discards.find((d) => d.tileId === drawn?.id) ?? discards[discards.length - 1];
+    const move: Action | undefined = pass ?? (discard && { type: 'discard', seat, tileId: discard.tileId });
+    if (!move || this.applyAction(seat, move)) return false;
+    this.bank[seat] = 0;
+    this.pendingSince[seat] = null;
+    this.timeouts[seat]! += 1;
+    if (this.timeouts[seat]! >= awayAfter) this.away[seat] = true;
+    return true;
+  }
+
+  /** mark a seat away (bot plays) or back; returns whether anything changed */
+  setAway(seat: number, away: boolean): boolean {
+    if (this.away[seat] === away) return false;
+    this.away[seat] = away;
+    this.pendingSince[seat] = null;
+    if (!away) this.timeouts[seat] = 0;
+    return true;
   }
 
   /** a socket closed: returns the seat it held (if any) */
@@ -309,9 +418,11 @@ export class Table {
   broadcastViews(): void {
     if (!this.engine) return;
     const names = this.names();
+    const clocks = this.clockInfo(Date.now());
+    const away = this.away.flatMap((a, i) => (a ? [i] : []));
     for (let i = 0; i < 4; i++) {
       if (this.seats[i]?.connected) {
-        this.send(i, { t: 'view', view: this.engine.publicView(i, names) });
+        this.send(i, { t: 'view', view: this.engine.publicView(i, names), clocks, away });
       }
     }
   }

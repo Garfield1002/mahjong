@@ -49,13 +49,17 @@ export interface AddBotMsg {
 export interface PingMsg {
   t: 'ping';
 }
+/** "I'm back": take your seat back from the bot that played it while you were away */
+export interface BackMsg {
+  t: 'back';
+}
 /** host-only, before start: remove the player in a seat */
 export interface KickMsg {
   t: 'kick';
   seat: number;
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg;
 
 // ---- server -> client ----
 
@@ -71,9 +75,21 @@ export interface LobbyMsg {
   t: 'lobby';
   lobby: LobbyState;
 }
+/** a seat that is deciding right now, and how long it has left (ms, as sent) */
+export interface SeatClock {
+  seat: number;
+  /** free time left for this decision */
+  base: number;
+  /** then the per-hand bank */
+  bank: number;
+}
 export interface ViewMsg {
   t: 'view';
   view: PlayerView;
+  /** humans currently on the clock */
+  clocks?: SeatClock[];
+  /** seats a bot is playing because their player is away */
+  away?: number[];
 }
 export interface EventMsg {
   t: 'event';

@@ -2,6 +2,7 @@
   import { flip } from 'svelte/animate';
   import Tile from './Tile.svelte';
   import { haptic } from '../lib/fx';
+  import { clocks, away, sendBack } from '../lib/net';
   import { auto, queuedDiscard, premoveCanceled, togglePremove } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
@@ -317,6 +318,10 @@
     callsWere = showCalls;
     if (showCalls) haptic(claimActions.some((a) => a.type === 'ron') ? [40, 50, 40] : 25);
   }
+  // the claim window closes when MY clock runs out: time the Pass bar to it
+  $: myClock = $clocks[view.you];
+  $: passMs = myClock ? Math.max(0, myClock.bankEnd - Date.now()) : 8000;
+  $: amAway = $away.includes(view.you);
   const KANJI: Record<string, string> = { pon: '碰', chi: '吃', daiminkan: '槓', ron: '栄和' };
   function doClaim(a: Action) {
     claimActed = true;
@@ -374,7 +379,7 @@
       {#if canPass}
         <button class="call pass" style="animation-delay:{60 + claimActions.length * 60}ms" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
           <span class="plabel">Pass</span>
-          <span class="ptimer"></span>
+          {#key passMs}<span class="ptimer" style="--dur:{passMs}ms;--hurry:{Math.max(0, passMs - 2000)}ms"></span>{/key}
         </button>
       {/if}
     </div>
@@ -427,6 +432,10 @@
       </button>
     {/each}
 
+    {#if amAway}
+      <!-- a bot is playing for me: one tap takes the seat back -->
+      <button class="btn back" on:click={sendBack}>I'm back</button>
+    {/if}
     <div class="autos">
       <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>win</button>
       <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>pass</button>
@@ -656,7 +665,7 @@
     width: 100%;
     background: var(--shu);
     transform-origin: left center;
-    animation: deplete 8s linear forwards, hurry 0.5s 6s steps(2, jump-none) infinite;
+    animation: deplete var(--dur, 8s) linear forwards, hurry 0.5s var(--hurry, 6s) steps(2, jump-none) infinite;
   }
   @keyframes hurry {
     50% { background: #ffd2c4; }
@@ -765,6 +774,17 @@
     background: var(--accent);
     border-color: transparent;
     color: var(--on-accent);
+  }
+  .btn.back {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: transparent;
+    font-family: var(--serif);
+    font-weight: 800;
+    animation: backpulse 1.2s ease-in-out infinite;
+  }
+  @keyframes backpulse {
+    50% { opacity: 0.75; }
   }
   .autos {
     display: inline-flex;

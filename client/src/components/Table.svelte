@@ -11,6 +11,8 @@
   import type { PlayerView, Action } from '@mahjong/shared';
   import Seal from './Seal.svelte';
   import MatArt from './MatArt.svelte';
+  import SeatClock from './SeatClock.svelte';
+  import { clocks, away } from '../lib/net';
   import { shake, haptic, countUp } from '../lib/fx';
   import { fly } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
@@ -128,19 +130,19 @@
       <div class="area right"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={z(90)} /></div>
 
       <div class="hub">
-        <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi}>
+        <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
           <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
-          {#if seatOf(top).riichi}<span class="rstick" title="riichi"></span>{/if}
+          {#if seatOf(top).riichi}<span class="rstick" title="riichi"></span>{/if}<SeatClock clock={$clocks[top]} />
         </div>
         <div class="hmid">
           <div class="plane">
-            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi}>
+            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} class:away={$away.includes(left)}>
               <span class="w" class:dealer={left === view.dealer}>{seatLetter(left)}</span>
               <span class="n">{seatOf(left).name}</span>
               <span class="s">{seatOf(left).score.toLocaleString()}</span>
-          {#if seatOf(left).riichi}<span class="rstick" title="riichi"></span>{/if}
+          {#if seatOf(left).riichi}<span class="rstick" title="riichi"></span>{/if}<SeatClock clock={$clocks[left]} />
             </div>
           </div>
           <div class="core">
@@ -154,11 +156,11 @@
             </div>
           </div>
           <div class="plane">
-            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi}>
+            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} class:away={$away.includes(right)}>
               <span class="w" class:dealer={right === view.dealer}>{seatLetter(right)}</span>
               <span class="n">{seatOf(right).name}</span>
               <span class="s">{seatOf(right).score.toLocaleString()}</span>
-          {#if seatOf(right).riichi}<span class="rstick" title="riichi"></span>{/if}
+          {#if seatOf(right).riichi}<span class="rstick" title="riichi"></span>{/if}<SeatClock clock={$clocks[right]} />
             </div>
           </div>
         </div>
@@ -180,11 +182,11 @@
             {/if}
           </div>
         {/if}
-        <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi}>
+        <div class="pseat b" class:turn={isTurn(you)} class:riichi={seatOf(you).riichi} class:away={$away.includes(you)}>
           <span class="w" class:dealer={you === view.dealer}>{seatLetter(you)}</span>
           <span class="n">{seatOf(you).name}</span>
           <span class="s">{seatOf(you).score.toLocaleString()}</span>
-          {#if seatOf(you).riichi}<span class="rstick" title="riichi"></span>{/if}
+          {#if seatOf(you).riichi}<span class="rstick" title="riichi"></span>{/if}<SeatClock clock={$clocks[you]} />
         </div>
       </div>
 
@@ -536,6 +538,12 @@
     font-size: 15px;
     box-shadow: inset 0 0 0 1.5px var(--shu), inset 0 0 0 2.5px #fff3e4aa;
     transform: rotate(-4deg);
+  }
+  /* a bot is playing this seat while its player is away */
+  .pseat.away .n,
+  .pseat.away .s {
+    opacity: 0.5;
+    font-style: italic;
   }
   .pseat .n {
     font-size: 11.5px;

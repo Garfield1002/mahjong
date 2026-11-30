@@ -24,16 +24,41 @@ import { parseClientMsg } from './validate.js';
 
 let store: Store | null = null;
 
-// claim-window timers: auto-pass players who don't respond, so a slow/idle
-// seat never stalls the table. Generous default for a casual friends game.
-const CLAIM_MS = Number(process.env.CLAIM_MS ?? 8000);
-const claimTimers = new Map<string, ReturnType<typeof setTimeout>>();
+// ---- table flow ----
+// Every state change goes through afterChange(): save, broadcast, then arm
+// whatever the new state needs — the result screen, the turn clock, the bots.
 
-// hand-result pause: after a hand ends, hold on the result until all connected
-// players signal 'next' (or a fallback timeout), so everyone sees the breakdown.
+// the result screen: it waits for every connected human's Next, but never
+// longer than RESULT_MS (an absent player can't hold the table). A table of
+// bots only moves on after HAND_END_MS.
 const HAND_END_MS = Number(process.env.HAND_END_MS ?? 7000);
+const RESULT_MS = Number(process.env.RESULT_MS ?? 30_000);
 const handEndTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const readyNext = new Map<string, Set<number>>();
+
+// the turn clock (Mahjong Soul style): each decision has CLOCK_BASE_MS free,
+// then eats into a per-hand bank of CLOCK_BANK_MS. When both run out the server
+// plays a safe move (discard the drawn tile / pass a call). After AWAY_AFTER
+// timeouts in a row, or AWAY_DISCONNECT_MS disconnected, a bot plays the seat
+// until its player comes back.
+const CLOCK_BASE_MS = Number(process.env.CLOCK_BASE_MS ?? 5000);
+const CLOCK_BANK_MS = Number(process.env.CLOCK_BANK_MS ?? 20_000);
+const AWAY_AFTER = Number(process.env.AWAY_AFTER ?? 3);
+const AWAY_DISCONNECT_MS = Number(process.env.AWAY_DISCONNECT_MS ?? 60_000);
+const clockTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function afterChange(t: Table): void {
+  store?.save(t);
+  t.broadcastEvents();
+  if (t.engine?.getState().phase === 'hand_end') {
+    t.syncClock(Date.now(), CLOCK_BASE_MS); // close out the clocks of the finished hand
+    scheduleHandAdvance(t);
+  } else {
+    driveBots(t);
+    scheduleClock(t);
+  }
+  t.broadcastViews(); // last: views carry the clocks just set
+}
 
 function doAdvance(t: Table): void {
   const prev = handEndTimers.get(t.id);
@@ -42,11 +67,8 @@ function doAdvance(t: Table): void {
   readyNext.delete(t.id);
   if (!t.engine || t.engine.getState().phase !== 'hand_end') return;
   t.advanceHand();
-  store?.save(t);
-  t.broadcastViews();
-  t.broadcastEvents();
-  scheduleClaimTimer(t);
-  driveBots(t); // a bot dealer should open the new hand
+  t.newHandClocks(CLOCK_BANK_MS);
+  afterChange(t);
 }
 
 /** is the result screen armed (Next can complete)? for tests */
@@ -54,52 +76,55 @@ export const handEndArmed = (t: Table): boolean => readyNext.has(t.id);
 
 function scheduleHandAdvance(t: Table): void {
   if (handEndTimers.has(t.id)) return;
-  readyNext.set(t.id, new Set(t.botSeats())); // bots are always ready to advance
-  // with a human at the table, wait for their Next tap (the result screen stays);
-  // only a bot-only table auto-advances so it never stalls
-  const hasHuman = t.seats.some((s) => s && !s.isBot && s.connected);
-  if (!hasHuman) handEndTimers.set(t.id, setTimeout(() => doAdvance(t), HAND_END_MS));
+  readyNext.set(t.id, new Set(t.autoSeats())); // bots never hold up the next hand
+  const ms = t.hasConnectedHuman() ? RESULT_MS : HAND_END_MS;
+  handEndTimers.set(t.id, setTimeout(() => doAdvance(t), ms));
 }
 
-function scheduleClaimTimer(t: Table): void {
-  const prev = claimTimers.get(t.id);
+/** (re)arm the table's clock for the earliest human deadline */
+function scheduleClock(t: Table): void {
+  const prev = clockTimers.get(t.id);
   if (prev) clearTimeout(prev);
-  claimTimers.delete(t.id);
-  const eng = t.engine;
-  if (!eng || eng.getState().phase !== 'playing' || eng.getState().hand.sub !== 'claim') return;
-  claimTimers.set(t.id, setTimeout(() => expireClaims(t), CLAIM_MS));
+  clockTimers.delete(t.id);
+  const now = Date.now();
+  t.syncClock(now, CLOCK_BASE_MS);
+  const next = t.nextDeadline(CLOCK_BASE_MS);
+  if (next === null) return;
+  clockTimers.set(t.id, setTimeout(() => onClock(t), Math.max(0, next - now) + 5));
 }
 
-/** The claim window ran out: everyone who hasn't answered passes. */
+/** a deadline passed: play the safe move for every seat that ran out of time */
+function onClock(t: Table): void {
+  clockTimers.delete(t.id);
+  if (tables.get(t.id) !== t || !t.engine) return;
+  const now = Date.now();
+  let changed = false;
+  for (const seat of t.expiredSeats(now, CLOCK_BASE_MS)) {
+    if (t.timeOut(seat, AWAY_AFTER)) changed = true;
+  }
+  if (changed) afterChange(t);
+  else scheduleClock(t);
+}
+
+/** The claim window ran out for everyone still deciding: they pass. */
 export function expireClaims(t: Table): void {
-  claimTimers.delete(t.id);
   if (!t.engine || t.engine.getState().hand.sub !== 'claim') return;
   t.autoPassClaims();
-  store?.save(t);
-  t.broadcastViews();
-  t.broadcastEvents();
-  // the pass may end the hand (a claim on the last discard): the result
-  // screen must be armed or Next can never complete
-  if (t.engine.getState().phase === 'hand_end') {
-    scheduleHandAdvance(t);
-    return;
-  }
-  scheduleClaimTimer(t); // a resolved call may open a new claim window
-  driveBots(t); // resolution may hand the turn to a bot
+  afterChange(t);
 }
 
-// ---- bots (fill empty seats; see engine/src/bot.ts for the policy) ----
+// ---- bots (empty seats, and seats whose player is away) ----
 const BOT_MIN_MS = Number(process.env.BOT_MIN_MS ?? 600);
 const BOT_JITTER_MS = Number(process.env.BOT_JITTER_MS ?? 500);
 const botScheduled = new Set<string>(); // `${tableId}:${seat}` currently pending
 
 const rnd = (n: number) => Math.floor(Math.random() * n);
 
-/** Schedule a move for every bot that currently has a pending decision. */
+/** Schedule a move for every bot-played seat that has a pending decision. */
 function driveBots(t: Table): void {
   const eng = t.engine;
   if (!eng || eng.getState().phase !== 'playing') return;
-  for (const seat of t.botSeats()) {
+  for (const seat of t.autoSeats()) {
     const key = `${t.id}:${seat}`;
     if (botScheduled.has(key)) continue;
     if (eng.legalActions(seat).length === 0) continue;
@@ -107,7 +132,9 @@ function driveBots(t: Table): void {
     setTimeout(() => {
       botScheduled.delete(key);
       if (!t.engine || t.engine.getState().phase !== 'playing') return;
+      if (!t.autoSeats().includes(seat)) return; // its player came back meanwhile
       const legal = t.engine.legalActions(seat);
+      if (!legal.length) return;
       let action: Action | null;
       try {
         action = chooseBotAction(t.engine.publicView(seat));
@@ -123,14 +150,7 @@ function driveBots(t: Table): void {
         err = safe ? t.applyAction(seat, safe) : err;
       }
       if (err) { driveBots(t); return; } // pathological; keep other seats moving
-      store?.save(t);
-      t.broadcastViews();
-      t.broadcastEvents();
-      if (t.engine.getState().phase === 'hand_end') scheduleHandAdvance(t);
-      else {
-        scheduleClaimTimer(t);
-        driveBots(t);
-      }
+      afterChange(t);
     }, BOT_MIN_MS + rnd(BOT_JITTER_MS));
   }
 }
@@ -168,7 +188,7 @@ const ENDED_TABLE_MS = Number(process.env.ENDED_TABLE_MS ?? 5 * 60_000);
 const LOBBY_FREE_MS = Number(process.env.LOBBY_FREE_MS ?? 30_000);
 
 function dropTable(t: Table): void {
-  for (const k of [claimTimers, handEndTimers]) {
+  for (const k of [clockTimers, handEndTimers]) {
     const timer = k.get(t.id);
     if (timer) clearTimeout(timer);
     k.delete(t.id);
@@ -380,6 +400,13 @@ function onConnection(ws: WebSocket): void {
     const { ctx, t } = b;
     const seat = t.disconnect(ws);
     t.broadcastLobby();
+    // mid-game: a player gone for AWAY_DISCONNECT_MS is played by a bot until
+    // they reconnect (their turns are timed out meanwhile)
+    if (seat !== null && t.started) {
+      setTimeout(() => {
+        if (tables.get(t.id) === t && !t.seats[seat]?.connected && t.setAway(seat, true)) afterChange(t);
+      }, AWAY_DISCONNECT_MS).unref();
+    }
     // before the game starts, a player who doesn't come back frees the seat
     if (seat !== null && !t.started) {
       const token = ctx.token;
@@ -418,6 +445,8 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       const res = t.join(msg.name, ws, msg.token, msg.seat);
       // a reconnect replaces the seat's socket: the old one must not linger
       if (res && previous && previous !== ws) retire(previous);
+      // back at the table: the seat is theirs again, not the bot's
+      if (res && t.started && t.setAway(res.seat, false)) afterChange(t);
       if (!res) {
         send(ws, { t: 'closed', reason: 'full' });
         return;
@@ -442,11 +471,9 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         return;
       }
       t.start();
-      store?.save(t);
+      t.newHandClocks(CLOCK_BANK_MS);
       t.broadcastLobby();
-      t.broadcastViews();
-      scheduleClaimTimer(t);
-      driveBots(t); // a bot dealer opens the game
+      afterChange(t); // a bot dealer opens the game
       return;
     }
 
@@ -504,12 +531,18 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         send(ws, { t: 'error', msg: err });
         return;
       }
-      store?.save(t);
-      t.broadcastViews();
-      t.broadcastEvents();
-      if (t.engine?.getState().phase === 'hand_end') scheduleHandAdvance(t);
-      else scheduleClaimTimer(t);
-      driveBots(t); // the human's move may hand the turn to a bot
+      t.timeouts[ctx.seat] = 0; // a real move: they're here
+      t.setAway(ctx.seat, false);
+      afterChange(t); // the move may hand the turn to a bot
+      return;
+    }
+
+    case 'back': {
+      // "I'm back": take the seat back from the bot
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
+      if (t.setAway(ctx.seat, false)) afterChange(t);
       return;
     }
 
@@ -522,21 +555,21 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       ready.add(ctx.seat);
       readyNext.set(t.id, ready);
       // advance once every connected human is ready (bots never hold it up)
-      const humans = t.lobby().players.filter((p) => p.connected && !p.bot).map((p) => p.seat);
+      const humans = t.lobby().players.filter((p) => p.connected && !p.bot && !t.away[p.seat]).map((p) => p.seat);
       if (humans.every((s) => ready.has(s))) doAdvance(t);
       return;
     }
   }
 }
 
-/** Start listening (used when run directly, not under test). */
 /** Restart a restored table's clocks and bots (they don't survive a restart on their own). */
 export function rearm(t: Table): void {
   if (!t.engine) return;
+  t.newHandClocks(CLOCK_BANK_MS);
   if (t.engine.getState().phase === 'hand_end') scheduleHandAdvance(t);
   else {
-    scheduleClaimTimer(t);
     driveBots(t);
+    scheduleClock(t);
   }
 }
 

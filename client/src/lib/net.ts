@@ -14,6 +14,10 @@ export const errorMsg = writable<string | null>(null);
  * the host removed us, or there was no seat. While set, we stop reconnecting.
  */
 export const closed = writable<'update' | 'kicked' | 'full' | null>(null);
+/** per seat on the clock: when the free time ends, when the bank ends (local ms) */
+export const clocks = writable<Record<number, { baseEnd: number; bankEnd: number; bank: number }>>({});
+/** seats a bot is playing while their player is away */
+export const away = writable<number[]>([]);
 /** a short notice shown over the lobby (e.g. after the table was reset) */
 export const notice = writable<string | null>(null);
 
@@ -156,9 +160,17 @@ function handle(m: ServerMsg): void {
       view.set(null);
       lobby.set(null);
       break;
-    case 'view':
+    case 'view': {
+      // clocks arrive as "ms left"; turn them into local deadlines so the
+      // phone's own clock (however skewed) times the bars
+      const now = Date.now();
+      clocks.set(
+        Object.fromEntries((m.clocks ?? []).map((k) => [k.seat, { baseEnd: now + k.base, bankEnd: now + k.base + k.bank, bank: k.bank }])),
+      );
+      away.set(m.away ?? []);
       view.set(m.view);
       break;
+    }
     case 'event':
       pushEvent(m.event);
       break;
@@ -191,6 +203,11 @@ export function sendNext(): void {
 
 export function addBot(): void {
   ws?.send(JSON.stringify({ t: 'addbot' }));
+}
+
+/** take the seat back from the bot */
+export function sendBack(): void {
+  ws?.send(JSON.stringify({ t: 'back' }));
 }
 
 export function kick(seat: number): void {

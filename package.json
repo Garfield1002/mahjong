@@ -15,6 +15,7 @@
     "test:ui": "npm run build:client && tsx tools/test-ui.mjs",
     "test:layout": "npm run build:client && tsx tools/test-layout.mjs",
     "test:discard": "npm run build:client && tsx tools/test-discard.mjs",
+    "test:away": "npm run build:client && tsx tools/test-away.mjs",
     "test:restart": "npm run build:client && tsx tools/test-restart.mjs",
     "test:engine-sim": "tsx tools/sim-bots.ts 400",
     "typecheck": "tsc -p engine/tsconfig.json --noEmit && tsc -p corpus/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit && cd client && npx svelte-check --threshold error",
