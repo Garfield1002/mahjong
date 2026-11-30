@@ -103,3 +103,91 @@ describe('result screen', () => {
     c.ws.close();
   }, 40_000);
 });
+
+// ---- Phase 2 review (2026-11-30) ----
+const { Table } = await import('./table.js');
+const stub = () => ({ send() {}, close() {} }) as any;
+
+describe('review: clock fairness and privacy', () => {
+  /** 4 humans on stub sockets, played by tsumogiri until a claim window opens for `pred` */
+  function toClaim(pred: (t: InstanceType<typeof Table>, seat: number) => boolean) {
+    for (let n = 0; n < 40; n++) {
+      const t = new Table(`priv${n}`);
+      t.seed = `p-${n}`;
+      for (let i = 0; i < 4; i++) t.join(`P${i}`, stub());
+      t.start();
+      t.newHandClocks(90);
+      for (let k = 0; k < 300; k++) {
+        const st = t.engine!.getState();
+        if (st.phase !== 'playing') break;
+        if (st.hand.sub === 'claim') {
+          const seat = t.engine!.pendingClaimants()[0]!;
+          if (pred(t, seat)) return { t, seat };
+          t.autoPassClaims();
+          continue;
+        }
+        const s = st.hand.turn;
+        t.applyAction(s, t.engine!.legalActions(s).find((a) => a.type === 'discard')!);
+      }
+    }
+    throw new Error('no such claim window');
+  }
+
+  it('in a claim window, only your own clock is sent (who can call stays hidden)', () => {
+    const { t, seat } = toClaim(() => true);
+    t.syncClock(Date.now(), 60);
+    const other = [0, 1, 2, 3].find((i) => i !== seat && !t.engine!.pendingClaimants().includes(i))!;
+    const theirs = t.viewMsg(other) as any;
+    expect(theirs.clocks.some((c: any) => c.seat === seat)).toBe(false);
+    const mine = t.viewMsg(seat) as any;
+    expect(mine.clocks.some((c: any) => c.seat === seat)).toBe(true);
+  });
+
+  it('a new decision (passing into your own draw) restarts the free time', () => {
+    // a chi window: the claimant is the next player, who draws if everyone passes
+    const { t, seat } = toClaim((tt, s) => tt.engine!.getState().hand.claims!.eligible.size === 1 && (tt.engine!.getState().hand.claims!.from + 1) % 4 === s);
+    const t0 = 1_000_000;
+    t.syncClock(t0, 60);
+    expect(t.pendingSince[seat]).toBe(t0);
+    t.applyAction(seat, { type: 'pass', seat });
+    t.syncClock(t0 + 100, 60); // 100 ms spent on the claim: 40 ms of overtime
+    expect(t.engine!.getState().hand.turn).toBe(seat);
+    expect(t.pendingSince[seat]).toBe(t0 + 100); // a fresh decision…
+    expect(t.bank[seat]).toBe(50); // …and the bank paid only the claim's overtime
+  });
+});
+
+describe('review: reconnects and the result screen', () => {
+  it('an old disconnect timer does not mark a returning player away early', async () => {
+    const { c, tid, t } = await idleTable();
+    const token = c.msgs.find((m) => m.t === 'joined')!.token;
+    c.ws.close(); // drop 1
+    await sleep(60);
+    const c2 = client();
+    await c2.open;
+    c2.send({ t: 'join', table: tid, name: 'Idle', token });
+    await until(() => c2.msgs.some((m) => m.t === 'joined'));
+    t.away[0] = false;
+    await sleep(60);
+    c2.ws.close(); // drop 2, ~120 ms after drop 1
+    await sleep(110); // drop 1's timer fires now (200 ms), drop 2 is only ~110 ms old
+    expect(t.away[0]).toBe(false);
+    await until(() => t.away[0] === true, 1000); // drop 2's own timer does it
+  });
+
+  it('a reconnect gets joined first, then a view with clocks', async () => {
+    const { c, tid } = await idleTable();
+    const token = c.msgs.find((m) => m.t === 'joined')!.token;
+    c.ws.close();
+    const c2 = client();
+    await c2.open;
+    c2.send({ t: 'join', table: tid, name: 'Idle', token });
+    await until(() => c2.msgs.some((m) => m.t === 'view'));
+    const order = c2.msgs.map((m) => m.t);
+    expect(order.indexOf('joined')).toBeLessThan(order.indexOf('view'));
+    const v = c2.msgs.find((m) => m.t === 'view')!;
+    expect(v.clocks).toBeDefined();
+    expect(v.away).toBeDefined();
+    c2.ws.close();
+  });
+});

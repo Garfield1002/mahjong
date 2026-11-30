@@ -1,20 +1,35 @@
 <script lang="ts">
   /**
    * A seat's turn clock, drawn only once the free time is spent: a thin
-   * vermilion bar under the seat that burns down through the bank. Pure CSS
-   * (one transform animation) — nothing ticks in JS.
+   * vermilion bar under the seat that burns down through the bank, drawn to
+   * scale against the bank the hand started with. Pure CSS (one transform
+   * animation); it restarts only when a new decision starts.
    */
-  export let clock: { baseEnd: number; bankEnd: number; bank: number } | undefined;
-  $: now = Date.now();
-  $: delay = clock ? Math.max(0, clock.baseEnd - now) : 0;
-  $: left = clock ? Math.max(0, clock.bankEnd - Math.max(now, clock.baseEnd)) : 0;
-  // where the bar starts: full bank = full width
-  $: start = clock && clock.bank > 0 ? left / clock.bank : 0;
+  import type { LocalClock } from '../lib/net';
+  export let clock: LocalClock | undefined;
+
+  // computed from the clock each time it changes (not once at mount)
+  function bar(c: LocalClock) {
+    const now = Date.now();
+    const delay = Math.max(0, c.baseEnd - now);
+    const left = Math.max(0, c.bankEnd - Math.max(now, c.baseEnd));
+    return { delay, left, start: c.total > 0 ? Math.min(1, left / c.total) : 0 };
+  }
+  // fixed for the whole decision: later views mustn't nudge a running animation
+  let b: ReturnType<typeof bar> | null = null;
+  let shownId: number | null = null;
+  $: if (!clock) {
+    b = null;
+    shownId = null;
+  } else if (clock.id !== shownId) {
+    shownId = clock.id;
+    b = bar(clock);
+  }
 </script>
 
-{#if clock && left > 0}
-  {#key clock.bankEnd}
-    <span class="clk" style="--delay:{delay}ms;--dur:{left}ms;--start:{start}" aria-hidden="true"></span>
+{#if clock && b && b.left > 0}
+  {#key clock.id}
+    <span class="clk" style="--delay:{b.delay}ms;--dur:{b.left}ms;--start:{b.start}" aria-hidden="true"></span>
   {/key}
 {/if}
 

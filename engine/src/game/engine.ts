@@ -817,7 +817,8 @@ export class GameEngine {
       concealedKinds.push(winKind);
       if (winRed) aka++;
     }
-    const haitei = tsumo && this.wall.liveRemaining() === 0;
+    // haitei is the last tile of the live wall — a kan replacement draw is rinshan, not haitei
+    const haitei = tsumo && this.wall.liveRemaining() === 0 && !h.rinshan;
     const houtei = !tsumo && this.wall.liveRemaining() === 0;
     const input: ScoreInput = {
       concealed: countsOf(concealedKinds),
@@ -837,8 +838,9 @@ export class GameEngine {
       houtei,
       rinshan: tsumo && h.rinshan,
       chankan: !tsumo && this.pendingKakan !== null,
-      tenhou: tsumo && h.firstGoAround && seat === s.dealer && h.melds[seat]!.length === 0,
-      chiihou: tsumo && h.firstGoAround && seat !== s.dealer && h.melds[seat]!.length === 0,
+      // only on the seat's very first draw, with no call before it
+      tenhou: tsumo && h.firstGoAround && seat === s.dealer && h.discardCount[seat] === 0 && h.melds[seat]!.length === 0,
+      chiihou: tsumo && h.firstGoAround && seat !== s.dealer && h.discardCount[seat] === 0 && h.melds[seat]!.length === 0,
       honba: s.honba,
       riichiSticks: s.riichiSticks,
       kuitan: s.rules.kuitan,
@@ -1005,14 +1007,16 @@ export class GameEngine {
   private canWin(seat: number, kind: number, tsumo: boolean, chankan = false): boolean {
     const h = this.state.hand;
     const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+    // cheapest test first: does this tile complete the hand at all? (this runs
+    // for every claimant on every discard, so order matters)
+    const test = counts.slice();
+    if (!tsumo) test[kind]!++;
+    if (!isAgari(test, h.melds[seat]!.length)) return false;
     if (!tsumo) {
       // furiten: any wait kind in own discards, or locked
       if (h.furitenLock[seat]) return false;
       if (this.isFuriten(seat, counts)) return false;
     }
-    const test = counts.slice();
-    if (!tsumo) test[kind]!++;
-    if (!isAgari(test, h.melds[seat]!.length)) return false;
     // needs a yaku
     const score = this.scoreFor(seat, kind, false, tsumo, chankan ? { chankan: true } : {});
     return score.agari;
@@ -1020,11 +1024,14 @@ export class GameEngine {
 
   private isFuriten(seat: number, counts: number[]): boolean {
     const h = this.state.hand;
-    const discardKinds = new Set(h.discards[seat]!.map((d) => d.kind));
-    for (let k = 0; k < 34; k++) {
-      const test = counts.slice();
-      test[k]!++;
-      if (isAgari(test, h.melds[seat]!.length) && discardKinds.has(k)) return true;
+    // a wait is only furiten if it's in our own discards: test just those kinds
+    const melds = h.melds[seat]!.length;
+    for (const k of new Set(h.discards[seat]!.map((d) => d.kind))) {
+      if (counts[k]! >= 4) continue;
+      counts[k]!++;
+      const waits = isAgari(counts, melds);
+      counts[k]!--;
+      if (waits) return true;
     }
     return false;
   }

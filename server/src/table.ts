@@ -13,7 +13,7 @@ import {
   type Action,
   type GameEvent,
 } from '@mahjong/engine';
-import type { ServerMsg, LobbyState } from '@mahjong/shared';
+import type { ServerMsg, LobbyState, SeatClock } from '@mahjong/shared';
 import { matchLegal } from './validate.js';
 
 export interface Seat {
@@ -61,6 +61,10 @@ export class Table {
   bank = [0, 0, 0, 0];
   /** when each seat's current decision started (null: not deciding) */
   pendingSince: (number | null)[] = [null, null, null, null];
+  /** which decision that is (a call, a pass into a draw, a kan… each starts a new one) */
+  decisionKey: (string | null)[] = [null, null, null, null];
+  /** the bank each seat started this hand with (for drawing the bar to scale) */
+  bankTotal = 0;
   /** free time per decision, as last used by syncClock (for views) */
   clockBase = 0;
 
@@ -173,7 +177,17 @@ export class Table {
   /** a fresh hand: every bank refilled, no decision running */
   newHandClocks(bankMs: number): void {
     this.bank = [bankMs, bankMs, bankMs, bankMs];
+    this.bankTotal = bankMs;
     this.pendingSince = [null, null, null, null];
+    this.decisionKey = [null, null, null, null];
+  }
+
+  /** identifies the decision a seat faces now; it changes after a call, a draw, a kan */
+  private decisionOf(): string {
+    const h = this.engine!.getState().hand;
+    const calls = h.melds.reduce((n, m) => n + m.length, 0);
+    const discards = h.discardCount.reduce((n, d) => n + d, 0);
+    return `${h.sub}|${h.turn}|${h.claims?.tile.id ?? ''}|${h.drawn?.id ?? ''}|${calls}|${discards}`;
   }
 
   /**
@@ -184,14 +198,20 @@ export class Table {
   syncClock(now: number, base = this.clockBase): void {
     this.clockBase = base;
     const playing = this.engine?.getState().phase === 'playing';
+    const key = playing ? this.decisionOf() : null;
     for (let i = 0; i < 4; i++) {
       const s = this.seats[i];
       const deciding = playing && !!s && !s.isBot && !this.away[i] && this.engine!.legalActions(i).length > 0;
       const since = this.pendingSince[i] ?? null;
-      if (deciding && since === null) this.pendingSince[i] = now;
-      else if (!deciding && since !== null) {
+      // a decision that ended (or turned into a new one) pays for its overtime
+      if (since !== null && (!deciding || this.decisionKey[i] !== key)) {
         this.bank[i] = Math.max(0, this.bank[i]! - Math.max(0, now - since - base));
         this.pendingSince[i] = null;
+        this.decisionKey[i] = null;
+      }
+      if (deciding && this.pendingSince[i] === null) {
+        this.pendingSince[i] = now;
+        this.decisionKey[i] = key;
       }
     }
   }
@@ -216,8 +236,8 @@ export class Table {
   }
 
   /** what each deciding human has left (sent with views) */
-  clockInfo(now: number): { seat: number; base: number; bank: number }[] {
-    const out: { seat: number; base: number; bank: number }[] = [];
+  clockInfo(now: number): SeatClock[] {
+    const out: SeatClock[] = [];
     for (let i = 0; i < 4; i++) {
       const since = this.pendingSince[i] ?? null;
       if (since === null) continue;
@@ -226,6 +246,9 @@ export class Table {
         seat: i,
         base: Math.max(0, this.clockBase - elapsed),
         bank: Math.max(0, this.bank[i]! - Math.max(0, elapsed - this.clockBase)),
+        full: this.clockBase,
+        total: this.bankTotal,
+        since: since,
       });
     }
     return out;
@@ -242,8 +265,12 @@ export class Table {
     if (!legal.length) return false;
     const pass = legal.find((a) => a.type === 'pass');
     const discards = legal.filter((a): a is Extract<Action, { type: 'discard' }> => a.type === 'discard');
-    const drawn = this.engine.getState().hand.drawn;
-    const discard = discards.find((d) => d.tileId === drawn?.id) ?? discards[discards.length - 1];
+    const h = this.engine.getState().hand;
+    const drawn = h.drawn;
+    // after a call there's no drawn tile: give up the last tile, but never a red five
+    const red = (id: number) => h.hands[seat]!.find((t) => t.id === id)?.red;
+    const discard =
+      discards.find((d) => d.tileId === drawn?.id) ?? [...discards].reverse().find((d) => !red(d.tileId)) ?? discards[discards.length - 1];
     const move: Action | undefined = pass ?? (discard && { type: 'discard', seat, tileId: discard.tileId });
     if (!move || this.applyAction(seat, move)) return false;
     this.bank[seat] = 0;
@@ -415,15 +442,27 @@ export class Table {
     for (let i = 0; i < 4; i++) this.send(i, { t: 'lobby', lobby });
   }
 
+  /**
+   * The view message for one seat. Clocks are public on someone's turn, but in
+   * a claim window only your own: who is on the clock there would reveal who
+   * can call (or ron) the tile.
+   */
+  viewMsg(seat: number, now = Date.now()): ServerMsg {
+    const all = this.clockInfo(now);
+    const claim = this.engine!.getState().hand.sub === 'claim';
+    return {
+      t: 'view',
+      view: this.engine!.publicView(seat, this.names()),
+      clocks: claim ? all.filter((c) => c.seat === seat) : all,
+      away: this.away.flatMap((a, i) => (a ? [i] : [])),
+    };
+  }
+
   broadcastViews(): void {
     if (!this.engine) return;
-    const names = this.names();
-    const clocks = this.clockInfo(Date.now());
-    const away = this.away.flatMap((a, i) => (a ? [i] : []));
+    const now = Date.now();
     for (let i = 0; i < 4; i++) {
-      if (this.seats[i]?.connected) {
-        this.send(i, { t: 'view', view: this.engine.publicView(i, names), clocks, away });
-      }
+      if (this.seats[i]?.connected) this.send(i, this.viewMsg(i, now));
     }
   }
 

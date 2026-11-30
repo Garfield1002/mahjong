@@ -47,3 +47,29 @@ describe('shanten', () => {
     expect(shantenStandard(parseHand('123m 456m 789m 1p').counts, 1)).toBe(0);
   });
 });
+
+describe('fast shantenStandard', () => {
+  it('agrees with the reference DFS on 40k random hands (all meld counts)', async () => {
+    const { shantenStandard, shantenStandardReference } = await import('./shanten.js');
+    // seeded xorshift so a failure is reproducible
+    let x = 0x9e3779b9;
+    const rnd = (n: number) => {
+      x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0;
+      return x % n;
+    };
+    for (let n = 0; n < 40_000; n++) {
+      const melds = rnd(5);
+      const size = 14 - 3 * melds - rnd(2); // 13- or 14-tile equivalents
+      const c = new Array(34).fill(0);
+      // bias some hands into one suit (chinitsu-like hands stress the DFS)
+      const oneSuit = rnd(4) === 0 ? rnd(3) * 9 : -1;
+      for (let t = 0; t < size; ) {
+        const k = oneSuit >= 0 ? oneSuit + rnd(9) : rnd(34);
+        if (c[k] < 4) { c[k]++; t++; }
+      }
+      const a = shantenStandard(c, melds);
+      const b = shantenStandardReference(c, melds);
+      if (a !== b) throw new Error(`mismatch on ${JSON.stringify(c)} melds=${melds}: fast ${a} ref ${b}`);
+    }
+  });
+});

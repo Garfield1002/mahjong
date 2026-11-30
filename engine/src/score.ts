@@ -265,13 +265,12 @@ function evaluate(
 
   const yaku: Yaku[] = [];
 
-  // ----- yakuman (standard shapes) -----
-  if (!isChiitoi) {
-    const ym = detectYakuman(parts, input, ctx, winIndex, win.shape);
-    if (ym.length) {
-      const mult = ym.reduce((s, y) => s + y.han / 13, 0);
-      return { yaku: ym, han: 13 * mult, fu: 0, yakuman: mult };
-    }
+  // ----- yakuman -----
+  // seven pairs can still be tenhou/chiihou, or tsuuiisou (the seven honors)
+  const ym = isChiitoi ? chiitoiYakuman(parts, input) : detectYakuman(parts, input, ctx, winIndex, win.shape);
+  if (ym.length) {
+    const mult = ym.reduce((s, y) => s + y.han / 13, 0);
+    return { yaku: ym, han: 13 * mult, fu: 0, yakuman: mult };
   }
 
   // ----- fu -----
@@ -567,6 +566,15 @@ function hasShousangen(parts: Part[]): boolean {
 }
 
 // ---- yakuman ----
+
+/** the yakuman a seven-pairs hand can be */
+function chiitoiYakuman(parts: Part[], input: ScoreInput): Yaku[] {
+  const out: Yaku[] = [];
+  if (input.tenhou) out.push({ name: 'Tenhou', han: 13, yakuman: true });
+  if (input.chiihou) out.push({ name: 'Chiihou', han: 13, yakuman: true });
+  if (parts.every((p) => isHonor(p.tile))) out.push({ name: 'Tsuuiisou', han: 13, yakuman: true });
+  return out;
+}
 
 function detectYakuman(
   parts: Part[],

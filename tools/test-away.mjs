@@ -28,13 +28,19 @@ for (let i = 0; i < 3; i++) { await page.waitForSelector('.addbot'); await page.
 await page.click('button.big');
 await page.waitForSelector('.hand .slot');
 
+// play normally for a while first (the bar used to work only for the first
+// decision of a table: its notion of "now" was frozen at mount)
+await page.locator('.achip', { hasText: 'auto' }).click();
+await page.waitForTimeout(4000);
+await page.locator('.achip', { hasText: 'auto' }).click();
 // the clock bar shows on my seat once the free time is spent
 let sawClock = false;
-for (let i = 0; i < 80 && !sawClock; i++) {
+for (let i = 0; i < 160 && !sawClock; i++) {
   sawClock = (await page.locator('.pseat.b .clk').count()) > 0 && (await page.locator('.pseat.b .clk').evaluate((e) => getComputedStyle(e).opacity)) === '1';
   if (sawClock && OUT) await page.screenshot({ path: `${OUT}/clock.png` });
   await page.waitForTimeout(50);
 }
+if (!sawClock && process.env.DEBUG) console.log(await page.evaluate(() => ({ clk: document.querySelector('.pseat.b .clk')?.getAttribute('style'), myturn: !!document.querySelector('.handbar.myturn'), auto: [...document.querySelectorAll('.achip.on')].map((e) => e.textContent) })));
 ok('my clock bar appears once the free time is spent', sawClock);
 
 await page.waitForSelector('button.back', { timeout: 15000 }).catch(() => {});

@@ -82,6 +82,11 @@ export interface SeatClock {
   base: number;
   /** then the per-hand bank */
   bank: number;
+  /** the free time per decision, and the bank this hand started with (to draw bars to scale) */
+  full: number;
+  total: number;
+  /** server time the decision started: identifies the decision (bars restart only for a new one) */
+  since: number;
 }
 export interface ViewMsg {
   t: 'view';

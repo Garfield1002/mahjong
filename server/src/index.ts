@@ -74,9 +74,17 @@ function doAdvance(t: Table): void {
 /** is the result screen armed (Next can complete)? for tests */
 export const handEndArmed = (t: Table): boolean => readyNext.has(t.id);
 
+/** advance once every human who is here (connected, not away) has pressed Next */
+function checkAdvance(t: Table): void {
+  if (t.engine?.getState().phase !== 'hand_end' || !readyNext.has(t.id)) return;
+  const ready = readyNext.get(t.id)!;
+  const waiting = t.seats.some((s, i) => s && !s.isBot && s.connected && !t.away[i] && !ready.has(i));
+  if (!waiting) doAdvance(t);
+}
+
 function scheduleHandAdvance(t: Table): void {
   if (handEndTimers.has(t.id)) return;
-  readyNext.set(t.id, new Set(t.autoSeats())); // bots never hold up the next hand
+  readyNext.set(t.id, new Set()); // only explicit Next presses count
   const ms = t.hasConnectedHuman() ? RESULT_MS : HAND_END_MS;
   handEndTimers.set(t.id, setTimeout(() => doAdvance(t), ms));
 }
@@ -100,7 +108,9 @@ function onClock(t: Table): void {
   const now = Date.now();
   let changed = false;
   for (const seat of t.expiredSeats(now, CLOCK_BASE_MS)) {
-    if (t.timeOut(seat, AWAY_AFTER)) changed = true;
+    // no safe move found (shouldn't happen): hand the seat to the bot rather
+    // than re-arming the same expired deadline forever
+    if (t.timeOut(seat, AWAY_AFTER) || t.setAway(seat, true)) changed = true;
   }
   if (changed) afterChange(t);
   else scheduleClock(t);
@@ -131,6 +141,7 @@ function driveBots(t: Table): void {
     botScheduled.add(key);
     setTimeout(() => {
       botScheduled.delete(key);
+      if (tables.get(t.id) !== t) return; // evicted meanwhile
       if (!t.engine || t.engine.getState().phase !== 'playing') return;
       if (!t.autoSeats().includes(seat)) return; // its player came back meanwhile
       const legal = t.engine.legalActions(seat);
@@ -404,8 +415,12 @@ function onConnection(ws: WebSocket): void {
     // they reconnect (their turns are timed out meanwhile)
     if (seat !== null && t.started) {
       setTimeout(() => {
-        if (tables.get(t.id) === t && !t.seats[seat]?.connected && t.setAway(seat, true)) afterChange(t);
+        if (tables.get(t.id) !== t || t.seats[seat]?.connected) return;
+        // a timer from an earlier drop must not cut a later absence short
+        if (Date.now() - (t.droppedAt[seat] ?? Date.now()) < AWAY_DISCONNECT_MS - 5) return;
+        if (t.setAway(seat, true)) afterChange(t);
       }, AWAY_DISCONNECT_MS).unref();
+      checkAdvance(t); // the result screen may have been waiting only on them
     }
     // before the game starts, a player who doesn't come back frees the seat
     if (seat !== null && !t.started) {
@@ -415,7 +430,7 @@ function onConnection(ws: WebSocket): void {
           store?.save(t);
           t.broadcastLobby();
         }
-      }, LOBBY_FREE_MS).unref();
+      }, LOBBY_FREE_MS + 20).unref();
     }
   });
 
@@ -445,8 +460,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       const res = t.join(msg.name, ws, msg.token, msg.seat);
       // a reconnect replaces the seat's socket: the old one must not linger
       if (res && previous && previous !== ws) retire(previous);
-      // back at the table: the seat is theirs again, not the bot's
-      if (res && t.started && t.setAway(res.seat, false)) afterChange(t);
+
       if (!res) {
         send(ws, { t: 'closed', reason: 'full' });
         return;
@@ -457,7 +471,9 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       t.broadcastLobby();
       // if the game is already running (reconnect), send the current view
       if (t.started && t.engine) {
-        t.send(res.seat, { t: 'view', view: t.engine.publicView(res.seat, t.names()) });
+        // back at the table: the seat is theirs again, not the bot's
+        if (t.setAway(res.seat, false)) afterChange(t);
+        else t.send(res.seat, t.viewMsg(res.seat));
       }
       return;
     }
@@ -543,6 +559,7 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       if (!b) return;
       const { ctx, t } = b;
       if (t.setAway(ctx.seat, false)) afterChange(t);
+      checkAdvance(t);
       return;
     }
 
@@ -551,12 +568,8 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       if (!b) return;
       const { ctx, t } = b;
       if (t.engine?.getState().phase !== 'hand_end') return;
-      const ready = readyNext.get(t.id) ?? new Set<number>();
-      ready.add(ctx.seat);
-      readyNext.set(t.id, ready);
-      // advance once every connected human is ready (bots never hold it up)
-      const humans = t.lobby().players.filter((p) => p.connected && !p.bot && !t.away[p.seat]).map((p) => p.seat);
-      if (humans.every((s) => ready.has(s))) doAdvance(t);
+      readyNext.get(t.id)?.add(ctx.seat);
+      checkAdvance(t);
       return;
     }
   }

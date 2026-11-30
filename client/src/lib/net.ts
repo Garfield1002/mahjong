@@ -15,7 +15,17 @@ export const errorMsg = writable<string | null>(null);
  */
 export const closed = writable<'update' | 'kicked' | 'full' | null>(null);
 /** per seat on the clock: when the free time ends, when the bank ends (local ms) */
-export const clocks = writable<Record<number, { baseEnd: number; bankEnd: number; bank: number }>>({});
+export interface LocalClock {
+  /** local ms when the free time ends, and when the bank runs out */
+  baseEnd: number;
+  bankEnd: number;
+  /** free time per decision and this hand's starting bank (bars are drawn to scale) */
+  full: number;
+  total: number;
+  /** identifies the decision: a bar restarts only when this changes */
+  id: number;
+}
+export const clocks = writable<Record<number, LocalClock>>({});
 /** seats a bot is playing while their player is away */
 export const away = writable<number[]>([]);
 /** a short notice shown over the lobby (e.g. after the table was reset) */
@@ -165,7 +175,12 @@ function handle(m: ServerMsg): void {
       // phone's own clock (however skewed) times the bars
       const now = Date.now();
       clocks.set(
-        Object.fromEntries((m.clocks ?? []).map((k) => [k.seat, { baseEnd: now + k.base, bankEnd: now + k.base + k.bank, bank: k.bank }])),
+        Object.fromEntries(
+          (m.clocks ?? []).map((k) => [
+            k.seat,
+            { baseEnd: now + k.base, bankEnd: now + k.base + k.bank, full: k.full, total: k.total, id: k.since },
+          ]),
+        ),
       );
       away.set(m.away ?? []);
       view.set(m.view);

@@ -320,7 +320,20 @@
   }
   // the claim window closes when MY clock runs out: time the Pass bar to it
   $: myClock = $clocks[view.you];
-  $: passMs = myClock ? Math.max(0, myClock.bankEnd - Date.now()) : 8000;
+  // the Pass bar runs through my free time and bank, drawn to scale
+  function passBar(c: typeof myClock) {
+    if (!c) return { ms: 8000, start: 1 };
+    const ms = Math.max(0, c.bankEnd - Date.now());
+    return { ms, start: Math.min(1, ms / Math.max(1, c.full + c.total)) };
+  }
+  // fixed per decision, like the seat bars
+  let pass = passBar(undefined);
+  let passId: number | null | undefined;
+  $: if (myClock?.id !== passId) {
+    passId = myClock?.id;
+    pass = passBar(myClock);
+  }
+  $: passMs = pass.ms;
   $: amAway = $away.includes(view.you);
   const KANJI: Record<string, string> = { pon: '碰', chi: '吃', daiminkan: '槓', ron: '栄和' };
   function doClaim(a: Action) {
@@ -379,7 +392,7 @@
       {#if canPass}
         <button class="call pass" style="animation-delay:{60 + claimActions.length * 60}ms" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
           <span class="plabel">Pass</span>
-          {#key passMs}<span class="ptimer" style="--dur:{passMs}ms;--hurry:{Math.max(0, passMs - 2000)}ms"></span>{/key}
+          {#key myClock?.id}<span class="ptimer" style="--dur:{passMs}ms;--hurry:{Math.max(0, passMs - 2000)}ms;--start:{pass.start}"></span>{/key}
         </button>
       {/if}
     </div>
@@ -740,7 +753,7 @@
     text-transform: uppercase;
   }
   @keyframes deplete {
-    from { transform: scaleX(1); }
+    from { transform: scaleX(var(--start, 1)); }
     to { transform: scaleX(0); }
   }
   .ctiles {
