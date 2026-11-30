@@ -28,20 +28,32 @@
   // leaves the drawn slot and slides into it ----
   $: groupOf = new Map<number, Group>($groups.flatMap((g) => g.tiles.map((id) => [id, g] as [number, Group])));
   $: drawnLoose = !!drawn && !groupOf.has(drawn.id);
-  $: ordered = arrange(
-    orderConcealed(hand.filter((t) => t.id !== drawnId || !drawnLoose), $handOrder),
-    $groups,
-  );
+  // the trash group: the premove queue, gathered at the end of the hand in play
+  // order (leftmost goes first). Display only — unlike real groups it isn't
+  // protected; these tiles are on their way out.
+  $: queued = $queuedDiscard.filter((id) => hand.some((t) => t.id === id) && id !== drawnId);
+  $: trash = queued.length ? ({ id: TRASH, color: TRASH_COLOR, tiles: queued, armed: false } as Group) : undefined;
+  $: shownGroups = trash ? [...$groups, trash] : $groups;
+  $: showOf = new Map<number, Group>(shownGroups.flatMap((g) => g.tiles.map((id) => [id, g] as [number, Group])));
+  $: ordered = [
+    ...arrange(
+      orderConcealed(hand.filter((t) => (t.id !== drawnId || !drawnLoose) && !queued.includes(t.id)), $handOrder),
+      $groups,
+    ),
+    ...queued.map((id) => hand.find((t) => t.id === id)!),
+  ];
   // rows of 7 that never split a group; explicit row breaks so flex-wrap never decides
-  $: rows = packRows(ordered, $groups, COLS, drawnLoose ? drawn : undefined);
+  $: rows = packRows(ordered, shownGroups, COLS, drawnLoose ? drawn : undefined);
   type Cell = (TileView & { br?: false; g?: Group; s?: boolean; e?: boolean }) | { br: true; id: string };
   $: cells = rows.flatMap((row, ri) => [
     ...(ri > 0 ? [{ br: true as const, id: `br${ri}` }] : []),
     ...row.map((t, i) => {
-      const g = groupOf.get(t.id);
-      return { ...t, g, s: !!g && groupOf.get(row[i - 1]?.id ?? -1) !== g, e: !!g && groupOf.get(row[i + 1]?.id ?? -1) !== g };
+      const g = showOf.get(t.id);
+      return { ...t, g, s: !!g && showOf.get(row[i - 1]?.id ?? -1) !== g, e: !!g && showOf.get(row[i + 1]?.id ?? -1) !== g };
     }),
   ]) as Cell[];
+  const TRASH = -1;
+  const TRASH_COLOR = '#8d9b96';
   // the hand always reserves two rows, so the tray never changes height
   $: tileH = Math.round(handSize * (4 / 3));
   // under each row: the group brackets, then the group pills
@@ -106,6 +118,8 @@
       holdingId = null;
       navigator.vibrate?.(12);
       holdTile(id);
+      // grouping a tile means keeping it: it leaves the trash
+      if ($queuedDiscard.includes(id)) togglePremove(id);
       spotKind.set(kindOf.get(id) ?? null);
     }, HOLD_MS);
   }
@@ -417,7 +431,7 @@
         class:holding={holdingId === t.id}
         class:joined={$justJoined === t.id}
         class:shake={$blockedDiscard === t.id}
-        class:premove={$queuedDiscard.includes(t.id)}
+        class:trash={!t.br && t.g?.id === TRASH}
         class:dragging={dragId === t.id}
         class:armed={dragId === t.id && overMat && isMyTurn}
         data-tid={t.br ? undefined : t.id}
@@ -430,8 +444,14 @@
         on:contextmenu|preventDefault
       >
         {#if !t.br}
-          <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard.includes(t.id)} />
-          {#if $queuedDiscard.includes(t.id)}<span class="qn">{$queuedDiscard.indexOf(t.id) + 1}</span>{/if}
+          <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} />
+          {#if t.s && t.g?.id === TRASH}
+            <!-- the trash group's pill: these go out first-to-last, left to right -->
+            <div class="gpill tpill" style="--gw:{queued.length * handSize + (queued.length - 1) * 4}px;--gc:{TRASH_COLOR}" on:pointerdown|stopPropagation>
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M6 1h4l.5 1H14v1.6H2V2h3.5L6 1Zm-3 3.6h10l-.8 10a1 1 0 0 1-1 .9H4.8a1 1 0 0 1-1-.9L3 4.6Zm3 1.6v7.6h1.3V6.2H6Zm2.7 0v7.6H10V6.2H8.7Z"/></svg>
+              <b>{queued.length}</b>
+            </div>
+          {/if}
           {#if t.s && t.g && pills.get(t.g.id)}
             {@const c = pills.get(t.g.id)}
             {#if c && (c.it.complete || c.it.wants.length || $activeGroup === c.g.id)}
@@ -539,26 +559,7 @@
     margin-left: 3px;
     opacity: 0.8;
   }
-  /* premove queue position, on the raised tile */
-  .qn {
-    position: absolute;
-    top: -14px;
-    right: -4px;
-    z-index: 2;
-    display: grid;
-    place-items: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 3px;
-    border-radius: 999px;
-    background: #4aa3df;
-    color: #04121c;
-    font-size: 10px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-    box-shadow: 0 2px 5px #0008;
-  }
+
   @keyframes toastin {
     from { opacity: 0; transform: translateY(6px); }
   }
@@ -899,10 +900,7 @@
       drop-shadow(0 2px 0 var(--accent)) drop-shadow(0 -2px 0 var(--accent))
       drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
   }
-  .slot.premove :global(.tile img) {
-    filter: drop-shadow(1.5px 0 0 #4aa3df) drop-shadow(-1.5px 0 0 #4aa3df)
-      drop-shadow(0 1.5px 0 #4aa3df) drop-shadow(0 -1.5px 0 #4aa3df);
-  }
+
   .drawn {
     margin-left: 10px;
     position: relative;
@@ -941,6 +939,16 @@
     border-radius: 2px;
     background: var(--gc);
     box-shadow: 0 0 6px color-mix(in srgb, var(--gc) 60%, transparent);
+  }
+
+  /* trash group: on its way out — a little faded, grey bracket, bin pill */
+  .slot.trash :global(.tile img) {
+    filter: saturate(0.55) brightness(0.88);
+  }
+  .tpill {
+    gap: 3px;
+    padding: 0 7px 0 6px;
+    color: #c9d3cf;
   }
 
   /* group pill: hangs under the group's bracket, centred on the group */
