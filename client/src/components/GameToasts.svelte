@@ -82,7 +82,6 @@
     font-family: var(--brush);
     font-size: 34px;
     line-height: 1;
-    filter: url(#ink-rough);
   }
   .who {
     display: flex;

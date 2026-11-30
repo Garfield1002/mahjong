@@ -1,15 +1,5 @@
-<script lang="ts">
-  // Leaves for one bamboo sprig: [x, y, angle, length]
-  const LEAVES: [number, number, number, number][] = [
-    [62, 40, -28, 58], [62, 40, 8, 64], [62, 40, 38, 50],
-    [40, 96, -150, 54], [40, 96, -118, 62], [40, 96, 172, 44],
-    [70, 150, 14, 48], [70, 150, -16, 56],
-  ];
-  const leaf = (len: number) => `M0 0 C ${len * 0.2} ${-len * 0.13}, ${len * 0.62} ${-len * 0.11}, ${len} 0 C ${len * 0.62} ${len * 0.07}, ${len * 0.2} ${len * 0.1}, 0 0 Z`;
-</script>
-
 <!-- The mat's printed/painted layer: a seigaiha (wave) border band, the dyer's
-     uneven colour, and two sumi-e bamboo sprigs in opposite corners. -->
+     uneven colour, and two sumi-e bamboo sprigs in opposite corners (baked images). -->
 <div class="art" aria-hidden="true">
   <svg class="print" width="100%" height="100%">
     <defs>
@@ -35,22 +25,9 @@
   <!-- inner rule just inside the band, like a printed frame -->
   <div class="rule"></div>
 
-  {#each ['tr', 'bl'] as corner}
-    <svg class="bamboo {corner}" viewBox="0 0 160 200">
-      <g class="ink">
-        <!-- stalk: segments with nodes -->
-        <path d="M84 -10 C 82 40, 76 90, 64 210" class="stalk" />
-        {#each [36, 92, 150] as y}<path d="M{78 - y * 0.08} {y} l 14 -2" class="node" />{/each}
-        <!-- twigs -->
-        <path d="M80 36 C 74 38, 68 39, 62 40" class="twig" />
-        <path d="M74 92 C 60 92, 50 94, 40 96" class="twig" />
-        <path d="M68 150 C 70 150, 70 150, 70 150" class="twig" />
-        {#each LEAVES as [x, y, a, len]}
-          <path d={leaf(len)} transform="translate({x} {y}) rotate({a})" class="leaf" />
-        {/each}
-      </g>
-    </svg>
-  {/each}
+  <!-- brushed bamboo (pre-baked art/bamboo.svg: drawn once, no live filters) -->
+  <img class="bamboo tr" src="/art/bamboo.svg" alt="" />
+  <img class="bamboo bl" src="/art/bamboo.svg" alt="" />
 </div>
 
 <style>
@@ -101,28 +78,5 @@
     bottom: 16px;
     left: 14px;
     transform: rotate(180deg);
-  }
-  .ink {
-    filter: url(#ink-brush);
-  }
-  .stalk {
-    fill: none;
-    stroke: #f4ecdc;
-    stroke-width: 9;
-    stroke-linecap: round;
-  }
-  .node {
-    stroke: #0b1915;
-    stroke-width: 3;
-    stroke-linecap: round;
-  }
-  .twig {
-    fill: none;
-    stroke: #f4ecdc;
-    stroke-width: 2.2;
-    stroke-linecap: round;
-  }
-  .leaf {
-    fill: #f4ecdc;
   }
 </style>

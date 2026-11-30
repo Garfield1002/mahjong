@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200">
+  <filter id="b" x="-5%" y="-30%" width="110%" height="160%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.004 0.22" numOctaves="2" seed="7" result="streak"/>
+    <feColorMatrix in="streak" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.55" result="mask"/>
+    <feComposite in="SourceGraphic" in2="mask" operator="in" result="streaked"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="2" result="edge"/>
+    <feDisplacementMap in="streaked" in2="edge" scale="7" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <g filter="url(#b)" fill="none" stroke="#f4ecdc" stroke-linecap="round">
+    <path d="M84 -10 C 82 40, 76 90, 64 210" stroke-width="9"/>
+    <path d="M75.12 36 l 14 -2" stroke="#0b1915" stroke-width="3"/><path d="M70.64 92 l 14 -2" stroke="#0b1915" stroke-width="3"/><path d="M66 150 l 14 -2" stroke="#0b1915" stroke-width="3"/>
+    <path d="M80 36 C 74 38, 68 39, 62 40" stroke-width="2.2"/>
+    <path d="M74 92 C 60 92, 50 94, 40 96" stroke-width="2.2"/>
+    <path d="M0 0 C 11.600000000000001 -7.54, 35.96 -6.38, 58 0 C 35.96 4.0600000000000005, 11.600000000000001 5.800000000000001, 0 0 Z" transform="translate(62 40) rotate(-28)" fill="#f4ecdc" stroke="none"/><path d="M0 0 C 12.8 -8.32, 39.68 -7.04, 64 0 C 39.68 4.48, 12.8 6.4, 0 0 Z" transform="translate(62 40) rotate(8)" fill="#f4ecdc" stroke="none"/><path d="M0 0 C 10 -6.5, 31 -5.5, 50 0 C 31 3.5000000000000004, 10 5, 0 0 Z" transform="translate(62 40) rotate(38)" fill="#f4ecdc" stroke="none"/><path d="M0 0 C 10.8 -7.0200000000000005, 33.48 -5.94, 54 0 C 33.48 3.7800000000000002, 10.8 5.4, 0 0 Z" transform="translate(40 96) rotate(-150)" fill="#f4ecdc" stroke="none"/><path d="M0 0 C 12.4 -8.06, 38.44 -6.82, 62 0 C 38.44 4.340000000000001, 12.4 6.2, 0 0 Z" transform="translate(40 96) rotate(-118)" fill="#f4ecdc" stroke="none"/><path d="M0 0 C 8.8 -5.720000000000001, 27.28 -4.84, 44 0 C 27.28 3.08, 8.8 4.4, 0 0 Z" transform="translate(40 96) rotate(172)" fill="#f4ecdc" stroke="none"/><path d="M0 0 C 9.600000000000001 -6.24, 29.759999999999998 -5.28, 48 0 C 29.759999999999998 3.3600000000000003, 9.600000000000001 4.800000000000001, 0 0 Z" transform="translate(70 150) rotate(14)" fill="#f4ecdc" stroke="none"/><path d="M0 0 C 11.200000000000001 -7.28, 34.72 -6.16, 56 0 C 34.72 3.9200000000000004, 11.200000000000001 5.6000000000000005, 0 0 Z" transform="translate(70 150) rotate(-16)" fill="#f4ecdc" stroke="none"/>
+  </g>
+</svg>

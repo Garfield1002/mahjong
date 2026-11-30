@@ -118,10 +118,8 @@
     <MatArt />
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
-      <!-- an ensō brushed on the cloth around the hub -->
-      <svg class="enso" viewBox="0 0 200 200" aria-hidden="true">
-        <path d="M150 52 C 128 28, 74 26, 46 58 C 18 90, 30 150, 78 170 C 122 188, 172 160, 176 112 C 179 86, 168 66, 152 56" />
-      </svg>
+      <!-- an ensō brushed on the cloth around the hub (pre-baked image) -->
+      <img class="enso" src="/art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
       <div class="area you"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={z(90)} /></div>
@@ -394,15 +392,7 @@
     height: 228px;
     transform: translate(-50%, -50%) rotate(-12deg);
     pointer-events: none;
-    overflow: visible;
-  }
-  .enso path {
-    fill: none;
-    stroke: #f4ecdc;
-    stroke-opacity: 0.12;
-    stroke-width: 17;
-    stroke-linecap: round;
-    filter: url(#ink-brush);
+    opacity: 0.12;
   }
   /* lit while a tile is dragged over the mat, ready to be discarded */
   .board.droptarget {

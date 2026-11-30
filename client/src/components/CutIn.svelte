@@ -5,8 +5,8 @@
 {#if $cutin}
   {#key $cutin.id}
     <div class="cutin" class:mine={$cutin.you} aria-live="polite">
+      <div class="dim"></div>
       <div class="strip">
-        <span class="paper"></span>
         <span class="kanji">立直</span>
         <span class="who">
           <span class="name">{$cutin.name}</span>
@@ -17,6 +17,9 @@
   {/key}
 {/if}
 
+<!-- Performance: everything here animates only transform/opacity (GPU), and the
+     torn washi is a pre-baked image (art/torn.svg). Live SVG filters on moving
+     elements stalled phones on the first frame. -->
 <style>
   .cutin {
     position: fixed;
@@ -25,57 +28,48 @@
     pointer-events: none;
     display: grid;
     align-content: center;
-    /* the table dims while the strip passes */
+    overflow: hidden;
+  }
+  /* the table dims while the strip passes */
+  .dim {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
     animation: dim 1.7s ease both;
   }
   @keyframes dim {
-    0%, 100% { background: transparent; }
-    18%, 75% { background: #0000007a; }
+    18%, 75% { opacity: 0.48; }
   }
   /* a torn strip of washi swept across the table */
   .strip {
     position: relative;
-    margin-top: -12vh;
-    height: 132px;
+    margin: -12vh -30px 0;
+    height: 150px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 18px;
-    transform: rotate(-4deg);
+    background: url('/art/torn.svg') center / 100% 100% no-repeat;
+    will-change: transform;
     animation: sweep 1.7s cubic-bezier(0.7, 0, 0.2, 1) both;
   }
-  .paper {
-    position: absolute;
-    inset: 0 -40px;
-    background: #f2e8d4;
-    filter: url(#ink-torn) drop-shadow(0 14px 22px #000a);
-  }
-  .paper::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: var(--grain);
-    filter: invert(1);
-    mix-blend-mode: multiply;
-    opacity: 0.5;
-  }
-  .mine .paper {
-    background: #f4dccb;
+  .mine .strip {
+    background-image: url('/art/torn-mine.svg');
   }
   @keyframes sweep {
-    0% { clip-path: inset(0 100% 0 0); transform: rotate(-4deg) translateX(-30px); }
-    22% { clip-path: inset(0 0 0 0); transform: rotate(-4deg) translateX(0); }
-    78% { clip-path: inset(0 0 0 0); transform: rotate(-4deg) translateX(8px); }
-    100% { clip-path: inset(0 0 0 100%); transform: rotate(-4deg) translateX(40px); }
+    0% { transform: translateX(-110%) rotate(-4deg); }
+    22% { transform: translateX(0) rotate(-4deg); }
+    78% { transform: translateX(10px) rotate(-4deg); }
+    100% { transform: translateX(110%) rotate(-4deg); }
   }
   .kanji {
-    position: relative;
     font-family: var(--brush);
     font-size: 96px;
     line-height: 1;
     color: #17130f;
     letter-spacing: -4px;
-    filter: url(#ink-rough);
+    will-change: transform, opacity;
     animation: brush 1.7s ease-out both;
   }
   /* ink lands just after the paper: a quick scale-in, like a stroke hitting */
@@ -85,12 +79,10 @@
     100% { opacity: 1; transform: translateX(10px); }
   }
   .who {
-    position: relative;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    animation: brush 1.7s ease-out both;
-    animation-delay: 60ms;
+    animation: brush 1.7s 60ms ease-out both;
   }
   .name {
     font-family: var(--serif);

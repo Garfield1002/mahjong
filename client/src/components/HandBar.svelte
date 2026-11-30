@@ -699,7 +699,6 @@
     line-height: 1;
     letter-spacing: -2px;
     color: #17130f;
-    filter: url(#ink-rough);
   }
   .call.ron .kanji {
     color: var(--on-accent);

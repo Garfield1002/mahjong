@@ -2,7 +2,6 @@
   import Table from './components/Table.svelte';
   import Lobby from './components/Lobby.svelte';
   import GameToasts from './components/GameToasts.svelte';
-  import InkDefs from './components/InkDefs.svelte';
   import CutIn from './components/CutIn.svelte';
   import Seal from './components/Seal.svelte';
   import Landscape from './components/Landscape.svelte';
@@ -117,7 +116,6 @@
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} />
 {/if}
 
-<InkDefs />
 <GameToasts />
 <CutIn />
 
