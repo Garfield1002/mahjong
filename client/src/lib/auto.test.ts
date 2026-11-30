@@ -37,26 +37,35 @@ describe('premove vs the draw', () => {
     auto.set({ win: false, passCalls: false, tsumogiri: false });
   });
 
-  it('fires the premove when the draw is unrelated', () => {
-    queuedDiscard.set(0); // 1m
+  it('fires the first queued tile when the draw is unrelated; the rest stay queued', () => {
+    queuedDiscard.set([0, 1]); // 1m, then E
     (net.view as any).set(myDraw([m(1), 27, 31], m(7)));
     expect(sent).toEqual([{ type: 'discard', seat: 0, tileId: 0 }]);
+    expect(get(queuedDiscard)).toEqual([1]);
     expect(get(premoveCanceled)).toBeNull();
   });
 
-  it('cancels when the draw pairs the premove tile', () => {
-    queuedDiscard.set(0); // 1m, draw 1m
+  it('skips a premove the draw pairs, and plays the next one', () => {
+    queuedDiscard.set([0, 1]); // 1m (draw 1m -> pair), then E
     (net.view as any).set(myDraw([m(1), 27, 31], m(1)));
-    expect(sent).toEqual([]);
-    expect(get(queuedDiscard)).toBeNull();
-    expect(get(premoveCanceled)).toEqual({ premove: m(1), drawn: m(1), impact: 'pair' });
+    expect(sent).toEqual([{ type: 'discard', seat: 0, tileId: 1 }]);
+    expect(get(queuedDiscard)).toEqual([]);
+    expect(get(premoveCanceled)).toEqual({ drawn: m(1), items: [{ premove: m(1), impact: 'pair' }] });
   });
 
-  it('cancels when the two could share a run, and skips auto-tsumogiri that turn', () => {
+  it('cancels every impacted premove; none left -> no auto-discard, even tsumogiri', () => {
     auto.set({ win: false, passCalls: false, tsumogiri: true });
-    queuedDiscard.set(0); // 4m premove, draw 6m (no 5m held)
-    (net.view as any).set(myDraw([m(4), 27, 31], m(6)));
+    queuedDiscard.set([0, 1]); // 4m and 5m, draw 6m -> both could run
+    (net.view as any).set(myDraw([m(4), m(5), 31], m(6)));
     expect(sent).toEqual([]);
-    expect(get(premoveCanceled)?.impact).toBe('run');
+    expect(get(queuedDiscard)).toEqual([]);
+    expect(get(premoveCanceled)?.items.map((x) => x.impact)).toEqual(['run', 'run']);
+  });
+
+  it('drops queued tiles that are no longer in hand', () => {
+    queuedDiscard.set([42, 1]); // 42 isn't in hand
+    (net.view as any).set(myDraw([m(1), 27, 31], m(7)));
+    expect(sent).toEqual([{ type: 'discard', seat: 0, tileId: 1 }]);
+    expect(get(queuedDiscard)).toEqual([]);
   });
 });

@@ -16,7 +16,7 @@
     if (demoKind === 'features') {
       // showcase the interactive features for review/screenshots
       auto.set({ win: true, passCalls: false, tsumogiri: true });
-      queuedDiscard.set(111); // a 2p tile pre-selected as a premove
+      queuedDiscard.set([111]); // a 2p tile pre-selected as a premove
       handOrder.set([108, 107, 106, 105, 104, 103, 102, 101, 100, 109, 110, 111, 112]);
       // show the activity-feed callouts for the screenshot/showcase
       toasts.set([

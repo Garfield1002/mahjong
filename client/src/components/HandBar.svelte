@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import Tile from './Tile.svelte';
-  import { auto, queuedDiscard, premoveCanceled } from '../lib/auto';
+  import { auto, queuedDiscard, premoveCanceled, togglePremove } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
     groups, activeGroup, blockedDiscard, justJoined, arrange, intentOf, liveAny, worthOf, packRows,
@@ -199,7 +199,7 @@
       if (!dragMoved) tap(id);
       else if (groupOf.has(id) && dy < -6) refuse(id);
       else if (overMat && isMyTurn) discardTile(id);
-      else if (overMat) queuedDiscard.update((q) => (q === id ? null : id));
+      else if (overMat) togglePremove(id);
     }
     dragId = null;
     dragMoved = false;
@@ -366,14 +366,14 @@
     {#if $premoveCanceled}
       {@const pc = $premoveCanceled}
       <div class="toast cancel">
-        <span class="tt"><Tile kind={pc.premove} size={14} /><i>+</i><Tile kind={pc.drawn} size={14} /></span>
-        {pc.impact} · premove canceled
+        {#each pc.items as it}
+          <span class="tt"><Tile kind={it.premove} size={14} /><i>+</i><Tile kind={pc.drawn} size={14} /><em>{it.impact}</em></span>
+        {/each}
+        premove{pc.items.length > 1 ? 's' : ''} canceled
       </div>
     {/if}
     {#if $blockedDiscard != null}
       <div class="toast warn">grouped tiles are kept — hold it, then tap it to free it</div>
-    {:else if $queuedDiscard != null}
-      <div class="toast premove">premove set · pull it out again to cancel</div>
     {/if}
   </div>
 
@@ -417,7 +417,7 @@
         class:holding={holdingId === t.id}
         class:joined={$justJoined === t.id}
         class:shake={$blockedDiscard === t.id}
-        class:premove={$queuedDiscard === t.id}
+        class:premove={$queuedDiscard.includes(t.id)}
         class:dragging={dragId === t.id}
         class:armed={dragId === t.id && overMat && isMyTurn}
         data-tid={t.br ? undefined : t.id}
@@ -430,7 +430,8 @@
         on:contextmenu|preventDefault
       >
         {#if !t.br}
-          <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} />
+          <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard.includes(t.id)} />
+          {#if $queuedDiscard.includes(t.id)}<span class="qn">{$queuedDiscard.indexOf(t.id) + 1}</span>{/if}
           {#if t.s && t.g && pills.get(t.g.id)}
             {@const c = pills.get(t.g.id)}
             {#if c && (c.it.complete || c.it.wants.length || $activeGroup === c.g.id)}
@@ -517,7 +518,6 @@
     animation: toastin 0.18s ease both;
   }
   .toast.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
-  .toast.premove { color: #4aa3df; }
   .toast.cancel {
     display: inline-flex;
     align-items: center;
@@ -533,6 +533,31 @@
   .toast .tt i {
     font-style: normal;
     opacity: 0.6;
+  }
+  .toast .tt em {
+    font-style: normal;
+    margin-left: 3px;
+    opacity: 0.8;
+  }
+  /* premove queue position, on the raised tile */
+  .qn {
+    position: absolute;
+    top: -14px;
+    right: -4px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: #4aa3df;
+    color: #04121c;
+    font-size: 10px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    box-shadow: 0 2px 5px #0008;
   }
   @keyframes toastin {
     from { opacity: 0; transform: translateY(6px); }
@@ -679,11 +704,7 @@
     border-color: transparent;
     color: #042018;
   }
-  .premove {
-    font-size: 11px;
-    color: #4aa3df;
-    font-weight: 600;
-  }
+
   /* "complete hand but can't win" explainer — informational, not a button */
   .blocked {
     display: inline-flex;

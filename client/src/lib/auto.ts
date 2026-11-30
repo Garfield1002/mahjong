@@ -18,10 +18,18 @@ export interface AutoSettings {
 }
 
 export const auto = writable<AutoSettings>({ win: false, passCalls: false, tsumogiri: false });
-/** tile id the player has pre-selected to discard on their next turn */
-export const queuedDiscard = writable<number | null>(null);
-/** set when a draw made a set with the premove tile, so the premove was dropped */
-export const premoveCanceled = writable<{ premove: number; drawn: number; impact: Impact } | null>(null);
+/**
+ * Premove queue: tile ids the player pre-selected to discard, in order. Each of
+ * their turns plays the first one still playable; the rest wait for later turns.
+ */
+export const queuedDiscard = writable<number[]>([]);
+/** premoves a draw just cancelled (each made a set with the drawn tile) */
+export const premoveCanceled = writable<{ drawn: number; items: { premove: number; impact: Impact }[] } | null>(null);
+
+/** add a tile to the end of the premove queue, or take it out if it's queued */
+export function togglePremove(id: number): void {
+  queuedDiscard.update((q) => (q.includes(id) ? q.filter((x) => x !== id) : [...q, id]));
+}
 
 let lastKey = '';
 
@@ -45,7 +53,7 @@ export function installAutoPlay(): void {
 
 function react(v: PlayerView): void {
   if (v.phase !== 'playing') {
-    queuedDiscard.set(null);
+    if (get(queuedDiscard).length) queuedDiscard.set([]);
     // after a result, hand control back to the player: the win/draw screen stays
     // until they tap Next, and auto-modes switch off so nothing plays itself
     const cur = get(auto);
@@ -87,30 +95,37 @@ function react(v: PlayerView): void {
         return;
       }
     }
-    const q = get(queuedDiscard);
-    // a premove was decided before this draw: if the draw makes a set with it
-    // (pair / triplet / run), the decision is stale — cancel it and let the
-    // player choose (no auto-discard of any kind this turn)
-    if (q != null) {
-      const me = v.seats.find((s) => s.seat === v.you);
-      const hand = me?.hand ?? [];
-      const pm = hand.find((t) => t.id === q);
-      const dr = hand.find((t) => t.id === me?.drawnId);
-      if (pm && dr && pm.id !== dr.id) {
+    const me = v.seats.find((s) => s.seat === v.you);
+    const hand = me?.hand ?? [];
+    // drop queued tiles that left the hand (discarded by hand, called away)
+    let q = get(queuedDiscard).filter((id) => hand.some((t) => t.id === id));
+    // premoves were decided before this draw: any the draw makes a set with
+    // (pair / triplet / possible run) are stale — cancel those
+    const dr = hand.find((t) => t.id === me?.drawnId);
+    const canceled: { premove: number; impact: Impact }[] = [];
+    if (dr) {
+      q = q.filter((id) => {
+        const pm = hand.find((t) => t.id === id)!;
         const rest = hand.filter((t) => t.id !== pm.id && t.id !== dr.id).map((t) => t.kind);
         const impact = drawImpact(pm.kind, dr.kind, rest);
-        if (impact) {
-          lastKey = key;
-          queuedDiscard.set(null);
-          premoveCanceled.set({ premove: pm.kind, drawn: dr.kind, impact });
-          return;
-        }
-      }
+        if (impact) canceled.push({ premove: pm.kind, impact });
+        return !impact;
+      });
     }
-    if (q != null && !groupOfTile(q) && v.legal.some((x) => x.type === 'discard' && (x as any).tileId === q)) {
+    if (canceled.length) premoveCanceled.set({ drawn: dr!.kind, items: canceled });
+    // play the first queued tile that's still playable; the rest stay queued
+    const next = q.find((id) => !groupOfTile(id) && v.legal.some((x) => x.type === 'discard' && (x as any).tileId === id));
+    if (next != null) {
       lastKey = key;
-      queuedDiscard.set(null);
-      sendAction({ type: 'discard', seat: v.you, tileId: q });
+      queuedDiscard.set(q.filter((id) => id !== next));
+      sendAction({ type: 'discard', seat: v.you, tileId: next });
+      return;
+    }
+    if (q.length !== get(queuedDiscard).length) queuedDiscard.set(q);
+    // the draw changed the plan and nothing queued is left to play: the player
+    // decides this turn (no auto-discard of any kind)
+    if (canceled.length) {
+      lastKey = key;
       return;
     }
     if (a.tsumogiri) {
