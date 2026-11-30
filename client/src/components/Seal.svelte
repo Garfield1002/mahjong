@@ -48,9 +48,7 @@
     position: absolute;
     inset: 0;
     border-radius: 14%;
-    background:
-      radial-gradient(120% 120% at 30% 25%, #ffffff1c, transparent 55%),
-      var(--ink);
+    background: var(--ink);
     box-shadow: inset 0 0 0 calc(var(--s) * 0.045) var(--ink), inset 0 0 0 calc(var(--s) * 0.07) var(--cut);
     filter: url(#ink-rough);
   }

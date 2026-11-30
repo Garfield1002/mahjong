@@ -53,7 +53,7 @@
     gap: 14px;
     padding: 13px 28px;
     border-radius: 7px;
-    background: linear-gradient(180deg, #1c2722f7, #0e1613fa);
+    background: #1b1916f5;
     border-left: 5px solid var(--edge, var(--gold));
     box-shadow: 0 0 0 1px #ffffff12, inset 0 1px 0 #ffffff22, inset -1px 0 0 #ffffff0d;
   }

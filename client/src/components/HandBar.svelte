@@ -984,9 +984,8 @@
   .handbar {
     transition: box-shadow 0.3s ease;
   }
-  /* your turn: the top rule turns vermilion and a faint warmth spills down */
+  /* your turn: the top rule turns vermilion */
   .handbar.myturn::before {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 45%);
     box-shadow: inset 0 1.5px 0 color-mix(in srgb, var(--accent) 80%, transparent);
     animation: yourturn 0.6s ease-out;
   }

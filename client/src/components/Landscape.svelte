@@ -5,10 +5,6 @@
 <div class="land" aria-hidden="true">
   <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">
     <defs>
-      <linearGradient id="ridge-fade" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="currentColor" stop-opacity="1" />
-        <stop offset="1" stop-color="currentColor" stop-opacity="0" />
-      </linearGradient>
       <filter id="wash" x="-10%" y="-10%" width="120%" height="120%">
         <feTurbulence type="fractalNoise" baseFrequency="0.02 0.05" numOctaves="3" seed="11" />
         <feDisplacementMap in="SourceGraphic" scale="10" xChannelSelector="R" yChannelSelector="G" />
@@ -45,7 +41,7 @@
     opacity: 0.55;
   }
   path {
-    fill: url(#ridge-fade);
+    fill: currentColor;
   }
   .r1 { opacity: 0.06; }
   .r2 { opacity: 0.09; }

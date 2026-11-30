@@ -342,13 +342,13 @@
     /* dyed cloth: flat indigo-green with uneven dye, framed by a lacquer rim */
     background:
       url('/art/cloth.svg') 0 0 / 400px 400px,
-      linear-gradient(180deg, color-mix(in srgb, var(--felt-core) 92%, #fff 3%), var(--felt-core) 40%, color-mix(in srgb, var(--felt-core) 80%, #000));
+      var(--felt-core);
     border-radius: 22px;
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent),
       inset 0 0 0 5px #120c08,
       inset 0 0 0 6px color-mix(in srgb, var(--gold) 22%, transparent),
-      inset 0 2px 24px 4px #0000008c,
+      inset 0 1px 4px 6px #0000004d,
       0 14px 40px #0008;
     min-height: 0;
     overflow: hidden;
@@ -362,21 +362,21 @@
     border-radius: inherit;
     pointer-events: none;
     box-shadow: inset 0 0 0 0 transparent;
-    background: radial-gradient(90% 75% at 50% 48%, transparent 55%, #0a0605 100%);
+    background: #0a0605;
     opacity: 0;
     transition: opacity 1.2s ease;
     z-index: 0;
   }
   .board.late::after {
-    opacity: 0.55;
+    opacity: 0.18;
   }
   .board.final::after {
-    opacity: 0.85;
+    opacity: 0.3;
     box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--shu) 55%, transparent);
     animation: breathe 1.1s ease-in-out infinite;
   }
   @keyframes breathe {
-    50% { opacity: 0.6; }
+    50% { opacity: 0.16; }
   }
   .enso {
     position: absolute;
@@ -404,7 +404,7 @@
       inset 0 0 0 7px color-mix(in srgb, var(--accent) 85%, transparent),
       inset 0 0 60px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 40px #0008;
   }
-  /* faint fabric grain so the surface reads as felt, not a flat gradient */
+  /* faint paper grain over the cloth */
   .board::before {
     content: '';
     position: absolute;
@@ -473,7 +473,7 @@
     gap: 5px;
     width: 150px;
     color: #f1e9d8;
-    background: radial-gradient(130% 130% at 50% 0%, #2a2620e6, #14110ef0);
+    background: #1b1814f0;
     border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
     border-radius: 14px;
     padding: 7px 6px;
@@ -557,7 +557,7 @@
   }
   /* whose turn: a soft vermilion wash under the name, no box */
   .pseat.turn {
-    background: radial-gradient(70% 90% at 50% 100%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 75%);
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
   }
   .pseat.turn .n {
     color: #fff;
@@ -573,7 +573,7 @@
     bottom: -3px;
     height: 5px;
     border-radius: 3px;
-    background: radial-gradient(circle at 50% 50%, #e5484d 0 1.8px, transparent 2.2px), linear-gradient(180deg, #ffffff, #d9dfdc);
+    background: radial-gradient(circle at 50% 50%, #e5484d 0 1.8px, transparent 2.2px), #f4f1ea;
     box-shadow: 0 1px 3px #0009;
     animation: stickin 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   }
@@ -618,7 +618,7 @@
   /* 100-point (honba) stick: eight dots in the middle, 4 rows of 2 */
   .stick.honba {
     position: relative;
-    background: linear-gradient(180deg, #ffffff, #d9dfdc);
+    background: #f4f1ea;
   }
   .stick.honba::before {
     content: '';
@@ -632,7 +632,7 @@
   }
   /* 1000-point (riichi deposit) stick: one red dot */
   .stick.dep {
-    background: radial-gradient(circle at 50% 50%, #e5484d 0 2.2px, transparent 2.6px), linear-gradient(180deg, #ffffff, #d9dfdc);
+    background: radial-gradient(circle at 50% 50%, #e5484d 0 2.2px, transparent 2.6px), #f4f1ea;
   }
   .core {
     position: relative;
@@ -711,7 +711,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    background: radial-gradient(90% 70% at 50% 40%, #1a120cdd, #070504f5);
+    background: #0b0907ee;
     display: grid;
     place-items: center;
     padding: 20px;
@@ -759,8 +759,7 @@
   .podium li.p1 {
     padding: 14px 14px;
     background:
-      radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--gold) 22%, transparent), transparent 60%),
-      color-mix(in srgb, var(--gold) 7%, transparent);
+      color-mix(in srgb, var(--gold) 10%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
   }
   .pk {
@@ -894,7 +893,6 @@
     line-height: 1;
     color: var(--gold);
     font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 26px color-mix(in srgb, var(--gold) 40%, transparent);
     margin-top: 4px;
     animation: heropop 0.45s 0.8s cubic-bezier(0.2, 1.2, 0.3, 1) both;
   }

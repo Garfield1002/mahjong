@@ -47,9 +47,7 @@
   .paper {
     position: absolute;
     inset: 0 -40px;
-    background:
-      linear-gradient(180deg, #00000010, transparent 30%, transparent 70%, #00000018),
-      #f2e8d4;
+    background: #f2e8d4;
     filter: url(#ink-torn) drop-shadow(0 14px 22px #000a);
   }
   .paper::after {
@@ -62,9 +60,7 @@
     opacity: 0.5;
   }
   .mine .paper {
-    background:
-      linear-gradient(180deg, #00000010, transparent 30%, transparent 70%, #00000018),
-      #f4dccb;
+    background: #f4dccb;
   }
   @keyframes sweep {
     0% { clip-path: inset(0 100% 0 0); transform: rotate(-4deg) translateX(-30px); }
