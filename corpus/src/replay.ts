@@ -130,6 +130,9 @@ export function replayGame(events: MjaiEvent[]): HoraCheck[] {
         removeTile(st.hands[a]!, tileKind(ev.pai), tileRed(ev.pai));
         st.discards[a]!.push(tileKind(ev.pai));
         st.turnDiscards++;
+        // ippatsu ends with the riichi player's next discard (the declaring
+        // discard comes before reach_accepted, which grants it)
+        st.ippatsu[a] = false;
         // the reacher keeps ippatsu only until their own next draw; clear others' stale ippatsu
         if (st.pendingRinshan !== null && st.pendingRinshan !== a) st.pendingRinshan = null;
         break;

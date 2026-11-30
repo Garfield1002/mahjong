@@ -97,10 +97,15 @@ export function parseMjaiTile(s: string): { kind: number; red: boolean } {
     E: 27, S: 28, W: 29, N: 30, P: 31, F: 32, C: 33,
   };
   if (s in named) return { kind: named[s]!, red: false };
-  const m = /^([0-9])([mpsz])$/.exec(s);
+  // standard mjai writes red fives as 5mr/5pr/5sr; some converters use 0m
+  const m = /^([0-9])([mpsz])(r?)$/.exec(s);
   if (!m) throw new Error(`bad tile string: ${s}`);
   const rank = Number(m[1]);
   const suit = m[2] as Suit;
+  if (m[3] === 'r') {
+    if (rank !== 5 || suit === 'z') throw new Error(`bad red tile: ${s}`);
+    return { kind: kindOf(suit, 5), red: true };
+  }
   if (rank === 0) {
     // red five
     if (suit === 'z') throw new Error(`red honor is invalid: ${s}`);

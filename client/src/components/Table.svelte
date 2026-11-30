@@ -12,7 +12,7 @@
   import Seal from './Seal.svelte';
   import MatArt from './MatArt.svelte';
   import SeatClock from './SeatClock.svelte';
-  import { clocks, away } from '../lib/net';
+  import { clocks, away, history } from '../lib/net';
   import { shake, haptic, countUp } from '../lib/fx';
   import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
@@ -144,10 +144,10 @@
       <img class="enso" src="/art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
-      <div class="area you"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area top"><Pond discards={seatOf(top).discards} size={PT} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area left"><Pond discards={seatOf(left).discards} size={PT} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area right"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area you" role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area top" role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area left" role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
 
       <div class="hub" style="scale:{hubScale}">
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
@@ -240,6 +240,28 @@
               </li>
             {/each}
           </ol>
+          {#if $history.length}
+            <!-- the whole game, hand by hand -->
+            <ol class="hands">
+              {#each $history as hnd}
+                {@const mine = hnd.deltas[you] ?? 0}
+                <li>
+                  <span class="hl">{ROUND_KANJI[hnd.wind] ?? ''}{hnd.kyoku}{#if hnd.honba}<small>·{hnd.honba}</small>{/if}</span>
+                  <span class="ho">
+                    {#if hnd.type === 'win'}
+                      {#each hnd.wins as w, i}{i ? ', ' : ''}<b>{seatOf(w.seat).name}</b> {w.tsumo ? 'tsumo' : 'ron'} {w.yakuman ? 'yakuman' : `${w.han}·${w.fu}`}{/each}
+                    {:else if hnd.nagashi?.length}
+                      nagashi · {hnd.nagashi.map((x) => seatOf(x).name).join(', ')}
+                    {:else}
+                      {hnd.type === 'draw' ? 'draw' : 'abort'}
+                    {/if}
+                  </span>
+                  <span class="hd" class:pos={mine > 0} class:neg={mine < 0}>{mine > 0 ? '+' : ''}{mine === 0 ? '·' : mine.toLocaleString()}</span>
+                </li>
+              {/each}
+            </ol>
+          {/if}
+          <a class="loglink" href={`/log/${location.hash.slice(1)}.mjai.jsonl`} download>Game log · mjai</a>
           <button class="btn primary next" on:click={onNewGame}>New game</button>
         {:else if view.lastResult}
           {@const r = view.lastResult}
@@ -1058,6 +1080,35 @@
     to { transform: scale(1); opacity: 1; }
   }
   .tenpai { color: var(--muted); margin-top: 8px; }
+  /* the game, hand by hand, under the podium */
+  .hands {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--line);
+    max-height: 30vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .hands li { display: flex; align-items: baseline; gap: 8px; }
+  .hl { width: 34px; flex: none; font-family: var(--brush); font-size: 15px; color: var(--muted); }
+  .hl small { font-family: var(--serif); font-size: 10px; }
+  .ho { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .ho b { color: var(--text); font-weight: 700; }
+  .hd { font-family: var(--serif); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .hd.pos { color: var(--good); }
+  .hd.neg { color: var(--bad); }
+  .loglink {
+    display: block;
+    margin-top: 12px;
+    text-align: center;
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: var(--muted);
+  }
   .nagashi { margin-top: 8px; font-size: 14px; }
   .nagashi b { font-family: var(--serif); color: var(--gold); }
   .dlabel.ura { margin-left: 10px; }

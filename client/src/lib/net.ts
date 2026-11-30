@@ -1,7 +1,7 @@
 /** WebSocket client: connection + stores for lobby/view, and action senders. */
 
 import { get, writable } from 'svelte/store';
-import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent } from '@mahjong/shared';
+import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary } from '@mahjong/shared';
 import { showCutin } from './fx';
 import { play } from './sound';
 
@@ -27,6 +27,8 @@ export interface LocalClock {
   id: number;
 }
 export const clocks = writable<Record<number, LocalClock>>({});
+/** every finished hand of this game (arrives between hands and at the end) */
+export const history = writable<HandSummary[]>([]);
 /** seats a bot is playing while their player is away */
 export const away = writable<number[]>([]);
 /** a short notice shown over the lobby (e.g. after the table was reset) */
@@ -195,6 +197,7 @@ function handle(m: ServerMsg): void {
         ),
       );
       away.set(m.away ?? []);
+      if (m.history) history.set(m.history);
       soundsFor(get(view), m.view);
       view.set(m.view);
       break;

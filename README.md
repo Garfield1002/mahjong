@@ -1,113 +1,127 @@
-# Riichi Mahjong
+# Riichi
 
-Clean, fast online multiplayer riichi mahjong — play with friends over an invite link.
-See [`SPEC.md`](./SPEC.md) for the full design and ruleset.
+Online riichi mahjong for four, played in the browser over an invite link — no
+accounts, no matchmaking. Tenhou rules, a mobile-first table, an "ink & paper"
+look, and an engine you can use on its own.
 
-## Status
+**Play:** open the site, pick a name, share the link (or fill seats with bots).
 
-| Milestone | State |
-|---|---|
-| **1. Engine core + corpus harness** | ✅ done |
-| **2. Vertical slice (networked game loop)** | ✅ done — plays full games over WebSockets |
-| **3. Reconnect + persistence** | ✅ reconnect-by-token + file snapshot (survives restart) |
-| **4. Lobby + invite links + rule toggles** | ✅ lobby, invite links, host rule-picker |
-| **5. Claim timer + rich auto-actions** | ✅ server claim-timer auto-pass + client auto-win/pass/kiri + queued discard |
-| **6. Clean Svelte UI (SVG tiles, pond, score breakdown)** | ✅ done (v1; iterating via screenshot reviews) |
-| **7. Deploy (Dockerfile + Fly)** | ✅ config done |
+MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 
-## Layout (npm workspaces)
+---
+
+## What's in it
+
+**At the table**
+- Tap a tile to see every visible copy; hold to group tiles; drag to the mat to
+  discard. Queue discards ahead of your turn (premoves) — the draw cancels any it
+  would make a set with.
+- Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed.
+- While you're tenpai: your waits with live counts, and a 振 seal when furiten.
+- Turn clock (5 s free per decision + 20 s bank per hand); a seat that keeps
+  timing out or drops is played by a bot until its player taps *I'm back*.
+- Results that explain themselves: yaku with han, hand + honba + riichi sticks,
+  ura dora, every seat's change, tenpai hands on a draw, the whole game hand by
+  hand at the end, and the game log as **mjai** (for Mortal, mjai-reviewer, viewers).
+- Sound (synthesized, off by default), haptics, reduced-motion support, light and
+  dark themes, phones from 320 px wide.
+
+**Bots** (`engine/src/bot.ts`) see only a player's view: tile efficiency by
+shanten + live-tile ukeire, riichi on a live wait, calls only toward a yaku, and
+folding to genbutsu / suji / kabe against riichi. ~0.6 ms per decision.
+
+**Server** — one Node process, authoritative. Every frame is shape-checked, every
+action matched against the engine's legal list; heartbeat, seat recovery by token,
+lobby seat release, host kick, idle-table eviction, a "table closed" notice and
+same-link rejoin across deploys, build-id reload for stale clients.
+
+## Rules (Tenhou)
+
+4 players, East–South (or East only), 25 000 start / 30 000 return, uma 20/10,
+red fives (0–2 per suit), open tanyao (toggle), busting on, no kiriage mangan.
+
+Implemented and tested (`engine/src/game/rules.test.ts`, `engine/src/score.test.ts`):
+- every yaku and yakuman, fu, limits, kazoe; double yakuman for the special waits;
+  seven-pairs yakuman (tsuuiisou, tenhou/chiihou)
+- tenhou/chiihou only on a seat's first uninterrupted draw; haitei/houtei (not on a
+  kan draw); rinshan; chankan — and kokushi robbing a closed kan
+- riichi (≥1000 points, ≥4 tiles left, karaten is noten), double riichi, ippatsu,
+  ura dora; ankan in riichi only for the drawn 4th tile when waits are unchanged
+- furiten: permanent, temporary (after passing a ron), riichi
+- kuikae; no calls on the last discard; no kan straight after a call
+- double ron (sticks and honba to the winner nearest the discarder), triple-ron
+  abort, four-wind, four-riichi, four-kan and nine-terminal aborts
+- exhaustive draw: tenpai/noten payments, nagashi mangan
+- pao for big three dragons / big four winds (tsumo: liable pays; ron: split)
+- end of match: West-round extension as sudden death to 30 000 (ends at West 4),
+  agari-yame and tenpai-yame only for an outright-first dealer (seat tiebreak)
+
+## Layout
 
 ```
-engine/   pure, framework-free game logic: tiles, wall, shanten, agari, scoring, state machine
-shared/   wire protocol (ClientMsg/ServerMsg, PlayerView) shared by server + client
-corpus/   mjai log parser + replay harness that validates the scorer against real logs
-server/   authoritative Node WebSocket server + table manager; serves the client
-client/   Svelte + Vite UI: SVG tiles, table board, hand bar, lobby
-tools/    screenshot.mjs — headless-chromium harness for adversarial UI/UX review
+engine/   pure game logic: tiles, wall (seeded), shanten, agari, scoring, the
+          state machine (legalActions / apply / publicView / replay), bot, mjai export
+shared/   wire protocol shared by server and client
+server/   Node + ws: tables, turn clock, bots, validation, static hosting
+client/   Svelte 4 + Vite
+corpus/   mjai parser + an independent replayer that re-scores every win in a log
+tools/    browser test harnesses, benchmarks, simulations
+```
+
+A game is `(seed, rules, actions)`: the wall comes from the seed, so replaying the
+action log rebuilds the exact game. Saves, restarts and log export all use this.
+
+## Engine use
+
+```ts
+import { GameEngine, chooseBotAction, toMjaiLog, shanten, parseHand } from '@mahjong/engine';
+
+const eng = GameEngine.newGame('my-seed', { length: 'hanchan', aka: 1 });
+const view = eng.publicView(0);           // what seat 0 may see
+const move = chooseBotAction(view)!;      // or any entry of view.legal
+eng.apply(move);
+
+shanten(parseHand('123m456m789m12p11s').counts); // 0
 ```
 
 ## Develop
 
 ```bash
 npm install
-npm test            # all unit + integration tests (engine, corpus, server e2e)
-npm run typecheck   # strict tsc over engine/corpus/server
-npm run corpus      # verify the scorer against the bundled fixtures
-
-npm run dev:server  # game server on :8787 (tsx watch)
-npm run dev:client  # Vite dev server (proxies /ws to :8787); open the printed URL
-
-npm run build:client && npm start   # production: server serves the built client
-
-node tools/screenshot.mjs .shots    # capture UI screenshots (mobile/tablet, light/dark, ?demo)
+npm run dev:server        # :8787
+npm run dev:client        # Vite, proxies /ws
+npm run build:client && npm start
 ```
 
-Open the client, pick a name, share the `#<table>` link with three friends — the
-game starts when four are in. Try `/?demo` for a static demo of the table UI.
+### Tests
+
+```bash
+npm test                  # unit + integration: engine, rules, scoring, bot, server
+                          # (hardening, clock, Next, log), client logic, mjai round trip
+npm run typecheck         # tsc for engine/corpus/server + svelte-check for the client
+npm run corpus            # re-score the bundled mjai fixtures
+npm run test:engine-sim   # 400 full simulated games: no throws, no deadlocks
+npm run test:ui           # a real game in a headless browser
+npm run test:layout       # measures the ponds (rows of 6, symmetry, sizes)
+npm run test:discard      # real-pointer drag discards
+npm run test:away         # turn clock and bot takeover in the browser
+npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
+```
+
+Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),
+`npx tsx tools/bench-input.mjs` (tap/drag latency at 4x CPU throttle; `BROWSER=firefox`).
+
+### Validating against real games
+
+`npm run corpus -- path/to/logs` replays any directory of mjai logs and compares
+han, fu and points for every win. Real Tenhou logs are not bundled (and must not
+be scraped); convert ones you obtain yourself with an mjai converter. Every game
+this project exports round-trips through the same checker
+(`corpus/src/export.test.ts`).
 
 ## Deploy
 
-```bash
-fly launch --no-deploy   # once, to create the app
-fly deploy               # build the image and ship
-```
-
-Single container: builds the client, serves it + the game WebSocket from one Node
-process. One warm machine keeps paused (in-memory) games alive.
-
-**Deploy-readiness is verified** (short of `fly deploy` itself, which needs a Fly
-account): the exact container entrypoint (`node --import tsx server/src/index.ts`
-serving `client/dist`) has been smoke-tested with a real headless browser —
-`node tools/verify-prod.mjs` loads the *served* client, joins a table over
-WebSocket and renders the lobby with zero console errors — and
-`node tools/verify-prod-game.mjs` runs four live WebSocket clients through a full
-game to completion with conserved scores. Both pass. The `npm ci` + `npm run
-build:client` build steps are likewise verified. The one remaining command is
-yours: `fly deploy` (it builds remotely, so no local Docker is needed).
-
-## Corpus: validating the scorer against real games
-
-The scorer is hand-written (per the design decision). It is validated two ways:
-
-1. **Direct golden tests** — 23 curated hand→score cases in `engine/src/score.test.ts`
-   covering common yaku, every major yakuman (incl. the special-wait double
-   yakuman), fu corners, the Tenhou kiriage-off mangan cap, and dora/aka.
-2. **Autoplay conservation** — the engine tests play thousands of full games;
-   every win routes through the scorer and points must conserve to 100000, so a
-   mis-score surfaces as a broken invariant.
-
-For cross-validation against an external authority, point the harness at any
-**mjai** (JSON-lines) game logs:
-
-```bash
-npm run corpus -- corpus/data              # a directory of .mjai.jsonl
-npm run corpus -- corpus/data --max 30     # show up to 30 mismatch details
-```
-
-The harness replays each game, reconstructs the full hand state at every win, runs
-the engine scorer, and compares **fu/han** (when the log provides them) and the
-**point transfer** against the logged result — reporting an agreement percentage
-and the first mismatches so scorer gaps surface immediately.
-
-> **On the dataset:** the previously-referenced `NikkeTryHard/tenhou-to-mjai`
-> pre-built release is no longer published (the repo is now a Rust converter, with
-> no bundled logs), so real Houou logs must be produced by running that converter
-> over Tenhou `.mjlog` files you obtain yourself (respect Tenhou's ToS; single-
-> threaded). The bundled `corpus/fixtures/` prove the pipeline end-to-end meanwhile.
-
-**Licensing:** only derived test fixtures are committed; raw logs stay local
-(`corpus/data/` is gitignored) and are never redistributed. Attribute the dataset
-(CC BY 4.0) if you publish derived fixtures. Not legal advice.
-
-## Engine quick tour
-
-```ts
-import { Wall, shanten, scoreHand, parseHand, kindOf } from '@mahjong/engine';
-
-const wall = Wall.build('game-seed');   // deterministic, reproducible
-const { hands } = wall.deal();          // 4 hands of 13
-
-shanten(parseHand('123m 456m 789m 12p 11s').counts); // 0 (tenpai)
-
-scoreHand({ /* concealed, melds, winTile, winds, dora, flags … */ });
-```
+`fly deploy` (see `fly.toml`, `DEPLOY.md`). One container serves the client and the
+WebSocket. Games live in memory; set `DATA_DIR` to persist snapshots where the disk
+survives restarts. Tunables via env: `CLOCK_BASE_MS`, `CLOCK_BANK_MS`, `AWAY_AFTER`,
+`AWAY_DISCONNECT_MS`, `RESULT_MS`, `BOT_MIN_MS`.

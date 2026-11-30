@@ -4,7 +4,8 @@
   import { haptic } from '../lib/fx';
   import { clocks, away, sendBack } from '../lib/net';
   import { waitsOf } from '../lib/waits';
-  import { soundOn, toggleSound } from '../lib/sound';
+  import { soundOn, toggleSound, play } from '../lib/sound';
+  import { onDestroy } from 'svelte';
   import { auto, queuedDiscard, premoveCanceled, togglePremove } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
@@ -325,7 +326,10 @@
   let callsWere = false;
   $: if (showCalls !== callsWere) {
     callsWere = showCalls;
-    if (showCalls) haptic(claimActions.some((a) => a.type === 'ron') ? [40, 50, 40] : 25);
+    if (showCalls) {
+      haptic(claimActions.some((a) => a.type === 'ron') ? [40, 50, 40] : 25);
+      play('offer');
+    }
   }
   // the claim window closes when MY clock runs out: time the Pass bar to it
   $: myClock = $clocks[view.you];
@@ -335,6 +339,20 @@
     const ms = Math.max(0, c.bankEnd - Date.now());
     return { ms, start: Math.min(1, ms / Math.max(1, c.full + c.total)) };
   }
+  // the last 3 seconds of my clock tick (once per second), so time running out
+  // is heard, not just seen
+  let hurryTimers: ReturnType<typeof setTimeout>[] = [];
+  let hurryId: number | undefined;
+  $: if (myClock?.id !== hurryId) {
+    hurryId = myClock?.id;
+    hurryTimers.forEach(clearTimeout);
+    hurryTimers = [];
+    if (myClock) {
+      const left = myClock.bankEnd - Date.now();
+      for (const at of [3000, 2000, 1000]) if (left > at) hurryTimers.push(setTimeout(() => play('hurry'), left - at));
+    }
+  }
+  onDestroy(() => hurryTimers.forEach(clearTimeout));
   // fixed per decision, like the seat bars
   let pass = passBar(undefined);
   let passId: number | null | undefined;

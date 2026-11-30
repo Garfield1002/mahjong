@@ -11,7 +11,7 @@
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
-  import { toasts } from './lib/net';
+  import { toasts, history } from './lib/net';
   import { handOrder } from './lib/hand';
   import { installScale } from './lib/ui';
 
@@ -19,6 +19,16 @@
     installScale();
     if (!isDemo) installAutoPlay();
     if (demoKind === 'riichi') showCutin('Mika', false);
+    if (demoKind === 'standings') {
+      const w = (seat: number, from: number, han: number, fu: number, points: number) => ({ seat, from, tsumo: seat === from, han, fu, points, limit: '', yakuman: 0 });
+      history.set([
+        { wind: 27, kyoku: 1, honba: 0, type: 'win', wins: [w(0, 1, 5, 30, 12000)], deltas: [12000, -12000, 0, 0] },
+        { wind: 27, kyoku: 1, honba: 1, type: 'draw', wins: [], tenpai: [0, 2], deltas: [1500, -1500, 1500, -1500] },
+        { wind: 27, kyoku: 2, honba: 0, type: 'win', wins: [w(2, 2, 3, 40, 5200)], deltas: [-1300, -1300, 5200, -2600] },
+        { wind: 28, kyoku: 1, honba: 0, type: 'win', wins: [w(1, 0, 2, 30, 2000)], deltas: [-2000, 2000, 0, 0] },
+        { wind: 28, kyoku: 4, honba: 0, type: 'win', wins: [w(3, 0, 13, 0, 32000)].map((x) => ({ ...x, yakuman: 1 })), deltas: [-32000, 0, 0, 32000] },
+      ]);
+    }
     if (demoKind === 'calls') {
       // banners from every side, for review/screenshots
       toasts.set([

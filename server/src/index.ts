@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMsg, Action, ServerMsg } from '@mahjong/shared';
 import { WS_PATH, LIMITS } from '@mahjong/shared';
-import { chooseBotAction } from '@mahjong/engine';
+import { chooseBotAction, toMjaiLog } from '@mahjong/engine';
 import { Table } from './table.js';
 import { Store } from './persist.js';
 import { parseClientMsg } from './validate.js';
@@ -50,7 +50,9 @@ const clockTimers = new Map<string, ReturnType<typeof setTimeout>>();
 function afterChange(t: Table): void {
   store?.save(t);
   t.broadcastEvents();
-  if (t.engine?.getState().phase === 'hand_end') {
+  const phase = t.engine?.getState().phase;
+  if (phase === 'hand_end' || phase === 'game_end') t.recordHand();
+  if (phase === 'hand_end') {
     t.syncClock(Date.now(), CLOCK_BASE_MS); // close out the clocks of the finished hand
     scheduleHandAdvance(t);
   } else {
@@ -289,6 +291,25 @@ const gzCache = new Map<string, Buffer>();
 
 async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  // a finished game as an mjai log (JSON lines). Only once the game is over:
+  // the log shows every hand, so mid-game it would leak hidden tiles.
+  const logMatch = /^\/log\/([a-z0-9]{3,24})\.mjai\.jsonl$/.exec(url.pathname);
+  if (logMatch) {
+    const t = tables.get(logMatch[1]!);
+    if (!t?.engine || t.engine.getState().phase !== 'game_end') {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('no finished game here');
+      return;
+    }
+    const events = toMjaiLog(t.seed, t.rules, t.actionLog, t.names());
+    res.writeHead(200, {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'content-disposition': `attachment; filename="riichi-${t.id}.mjai.jsonl"`,
+      'cache-control': 'no-cache',
+    });
+    res.end(events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    return;
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true, tables: tables.size }));

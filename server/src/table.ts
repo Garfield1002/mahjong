@@ -13,7 +13,7 @@ import {
   type Action,
   type GameEvent,
 } from '@mahjong/engine';
-import type { ServerMsg, LobbyState, SeatClock } from '@mahjong/shared';
+import type { ServerMsg, LobbyState, SeatClock, HandSummary } from '@mahjong/shared';
 import { matchLegal } from './validate.js';
 
 export interface Seat {
@@ -65,6 +65,36 @@ export class Table {
   decisionKey: (string | null)[] = [null, null, null, null];
   /** the bank each seat started this hand with (for drawing the bar to scale) */
   bankTotal = 0;
+  /** every finished hand, in order */
+  history: HandSummary[] = [];
+
+  /** add the hand that just ended to the history (once) */
+  recordHand(): void {
+    const st = this.engine?.getState();
+    const r = st?.lastResult;
+    if (!st || !r || (st.phase !== 'hand_end' && st.phase !== 'game_end')) return;
+    const last = this.history.at(-1);
+    if (last && last.wind === st.roundWind && last.kyoku === st.kyoku && last.honba === st.honba && last.deltas.join() === r.deltas.join()) return;
+    this.history.push({
+      wind: st.roundWind,
+      kyoku: st.kyoku,
+      honba: st.honba,
+      type: r.type,
+      wins: r.wins.map((w) => ({
+        seat: w.seat,
+        from: w.from,
+        tsumo: w.tsumo,
+        han: w.score.han,
+        fu: w.score.fu,
+        points: w.score.points,
+        limit: w.score.limit,
+        yakuman: w.score.yakuman,
+      })),
+      ...(r.tenpai ? { tenpai: r.tenpai } : {}),
+      ...(r.nagashi ? { nagashi: r.nagashi } : {}),
+      deltas: [...r.deltas],
+    });
+  }
   /** free time per decision, as last used by syncClock (for views) */
   clockBase = 0;
 
@@ -455,6 +485,7 @@ export class Table {
       view: this.engine!.publicView(seat, this.names()),
       clocks: claim ? all.filter((c) => c.seat === seat) : all,
       away: this.away.flatMap((a, i) => (a ? [i] : [])),
+      ...(this.engine!.getState().phase !== 'playing' ? { history: this.history } : {}),
     };
   }
 

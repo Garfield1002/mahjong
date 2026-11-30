@@ -68,7 +68,7 @@ function tone(c: AudioContext, at: number, f0: number, f1: number, dur: number, 
   o.stop(at + dur + 0.02);
 }
 
-export type Sound = 'discard' | 'call' | 'riichi' | 'win' | 'tick' | 'dora' | 'beat';
+export type Sound = 'discard' | 'call' | 'riichi' | 'win' | 'tick' | 'dora' | 'beat' | 'offer' | 'hurry';
 
 export function play(s: Sound): void {
   const c = audio();
@@ -103,6 +103,13 @@ export function play(s: Sound): void {
     case 'dora': // a new dora: a single soft bell
       tone(c, t, 1320, 1320, 0.7, 0.12);
       tone(c, t, 1980, 1980, 0.5, 0.05);
+      break;
+    case 'offer': // a call is offered to you: two rising bell notes, hard to miss
+      tone(c, t, 988, 988, 0.25, 0.22);
+      tone(c, t + 0.1, 1319, 1319, 0.35, 0.22);
+      break;
+    case 'hurry': // the last seconds of your clock: a sharp woodblock
+      tone(c, t, 2000, 1700, 0.04, 0.3, 'square');
       break;
     case 'beat': // the last tiles: a low heartbeat thump
       tone(c, t, 70, 45, 0.25, 0.7);

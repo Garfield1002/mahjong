@@ -10,3 +10,4 @@ export type * from './types.js';
 export { GameEngine } from './game/engine.js';
 export * from './game/types.js';
 export { chooseBotAction } from './bot.js';
+export { toMjaiLog, toMjaiTile, type MjaiEvent } from './mjai.js';

@@ -75,6 +75,20 @@ export interface LobbyMsg {
   t: 'lobby';
   lobby: LobbyState;
 }
+/** one finished hand, for the game's history */
+export interface HandSummary {
+  /** round wind (27 E, 28 S, 29 W), hand number, honba */
+  wind: number;
+  kyoku: number;
+  honba: number;
+  type: 'win' | 'draw' | 'abort';
+  wins: { seat: number; from: number; tsumo: boolean; han: number; fu: number; points: number; limit: string; yakuman: number }[];
+  /** exhaustive draw: who was tenpai; nagashi mangan seats */
+  tenpai?: number[];
+  nagashi?: number[];
+  deltas: number[];
+}
+
 /** a seat that is deciding right now, and how long it has left (ms, as sent) */
 export interface SeatClock {
   seat: number;
@@ -95,6 +109,8 @@ export interface ViewMsg {
   clocks?: SeatClock[];
   /** seats a bot is playing because their player is away */
   away?: number[];
+  /** every finished hand so far (sent between hands and at the end) */
+  history?: HandSummary[];
 }
 export interface EventMsg {
   t: 'event';

@@ -261,6 +261,11 @@ export class GameEngine {
     };
   }
 
+  /** the dora indicators showing now (for logs and replays) */
+  doraIndicatorsForLog(): number[] {
+    return this.wall.doraIndicators();
+  }
+
   wallRemaining(): number {
     return this.wall.liveRemaining();
   }
@@ -734,7 +739,8 @@ export class GameEngine {
       this.pendingKakan = { seat, kind, tileIdx: idx };
       return [{ type: 'call', seat, kind: 'kakan', tile: added }];
     }
-    return this.completeKakan(seat, kind, idx);
+    // announce the kan (observers, logs) before the replacement draw
+    return [{ type: 'call', seat, kind: 'kakan', tile: hand[idx]! }, ...this.completeKakan(seat, kind, idx)];
   }
 
   private pendingKakan: { seat: number; kind: number; tileIdx: number } | null = null;
