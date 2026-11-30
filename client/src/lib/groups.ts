@@ -64,6 +64,7 @@ export interface Intent {
  */
 export function intentOf(kinds: number[]): Intent {
   if (isSet(kinds)) return { complete: true, wants: [] };
+  if (kinds.length === 4 && kinds.every((k) => k === kinds[0])) return { complete: true, wants: [] };
   if (kinds.length !== 2) return { complete: false, wants: [] };
   const [a, b] = [...kinds].sort((x, y) => x - y) as [number, number];
   if (a === b) return { complete: false, wants: [a], call: 'pon' };
@@ -77,6 +78,90 @@ export function intentOf(kinds: number[]): Intent {
   }
   return wants.length ? { complete: false, wants, call: 'chi' } : { complete: false, wants: [] };
 }
+
+// ---------------------------------------------------------------- fu
+
+const yaochuu = (k: number) => k >= 27 || rank(k) === 1 || rank(k) === 9;
+
+export interface Worth {
+  /** what the group is, e.g. "triplet" */
+  label: string;
+  /** fu it scores as it stands (concealed), or the fu a value pair adds */
+  fu: number;
+  /** a triplet of dragons / seat wind / round wind is itself a yaku */
+  yakuhai: boolean;
+}
+
+/**
+ * What a group is worth toward the hand's fu (Tenhou rules), read as concealed:
+ * triplet 4 (simples) / 8 (terminals, honors); a quad if declared as a closed
+ * kan 16 / 32; runs 0. A pair of dragons / seat wind / round wind adds 2 each
+ * (a double-wind pair 4).
+ */
+export function worthOf(kinds: number[], seatWind: number, roundWind: number): Worth | undefined {
+  const k = kinds[0];
+  if (k === undefined) return undefined;
+  const value = (k >= 31 ? 1 : 0) + (k === seatWind ? 1 : 0) + (k === roundWind ? 1 : 0);
+  const same = kinds.every((x) => x === k);
+  if (same && kinds.length === 4) return { label: 'quad · as kan', fu: yaochuu(k) ? 32 : 16, yakuhai: value > 0 };
+  if (same && kinds.length === 3) return { label: 'triplet', fu: yaochuu(k) ? 8 : 4, yakuhai: value > 0 };
+  if (isSet(kinds)) return { label: 'run', fu: 0, yakuhai: false };
+  if (same && kinds.length === 2 && value > 0) return { label: 'value pair', fu: 2 * value, yakuhai: false };
+  return undefined;
+}
+
+// ---------------------------------------------------------------- rows
+
+/**
+ * Pack the hand into rows of `cap` without splitting a group across rows. Units
+ * (a group, or a loose tile) are laid in order; one that doesn't fit what's left
+ * of a row waits for the next row, while the loose tiles after it fill the gap.
+ * `last` (the loose drawn tile) always goes at the very end.
+ */
+export function packRows<T extends { id: number }>(tiles: T[], gs: Group[], cap: number, last?: T): T[][] {
+  const groupOf = new Map<number, number>();
+  for (const g of gs) for (const id of g.tiles) groupOf.set(id, g.id);
+  const units: T[][] = [];
+  for (const t of tiles) {
+    const g = groupOf.get(t.id);
+    const prev = units[units.length - 1];
+    if (g !== undefined && prev && groupOf.get(prev[0]!.id) === g) prev.push(t);
+    else units.push([t]);
+  }
+  const rows: T[][] = [];
+  let row: T[] = [];
+  let carry: T[][] = [];
+  const put = (u: T[]) => {
+    if (row.length + u.length <= cap || row.length === 0) row.push(...u);
+    else carry.push(u);
+  };
+  const flush = () => {
+    rows.push(row);
+    row = [];
+    const c = carry;
+    carry = [];
+    c.forEach(put);
+  };
+  for (const u of units) {
+    put(u);
+    if (row.length >= cap) flush();
+  }
+  while (carry.length) flush();
+  if (last) {
+    if (row.length < cap) row.push(last);
+    else {
+      if (row.length) rows.push(row);
+      row = [last];
+    }
+  }
+  if (row.length) rows.push(row);
+  return rows;
+}
+
+// ---------------------------------------------------------------- spotting
+
+/** the tile kind the player tapped: every visible copy lights up on the mat */
+export const spotKind = writable<number | null>(null);
 
 // ---------------------------------------------------------------- odds
 
@@ -226,6 +311,14 @@ export function tapTile(id: number): void {
     .filter((g) => g.tiles.length > 0);
   groups.set(next);
   if (!next.some((g) => g.id === active)) activeGroup.set(null);
+}
+
+/** Long-press on a hand tile: edit its group, or start a new group around it. */
+export function holdTile(id: number): void {
+  const own = get(groups).find((g) => g.tiles.includes(id));
+  if (own && get(activeGroup) === own.id) return; // already editing it
+  closeGroup();
+  tapTile(id); // with nothing open, this opens the tile's group or starts one
 }
 
 /** Finish editing. Single-tile groups dissolve: a group is about relationships. */

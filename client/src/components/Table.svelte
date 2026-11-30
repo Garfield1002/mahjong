@@ -6,6 +6,7 @@
   import { windName, doraFromIndicator, yakuEnglish } from '../lib/tiles';
   import { uiScale } from '../lib/ui';
   import { discardArmed } from '../lib/hand';
+  import { spotKind } from '../lib/groups';
   import type { PlayerView, Action } from '@mahjong/shared';
 
   export let view: PlayerView;
@@ -73,7 +74,7 @@
 </script>
 
 <div class="wrap">
-  <div class="board" class:droptarget={$discardArmed} bind:clientWidth={boardW} bind:clientHeight={boardH}>
+  <div class="board" class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH}>
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
       <!-- one identical play area per seat; sides are the same rectangle rotated
@@ -224,6 +225,29 @@
     .wrap {
       max-width: 920px;
     }
+  }
+  /* a tapped hand tile: every visible copy on the mat lights up, the rest steps back */
+  .board :global(.tile) {
+    transition: opacity 0.18s ease, filter 0.18s ease;
+  }
+  .board.spotting :global(.tile:not(.spot)) {
+    opacity: 0.38;
+  }
+  .board :global(.tile.spot) {
+    opacity: 1 !important;
+    position: relative;
+    z-index: 2;
+  }
+  .board :global(.tile.spot img) {
+    filter: drop-shadow(1.5px 0 0 #ffe066) drop-shadow(-1.5px 0 0 #ffe066)
+      drop-shadow(0 1.5px 0 #ffe066) drop-shadow(0 -1.5px 0 #ffe066)
+      drop-shadow(0 0 6px #ffe066aa);
+    animation: spotpulse 1.4s ease-in-out infinite;
+  }
+  @keyframes spotpulse {
+    50% { filter: drop-shadow(1.5px 0 0 #ffe066) drop-shadow(-1.5px 0 0 #ffe066)
+      drop-shadow(0 1.5px 0 #ffe066) drop-shadow(0 -1.5px 0 #ffe066)
+      drop-shadow(0 0 12px #ffe066); }
   }
   .board {
     position: relative;

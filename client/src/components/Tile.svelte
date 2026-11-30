@@ -13,6 +13,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import { face } from '../lib/tiles';
+  import { spotKind } from '../lib/groups';
 
   export let kind = 0;
   export let red = false;
@@ -35,6 +36,7 @@
   class:selected
   class:clickable
   class:back
+  class:spot={!back && $spotKind === kind}
   style="width:{size}px;height:{h}px;transform:rotate({rotate}deg) translateY({selected ? -10 : 0}px);"
   disabled={!clickable}
   on:click={() => dispatch('click')}

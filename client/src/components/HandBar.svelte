@@ -4,8 +4,8 @@
   import { auto, queuedDiscard } from '../lib/auto';
   import { handOrder, orderConcealed, resetOrder, discardArmed } from '../lib/hand';
   import {
-    groups, activeGroup, blockedDiscard, justJoined, arrange, intentOf, liveInfo,
-    tapTile, closeGroup, toggleArmed, dissolve, syncGroups, type Group,
+    groups, activeGroup, blockedDiscard, justJoined, arrange, intentOf, liveInfo, worthOf, packRows,
+    tapTile, holdTile, closeGroup, toggleArmed, dissolve, syncGroups, spotKind, type Group,
   } from '../lib/groups';
   import type { PlayerView, Action } from '@mahjong/shared';
   import type { TileView } from '@mahjong/engine';
@@ -32,20 +32,29 @@
     orderConcealed(hand.filter((t) => t.id !== drawnId || !drawnLoose), $handOrder),
     $groups,
   );
-  $: shown = [...ordered, ...(drawnLoose && drawn ? [drawn] : [])] as TileView[];
-  // bracket ends: where a run of same-group tiles starts/ends in the hand
-  $: gEdge = shown.map((t, i) => {
-    const g = groupOf.get(t.id);
-    if (!g) return { g: undefined, s: false, e: false };
-    return { g, s: groupOf.get(shown[i - 1]?.id ?? -1) !== g, e: groupOf.get(shown[i + 1]?.id ?? -1) !== g };
-  });
+  // rows of 7 that never split a group; explicit row breaks so flex-wrap never decides
+  $: rows = packRows(ordered, $groups, COLS, drawnLoose ? drawn : undefined);
+  type Cell = (TileView & { br?: false; g?: Group; s?: boolean; e?: boolean }) | { br: true; id: string };
+  $: cells = rows.flatMap((row, ri) => [
+    ...(ri > 0 ? [{ br: true as const, id: `br${ri}` }] : []),
+    ...row.map((t, i) => {
+      const g = groupOf.get(t.id);
+      return { ...t, g, s: !!g && groupOf.get(row[i - 1]?.id ?? -1) !== g, e: !!g && groupOf.get(row[i + 1]?.id ?? -1) !== g };
+    }),
+  ]) as Cell[];
+  // the hand always reserves two rows, so the tray never changes height
+  $: tileH = Math.round(handSize * (4 / 3));
+  $: handMinH = Math.max(rows.length, 2) * tileH + 11 + 6;
+
   // the chips list groups in the order they appear in the hand
   $: kindOf = new Map(hand.map((t) => [t.id, t.kind]));
-  $: chips = [...new Set(ordered.map((t) => groupOf.get(t.id)).filter((g): g is Group => !!g))].map((g) => {
+  $: seatWind = 27 + ((view.you - view.dealer + 4) % 4);
+  $: chips = [...new Set(rows.flat().map((t) => groupOf.get(t.id)).filter((g): g is Group => !!g))].map((g) => {
     const kinds = g.tiles.map((id) => kindOf.get(id)!).filter((k) => k !== undefined);
     const it = intentOf(kinds);
     const live = it.wants.length ? liveInfo(view, it.wants) : [];
-    return { g, kinds, it, live, anyLeft: live.some((l) => l.left > 0) };
+    const worth = worthOf(kinds, seatWind, view.roundWind);
+    return { g, kinds, it, live, worth, anyLeft: live.some((l) => l.left > 0) };
   });
   const pct = (x: number) => (x <= 0 ? '0%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
   // 4 pips per wanted tile: yours · seen in melds/indicators · discarded · still live
@@ -62,12 +71,47 @@
     return flip(node, fromTo, { duration: 240 });
   }
 
-  // tapping anywhere outside the hand / chips finishes editing the group
+  // tapping anywhere outside the hand / chips finishes editing and clears the spotlight
   function outside(e: PointerEvent) {
-    if ($activeGroup == null) return;
     const el = e.target as HTMLElement;
-    if (el.closest?.('.hand .slot') || el.closest?.('.gchips')) return;
-    closeGroup();
+    if (el.closest?.('.hand .slot') || el.closest?.('.strip')) return;
+    spotKind.set(null);
+    if ($activeGroup != null) closeGroup();
+  }
+  $: if (view.phase !== 'playing' && $spotKind != null) spotKind.set(null);
+
+  // a plain tap: light up every visible copy of this tile on the mat (tap again
+  // to clear). While a group is open, the tap also toggles the tile in/out of it.
+  function tap(id: number) {
+    const kind = kindOf.get(id);
+    if ($activeGroup != null) {
+      tapTile(id);
+      spotKind.set(kind ?? null);
+    } else {
+      spotKind.update((k) => (k === kind ? null : kind ?? null));
+    }
+  }
+
+  // long-press opens the tile's group (or starts one)
+  const HOLD_MS = 380;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let held = false;
+  let holdingId: number | null = null;
+  function startHold(id: number) {
+    held = false;
+    holdingId = id;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      held = true;
+      holdingId = null;
+      navigator.vibrate?.(12);
+      holdTile(id);
+      spotKind.set(kindOf.get(id) ?? null);
+    }, HOLD_MS);
+  }
+  function stopHold() {
+    clearTimeout(holdTimer);
+    holdingId = null;
   }
 
   let blockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -114,13 +158,15 @@
     startY = e.clientY;
     handTop = handEl?.getBoundingClientRect().top ?? 0;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    startHold(id);
   }
   function pointerMove(e: PointerEvent) {
-    if (dragId == null) return;
+    if (dragId == null || held) return;
     dx = e.clientX - startX;
     dy = e.clientY - startY;
     if (!dragMoved && Math.hypot(dx, dy) < 7) return;
     dragMoved = true;
+    stopHold();
     // an upward pull is a discard intent (never reorder); a sideways drag reorders.
     // On others' turns the same pull queues a premove.
     const pulling = dy < 0 && Math.abs(dy) >= Math.abs(dx);
@@ -140,15 +186,19 @@
     }
   }
   function pointerUp() {
-    if (dragId != null) {
+    stopHold();
+    if (dragId != null && held) {
+      // the long-press already opened the group; the release does nothing more
+    } else if (dragId != null) {
       const id = dragId;
-      if (!dragMoved) tapTile(id); // tap = edit groups
+      if (!dragMoved) tap(id);
       else if (groupOf.has(id) && dy < -6) refuse(id);
       else if (overMat && isMyTurn) discardTile(id);
       else if (overMat) queuedDiscard.update((q) => (q === id ? null : id));
     }
     dragId = null;
     dragMoved = false;
+    held = false;
     overMat = false;
     dx = 0;
     dy = 0;
@@ -289,16 +339,13 @@
     </div>
   {/if}
 
-  {#if blocked}
-    <div class="blocked" class:furi={blocked.reason === 'furiten'}>
-      <span class="bzone"><Tile kind={blocked.tile.kind} red={blocked.tile.red} size={22} /></span>
-      <span class="btxt">
-        <b>{blocked.reason === 'furiten' ? 'Furiten' : 'No yaku'}</b>
-        <small>{blocked.reason === 'furiten'
-          ? 'your wait is in your own discards — you can’t ron'
-          : `complete hand, but no yaku — can’t ${blocked.tsumo ? 'tsumo' : 'ron'}`}</small>
-      </span>
-    </div>
+  <!-- transient hints float over the bottom of the mat: they never take tray space -->
+  {#if $blockedDiscard != null}
+    <div class="toast warn">grouped tiles are kept — hold it, then tap it to free it</div>
+  {:else if $activeGroup != null}
+    <div class="toast">tap tiles to add or remove · tap outside to finish</div>
+  {:else if $queuedDiscard != null}
+    <div class="toast premove">premove set · pull it out again to cancel</div>
   {/if}
 
   <div class="controls">
@@ -329,72 +376,86 @@
     </div>
   </div>
 
-  {#if chips.length}
-    <!-- one chip per group: what it's waiting for, how live it is, and the call -->
-    <div class="gchips">
-      {#each chips as c (c.g.id)}
-        <div class="gchip" class:active={$activeGroup === c.g.id} class:armedc={c.g.armed} style="--gc:{c.g.color}">
-          {#if c.it.complete}
-            <span class="done">✓ set</span>
-          {:else if c.live.length}
-            {#each c.live as l}
-              <span class="want" class:dead={l.left === 0}>
-                <Tile kind={l.kind} size={19} />
-                <span class="wtxt">
-                  <span class="pips">{#each pips(l) as pp}<i class={pp}></i>{/each}</span>
-                  <b>{l.left === 0 ? 'dead' : `${l.left} left · ${pct(l.drawOdds)}`}</b>
-                </span>
+  <!-- the info strip: one fixed-height line (scrolls sideways) for everything that
+       comes and goes — the no-yaku banner and one chip per group -->
+  <div class="strip">
+    {#if blocked}
+      <div class="blocked" class:furi={blocked.reason === 'furiten'}>
+        <span class="bzone"><Tile kind={blocked.tile.kind} red={blocked.tile.red} size={20} /></span>
+        <span class="btxt">
+          <b>{blocked.reason === 'furiten' ? 'Furiten' : 'No yaku'}</b>
+          <small>{blocked.reason === 'furiten'
+            ? 'your wait is in your own discards — you can’t ron'
+            : `complete hand, but no yaku — can’t ${blocked.tsumo ? 'tsumo' : 'ron'}`}</small>
+        </span>
+      </div>
+    {/if}
+    {#each chips as c (c.g.id)}
+      <div class="gchip" class:active={$activeGroup === c.g.id} style="--gc:{c.g.color}">
+        {#if c.it.complete}
+          <span class="done">✓ {c.worth?.label ?? 'set'}</span>
+          {#if c.worth}
+            <span class="fu">{c.worth.fu} fu</span>
+            {#if c.worth.yakuhai}<span class="fu yaku">yakuhai</span>{/if}
+          {/if}
+        {:else if c.live.length}
+          {#each c.live as l}
+            <span class="want" class:dead={l.left === 0}>
+              <Tile kind={l.kind} size={19} />
+              <span class="wtxt">
+                <span class="pips">{#each pips(l) as pp}<i class={pp}></i>{/each}</span>
+                <b>{l.left === 0 ? 'dead' : `${l.left} left · ${pct(l.drawOdds)}`}</b>
               </span>
-            {/each}
-            {#if c.it.call && c.anyLeft && !inRiichi}
-              <button class="arm" class:on={c.g.armed} on:click={() => toggleArmed(c.g.id)}
-                title={c.it.call === 'chi' ? 'chi only takes from the player on your left' : ''}>
-                {c.g.armed ? `${c.it.call} ●` : `${c.it.call}?`}
-              </button>
-            {/if}
-          {:else}
-            <span class="noread">{c.kinds.length === 1 ? 'tap tiles to add' : 'grouped'}</span>
+            </span>
+          {/each}
+          {#if c.worth}<span class="fu">+{c.worth.fu} fu</span>{/if}
+          {#if c.it.call && c.anyLeft && !inRiichi}
+            <button class="arm" class:on={c.g.armed} on:click={() => toggleArmed(c.g.id)}
+              title={c.it.call === 'chi' ? 'chi only takes from the player on your left' : ''}>
+              {c.g.armed ? `${c.it.call} ●` : `${c.it.call}?`}
+            </button>
           {/if}
-          {#if $activeGroup === c.g.id}
-            <button class="ungroup" aria-label="ungroup" on:click={() => dissolve(c.g.id)}>✕</button>
-          {/if}
-        </div>
-      {/each}
-    </div>
-  {/if}
+        {:else}
+          <span class="noread">{c.kinds.length === 1 ? 'tap tiles to add' : 'grouped'}</span>
+        {/if}
+        {#if $activeGroup === c.g.id}
+          <button class="ungroup" aria-label="ungroup" on:click={() => dissolve(c.g.id)}>✕</button>
+        {/if}
+      </div>
+    {/each}
+    {#if !blocked && !chips.length && playing}
+      <span class="idle">tap a tile to find it on the mat · hold to group</span>
+    {/if}
+  </div>
 
-  {#if $blockedDiscard != null}
-    <div class="ghint warn">grouped tiles are kept — tap it, then tap it again to free it</div>
-  {:else if $activeGroup != null}
-    <div class="ghint">tap tiles to add or remove · tap outside to finish</div>
-  {:else if $queuedDiscard != null}
-    <div class="premove">premove set · pull it out again to cancel</div>
-  {/if}
-
-  <div class="hand" class:editing={$activeGroup != null} bind:this={handEl} bind:clientWidth={handW}>
-    {#each shown as t, i (t.id)}
-      {@const e = gEdge[i]}
+  <div class="hand" class:editing={$activeGroup != null} style="min-height:{handMinH}px" bind:this={handEl} bind:clientWidth={handW}>
+    {#each cells as t (t.id)}
       <div
-        class="slot"
-        class:drawn={drawnLoose && t.id === drawnId}
-        class:g={!!e?.g}
-        class:gs={e?.s}
-        class:ge={e?.e}
-        class:gact={!!e?.g && e.g.id === $activeGroup}
+        class={t.br ? 'br' : 'slot'}
+        class:drawn={!t.br && drawnLoose && t.id === drawnId}
+        class:g={!t.br && !!t.g}
+        class:gs={!t.br && t.s}
+        class:ge={!t.br && t.e}
+        class:gact={!t.br && !!t.g && t.g.id === $activeGroup}
+        class:holding={holdingId === t.id}
+        class:spotted={!t.br && t.kind === $spotKind}
         class:joined={$justJoined === t.id}
         class:shake={$blockedDiscard === t.id}
         class:premove={$queuedDiscard === t.id}
         class:dragging={dragId === t.id}
         class:armed={dragId === t.id && overMat && isMyTurn}
-        data-tid={t.id}
-        style="{e?.g ? `--gc:${e.g.color};` : ''}{dragId === t.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}"
+        data-tid={t.br ? undefined : t.id}
+        style="{!t.br && t.g ? `--gc:${t.g.color};` : ''}{dragId === t.id && dragMoved ? `transform:translate(${dx}px,${dy}px)` : ''}"
         animate:slide
-        on:pointerdown={(ev) => pointerDown(ev, t.id)}
+        on:pointerdown={(ev) => !t.br && pointerDown(ev, t.id)}
         on:pointermove={pointerMove}
         on:pointerup={pointerUp}
         on:pointercancel={pointerCancel}
+        on:contextmenu|preventDefault
       >
-        <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} />
+        {#if !t.br}
+          <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} selected={$queuedDiscard === t.id} />
+        {/if}
       </div>
     {/each}
   </div>
@@ -403,20 +464,87 @@
 <svelte:window on:pointerdown={outside} />
 
 <style>
+  /* the tray: everything under the mat. Every row in it has a fixed height, so
+     the mat above never resizes as things come and go. */
   .handbar {
+    position: relative;
+    flex: none;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
   }
   .controls {
     display: flex;
     gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: center;
-    min-height: 0;
+    height: 46px;
+    max-width: 100%;
+  }
+  /* the info strip: one line, fixed height; overflow scrolls sideways */
+  .strip {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    height: 42px;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .strip::-webkit-scrollbar {
+    display: none;
+  }
+  .strip > :first-child { margin-left: auto; }
+  .strip > :last-child { margin-right: auto; }
+  .strip > * { flex: none; }
+  .idle {
+    font-size: 11px;
+    font-weight: 600;
+    color: #ffffff45;
+    letter-spacing: 0.2px;
+  }
+  /* hints float just above the tray, over the bottom of the mat */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    transform: translate(-50%, -6px);
+    z-index: 40;
+    pointer-events: none;
+    white-space: nowrap;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #0b1512e6;
+    border: 1px solid #ffffff1f;
+    font-size: 11px;
+    font-weight: 600;
+    color: #ffffffb0;
+    box-shadow: 0 6px 16px #0008;
+    animation: toastin 0.18s ease both;
+  }
+  .toast.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+  .toast.premove { color: #4aa3df; }
+  @keyframes toastin {
+    from { opacity: 0; transform: translate(-50%, 2px); }
+    to { opacity: 1; transform: translate(-50%, -6px); }
+  }
+  .fu {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #e4ece8;
+    background: #ffffff14;
+    border-radius: 6px;
+    padding: 3px 6px;
+    white-space: nowrap;
+  }
+  .fu.yaku {
+    color: #241a05;
+    background: var(--gold);
   }
   /* floating call prompt — sits just above the hand, clear of the mat/hub */
   .calls {
@@ -568,7 +696,7 @@
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    padding: 7px 14px 7px 9px;
+    padding: 4px 12px 4px 8px;
     border-radius: 12px;
     background: #ffffff10;
     border: 1px solid #ffffff26;
@@ -612,9 +740,48 @@
     align-items: flex-end;
     justify-content: center;
     flex-wrap: wrap;
+    align-content: center;
     width: 100%;
-    row-gap: 11px; /* room for the group brackets under each row */
+    row-gap: 0; /* rows are split by explicit .br cells, which carry the spacing */
     padding-bottom: 5px;
+  }
+  /* an explicit row break (rows are packed in script so groups never straddle) */
+  .br {
+    flex-basis: 100%;
+    height: 11px; /* room for the group brackets under the row above */
+    pointer-events: none;
+  }
+  .slot {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none; /* long-press is ours, not the OS menu's */
+  }
+  /* long-press in progress: the tile sinks in, then the group lifts out */
+  .slot.holding {
+    animation: hold 0.38s ease-in forwards;
+  }
+  @keyframes hold {
+    to { translate: 0 2px; scale: 0.92; }
+  }
+  /* the tapped tile itself: a small marker over it (its copies glow on the mat) */
+  .slot.spotted::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -7px;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    border-radius: 50%;
+    background: #ffe066;
+    box-shadow: 0 0 6px #ffe066;
+    pointer-events: none;
+  }
+  .slot.drawn.spotted::before {
+    left: 50%;
+    top: -7px;
+    bottom: auto;
+    width: 6px;
   }
 
   /* ---- groups ---- */
@@ -680,13 +847,6 @@
     80% { translate: 3px 0; }
   }
 
-  .gchips {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-    max-width: 100%;
-  }
   .gchip {
     display: inline-flex;
     align-items: center;
@@ -782,14 +942,6 @@
     border-radius: 50%;
     font-size: 11px;
     cursor: pointer;
-  }
-  .ghint {
-    font-size: 11px;
-    color: #ffffff8a;
-    font-weight: 600;
-  }
-  .ghint.warn {
-    color: var(--warn);
   }
   .slot {
     position: relative;

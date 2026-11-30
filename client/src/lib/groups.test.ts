@@ -3,6 +3,7 @@ import { get } from 'svelte/store';
 import {
   intentOf, isSet, hitChance, drawsLeft, liveInfo, arrange,
   groups, activeGroup, tapTile, closeGroup, syncGroups, armedClaim, toggleArmed,
+  worthOf, packRows, holdTile,
 } from './groups';
 import type { PlayerView } from '@mahjong/engine';
 
@@ -101,6 +102,63 @@ describe('tap editing', () => {
     tapTile(2);
     expect(get(activeGroup)).toBe(get(groups)[0]!.id);
     expect(get(groups)[0]!.tiles).toEqual([1, 2]);
+  });
+});
+
+describe('worthOf (fu)', () => {
+  const E = 27, S = 28, haku = 31;
+  it('triplets: 4 simples, 8 terminals/honors; yakuhai flagged', () => {
+    expect(worthOf([p(5), p(5), p(5)], E, E)).toEqual({ label: 'triplet', fu: 4, yakuhai: false });
+    expect(worthOf([m(9), m(9), m(9)], E, E)!.fu).toBe(8);
+    expect(worthOf([haku, haku, haku], E, E)).toEqual({ label: 'triplet', fu: 8, yakuhai: true });
+    expect(worthOf([S, S, S], E, E)!.yakuhai).toBe(false); // guest wind
+  });
+  it('runs are 0, quads as kan 16/32', () => {
+    expect(worthOf([m(3), m(2), m(4)], E, E)!.fu).toBe(0);
+    expect(worthOf([E, E, E, E], S, S)!.fu).toBe(32);
+    expect(worthOf([p(2), p(2), p(2), p(2)], E, E)!.fu).toBe(16);
+  });
+  it('value pairs add 2 per value, double wind 4', () => {
+    expect(worthOf([haku, haku], E, E)!.fu).toBe(2);
+    expect(worthOf([E, E], E, E)!.fu).toBe(4);
+    expect(worthOf([S, S], E, E)).toBeUndefined();
+    expect(worthOf([p(5), p(5)], E, E)).toBeUndefined();
+  });
+});
+
+describe('packRows', () => {
+  const T = (n: number) => Array.from({ length: n }, (_, id) => ({ id }));
+  const g = (id: number, tiles: number[]) => ({ id, color: '', tiles, armed: false });
+  const ids = (rows: { id: number }[][]) => rows.map((r) => r.map((t) => t.id));
+  it('no groups: plain rows of cap, drawn last', () => {
+    expect(ids(packRows(T(13), [], 7, { id: 99 }))).toEqual([[0, 1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12, 99]]);
+  });
+  it('a group that would straddle moves down; loose tiles fill the gap', () => {
+    // group 5,6,7 starts at col 5: doesn't fit -> 8,9 fill row 1
+    const rows = packRows(T(13), [g(1, [5, 6, 7])], 7, { id: 99 });
+    expect(ids(rows)).toEqual([[0, 1, 2, 3, 4, 8, 9], [5, 6, 7, 10, 11, 12, 99]]);
+  });
+  it('never splits a group, even with several', () => {
+    const rows = packRows(T(13), [g(1, [4, 5, 6]), g(2, [7, 8]), g(3, [10, 11, 12])], 7);
+    for (const r of rows) expect(r.length).toBeLessThanOrEqual(7);
+    const rowOf = (id: number) => rows.findIndex((r) => r.some((t) => t.id === id));
+    expect(new Set([4, 5, 6].map(rowOf)).size).toBe(1);
+    expect(new Set([10, 11, 12].map(rowOf)).size).toBe(1);
+    expect(rows.flat().length).toBe(13);
+  });
+});
+
+describe('holdTile', () => {
+  beforeEach(() => { groups.set([]); activeGroup.set(null); });
+  it('long-press starts a group, or opens an existing one', () => {
+    holdTile(3);
+    expect(get(groups)[0]!.tiles).toEqual([3]);
+    tapTile(4);
+    holdTile(9); // switches to a new group; the old one (2 tiles) stays
+    expect(get(groups).map((x) => x.tiles)).toEqual([[3, 4], [9]]);
+    holdTile(4);
+    expect(get(activeGroup)).toBe(get(groups)[0]!.id);
+    expect(get(groups).length).toBe(1); // the lone [9] dissolved on switching
   });
 });
 
