@@ -506,26 +506,25 @@
   .stick {
     display: block;
     width: 44px;
-    height: 6px;
+    height: 8px;
     border-radius: 2px;
     box-shadow: 0 1px 2px #0008;
   }
-  /* 100-point (honba) stick: a cluster of four black dots at each end */
+  /* 100-point (honba) stick: eight dots in the middle, 4 rows of 2 */
   .stick.honba {
     position: relative;
     background: linear-gradient(180deg, #ffffff, #d9dfdc);
   }
-  .stick.honba::before,
-  .stick.honba::after {
+  .stick.honba::before {
     content: '';
     position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 13px;
-    background: radial-gradient(circle, #1d2a25 0 1px, transparent 1.35px) 0 0 / 3.25px 6px repeat-x;
+    left: 50%;
+    top: 50%;
+    width: 14px; /* 4 dot pitches along the stick */
+    height: 6px; /* 2 dot pitches across it */
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, #1d2a25 0 1px, transparent 1.3px) 0 0 / 3.5px 3px repeat;
   }
-  .stick.honba::before { left: 3px; }
-  .stick.honba::after { right: 3px; }
   /* 1000-point (riichi deposit) stick: one red dot */
   .stick.dep {
     background: radial-gradient(circle at 50% 50%, #e5484d 0 2.2px, transparent 2.6px), linear-gradient(180deg, #ffffff, #d9dfdc);
