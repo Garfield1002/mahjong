@@ -92,6 +92,26 @@ are length-34 count arrays.
   - each hand's point changes are compared with the log's.
 - **`inferRules(events)`** guesses a log's red-five count and length.
 
+## Seating an mjai bot
+
+To let Mortal, or any other bot that speaks mjai, play a seat:
+
+- **`mjaiRecorder(engine)`** turns a live game into mjai events, one move at a
+  time.
+- **`mjaiForSeat(events, seat)`** gives the stream that seat's bot is allowed
+  to see. Other players' starting hands and draws become `"?"`.
+- **`mjaiToAction(reply, view)`** turns the bot's answer into an engine action,
+  checked against the legal moves. It returns `'reach'` for the first half of a
+  riichi.
+- **`actionToMjai(action, view)`** goes the other way.
+
+The repo's `tools/mjai-host.ts` runs a bot process over stdio against three
+built-in bots:
+
+```
+npx tsx tools/mjai-host.ts -- <bot command>
+```
+
 ## Bot
 
 `chooseBotAction(view)` sees only that seat's view. It plays for tile

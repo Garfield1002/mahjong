@@ -44,7 +44,23 @@ export function toMjaiLog(
   /** for a game played on scripted walls (GameEngine.withWalls): the same wall source */
   wallFor?: (s: GameState) => Wall,
 ): MjaiEvent[] {
-  const eng = GameEngine.newGame(seed, rules, wallFor);
+  const rec = mjaiRecorder(GameEngine.newGame(seed, rules, wallFor), names);
+  for (const a of actions) rec.apply(a);
+  return rec.events;
+}
+
+export interface MjaiRecorder {
+  /** every mjai event so far, as an all-seeing observer would log them */
+  readonly events: MjaiEvent[];
+  /** apply an action to the engine; returns the mjai events it produced */
+  apply(action: Action): MjaiEvent[];
+}
+
+/**
+ * Record a live game as mjai, move by move. Create it on a fresh engine
+ * (right after newGame / withWalls) and play through `apply`.
+ */
+export function mjaiRecorder(eng: GameEngine, names = ['P1', 'P2', 'P3', 'P4']): MjaiRecorder {
   const s = () => eng.getState();
   const out: MjaiEvent[] = [{ type: 'start_game', names }];
   /** the last closed kan logged (actor:kind), to log a robbable one once */
@@ -208,6 +224,12 @@ export function toMjaiLog(
   const first = s().hand.drawn!;
   lastDraw[s().dealer] = first.id;
   out.push({ type: 'tsumo', actor: s().dealer, pai: toMjaiTile(first.kind, first.red) });
-  for (const a of actions) handle(eng.apply(a));
-  return out;
+  return {
+    events: out,
+    apply(a: Action): MjaiEvent[] {
+      const from = out.length;
+      handle(eng.apply(a));
+      return out.slice(from);
+    },
+  };
 }

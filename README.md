@@ -103,6 +103,10 @@ eng.apply(move);
 shanten(parseHand('123m456m789m12p11s').counts); // 0
 ```
 
+Any mjai bot (Mortal, …) can take a seat: `npx tsx tools/mjai-host.ts -- <bot command>`
+runs it over stdio against three built-in bots (`mjaiRecorder`, `mjaiForSeat`,
+`mjaiToAction`). `tools/mjai-tsumogiri-bot.mjs` is a minimal example bot.
+
 `node tools/pack-engine.mjs` builds the engine as a standalone npm package in
 `engine/dist` (ESM + type declarations, zero dependencies). `GameEngine.withWalls()`
 plays recorded walls (`Wall.fromScript`) instead of seeded ones.
