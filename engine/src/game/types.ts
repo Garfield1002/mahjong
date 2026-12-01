@@ -232,6 +232,8 @@ export interface PlayerView {
   claim?: ClaimView;
   /** why a shape-complete win on an available tile isn't offered (no-yaku / furiten) */
   blockedWin?: BlockedWin;
+  /** you can't ron for now: you let a winning tile go by (until your next draw; in riichi, for the hand) */
+  furitenLock?: boolean;
   lastResult?: HandResult;
   standings?: Standing[];
 }

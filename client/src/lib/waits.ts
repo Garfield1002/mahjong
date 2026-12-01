@@ -1,7 +1,8 @@
 /**
  * Your waits while you're tenpai: which tiles complete the hand, how many of
  * each are still unseen (not in your hand, any pond, any meld, or the dora
- * indicators), and whether you're furiten on them (a wait in your own pond).
+ * indicators), and whether you're furiten on them (a wait in your own pond, or a winning tile
+ * you let go by).
  * Computed from your own view only, like a player counting at the table.
  */
 
@@ -41,5 +42,5 @@ export function waitsOf(v: PlayerView): Waits | null {
   }
   if (!waits.length) return null;
   const mine = new Set(me.discards.map((d) => d.kind));
-  return { waits, furiten: waits.some((w) => mine.has(w.kind)) };
+  return { waits, furiten: !!v.furitenLock || waits.some((w) => mine.has(w.kind)) };
 }

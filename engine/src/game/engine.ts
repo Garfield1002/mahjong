@@ -92,13 +92,27 @@ export class GameEngine {
     return eng;
   }
 
-  /** Reconstruct a game by replaying a recorded action log (event-sourcing). */
-  static replay(seed: string, rules: Partial<RuleConfig>, actions: Action[]): GameEngine {
+  /**
+   * Reconstruct a game by replaying a recorded action log (event-sourcing).
+   * Every action is checked against legalActions(), as in live play, so an
+   * illegal log throws. `lenient` skips that check — only for logs this engine
+   * already validated when they were played (e.g. a server's own snapshots
+   * saved by an older version whose rules have since been tightened).
+   */
+  static replay(seed: string, rules: Partial<RuleConfig>, actions: Action[], opts: { lenient?: boolean } = {}): GameEngine {
     const eng = GameEngine.newGame(seed, rules);
-    // logs saved before a rule was added must still replay: skip that check here
-    eng.replaying = true;
-    for (const a of actions) eng.apply(a);
-    eng.replaying = false;
+    eng.replaying = !!opts.lenient;
+    try {
+      actions.forEach((a, i) => {
+        try {
+          eng.apply(a);
+        } catch (err) {
+          throw new Error(`replay: action ${i} (${a.type}${'seat' in a ? ` by seat ${a.seat}` : ''}): ${(err as Error).message}`);
+        }
+      });
+    } finally {
+      eng.replaying = false;
+    }
     return eng;
   }
 
@@ -195,6 +209,26 @@ export class GameEngine {
     return w !== '' && w === waits(after, melds + 1);
   }
 
+  /** the kinds `seat` could discard with a riichi declaration (same test as canDeclareRiichi, once per kind) */
+  private riichiDiscardKinds(seat: number): Set<number> {
+    const s = this.state;
+    const h = s.hand;
+    const out = new Set<number>();
+    if (h.riichi[seat] || s.scores[seat]! < 1000 || this.wall.liveRemaining() < 4) return out;
+    if (!h.melds[seat]!.every((m) => m.type === 'ankan')) return out;
+    const melds = h.melds[seat]!.length;
+    const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
+    // a 14-tile hand's shanten is the best over its discards: above 0, no discard reaches tenpai
+    if (shanten(counts, melds) > 0) return out;
+    for (let k = 0; k < 34; k++) {
+      if (!counts[k]) continue;
+      counts[k]!--;
+      if (isTenpai(counts, melds)) out.add(k);
+      counts[k]!++;
+    }
+    return out;
+  }
+
   private canDeclareRiichi(seat: number, tileId: number): boolean {
     const s = this.state;
     const h = s.hand;
@@ -211,6 +245,7 @@ export class GameEngine {
 
   // ---- public API ----
 
+  /** The live game state (not a copy): read it, never mutate it — change the game only through apply(). */
   getState(): GameState {
     return this.state;
   }
@@ -267,6 +302,7 @@ export class GameEngine {
         const bw = this.blockedWinFor(seat);
         return bw ? { blockedWin: bw } : {};
       })(),
+      ...(h.furitenLock[seat] ? { furitenLock: true } : {}),
       ...(s.lastResult ? { lastResult: s.lastResult } : {}),
       ...(s.standings ? { standings: s.standings } : {}),
     };
@@ -309,10 +345,11 @@ export class GameEngine {
       } else {
         const seen = new Set<number>();
         const banned = this.kuikaeBan(seat);
+        const riichiOn = this.riichiDiscardKinds(seat);
         for (const t of hand) {
           if (seen.has(t.id) || banned.has(t.kind)) continue;
           seen.add(t.id);
-          const canRiichi = this.canDeclareRiichi(seat, t.id);
+          const canRiichi = riichiOn.has(t.kind);
           out.push({ type: 'discard', seat, tileId: t.id, ...(canRiichi ? { riichi: true } : {}) });
         }
       }
@@ -382,11 +419,14 @@ export class GameEngine {
   }
 
   apply(action: Action): GameEvent[] {
-    if (action.type === 'advance') return this.advanceHand();
+    if (action.type === 'advance') {
+      if (this.state.phase !== 'hand_end' && !this.replaying) throw new Error('advance: no hand has ended');
+      return this.advanceHand();
+    }
     const s = this.state;
     if (s.phase !== 'playing') throw new Error('game not in playing phase');
     // the engine applies only what legalActions offers (a discard may drop its
-    // riichi flag). Replays of saved logs skip this: they were checked when played.
+    // riichi flag). Lenient replays of a server's own saves skip this.
     if (!this.replaying && !this.isOffered(action)) throw new Error(`not a legal move: ${action.type}`);
     const h = s.hand;
     switch (action.type) {
@@ -454,6 +494,7 @@ export class GameEngine {
 
     // open claims
     const eligible = this.claimants(seat, tile.kind);
+    this.lockMissedWins(seat, tile.kind);
     if (eligible.size > 0) {
       h.sub = 'claim';
       h.claims = { eligible, responses: new Map(), tile, from: seat };
@@ -785,6 +826,7 @@ export class GameEngine {
 
     // chankan: others may ron this tile
     const robbers = SEATS.filter((o) => o !== seat && this.canWin(o, kind, false, true));
+    this.lockMissedWins(seat, kind);
     if (robbers.length > 0) {
       const added = hand[idx]!;
       // open a chankan ron window
@@ -1253,6 +1295,31 @@ export class GameEngine {
     return score.agari;
   }
 
+  /**
+   * Same-turn furiten: every other seat this tile would complete is locked
+   * (until its own next draw; for good in riichi), whether or not it could
+   * actually ron — a win withheld for lack of yaku or by furiten still counts
+   * as a missed win (Tenhou). A seat that does ron ends the hand anyway, so the
+   * lock is set as soon as the tile is out; the claim window already decided
+   * who may ron it.
+   */
+  private lockMissedWins(from: number, kind: number): void {
+    const h = this.state.hand;
+    this.lockedByTile.clear();
+    for (const o of SEATS) {
+      if (o === from || h.furitenLock[o]) continue;
+      const c = countsOf(h.hands[o]!.map((t) => t.kind));
+      c[kind]!++;
+      if (isAgari(c, h.melds[o]!.length)) {
+        h.furitenLock[o] = true;
+        this.lockedByTile.add(o);
+      }
+    }
+  }
+
+  /** seats the tile now on the table just locked (so blockedWin still names the real reason for it) */
+  private lockedByTile = new Set<number>();
+
   private isFuriten(seat: number, counts: number[]): boolean {
     const h = this.state.hand;
     // a wait is only furiten if it's in our own discards: test just those kinds
@@ -1308,7 +1375,8 @@ export class GameEngine {
     const test = counts.slice();
     if (!tsumo) test[kind]!++;
     if (!isAgari(test, h.melds[seat]!.length)) return undefined;
-    if (!tsumo && (h.furitenLock[seat] || this.isFuriten(seat, counts))) return 'furiten';
+    const locked = h.furitenLock[seat] && !this.lockedByTile.has(seat);
+    if (!tsumo && (locked || this.isFuriten(seat, counts))) return 'furiten';
     const score = this.scoreFor(seat, kind, false, tsumo);
     return score.agari ? undefined : 'no-yaku';
   }

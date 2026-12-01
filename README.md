@@ -30,7 +30,10 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 
 **Bots** (`engine/src/bot.ts`) see only a player's view: tile efficiency by
 shanten + live-tile ukeire, riichi on a live wait, calls only toward a yaku, and
-folding to genbutsu / suji / kabe against riichi. ~0.6 ms per decision.
+folding to genbutsu / suji / kabe against riichi. ~0.4 ms per decision.
+
+**Speed** (one core, Node): ~45 000 engine moves/s with random legal play, ~4 bot
+hanchan/s, ~1 M shanten/s.
 
 **Server** — one Node process, authoritative. Every frame is shape-checked, every
 action matched against the engine's legal list; heartbeat, seat recovery by token,
@@ -42,14 +45,17 @@ same-link rejoin across deploys, build-id reload for stale clients.
 4 players, East–South (or East only), 25 000 start / 30 000 return, uma 20/10,
 red fives (0–2 per suit), open tanyao (toggle), busting on, no kiriage mangan.
 
-Implemented and tested (`engine/src/game/rules.test.ts`, `engine/src/score.test.ts`):
+Implemented and tested (`engine/src/game/rules.test.ts`, `engine/src/game/flow.test.ts`
+on scripted walls, `engine/src/score.test.ts`). The scorer also matched the Python
+`mahjong` package (Tenhou options) on 150 000 random and rare-yakuman hands.
 - every yaku and yakuman, fu, limits, kazoe; double yakuman for the special waits;
   seven-pairs yakuman (tsuuiisou, tenhou/chiihou)
 - tenhou/chiihou only on a seat's first uninterrupted draw; haitei/houtei (not on a
   kan draw); rinshan; chankan — and kokushi robbing a closed kan
 - riichi (≥1000 points, ≥4 tiles left, karaten is noten), double riichi, ippatsu,
   ura dora; ankan in riichi only for the drawn 4th tile when waits are unchanged
-- furiten: permanent, temporary (after passing a ron), riichi
+- furiten: permanent, temporary and riichi — a winning tile let go counts even when
+  ron wasn't possible (no yaku), as on Tenhou
 - kuikae; no calls on the last discard; no kan straight after a call
 - double ron (sticks and honba to the winner nearest the discarder), triple-ron
   abort, four-wind, four-riichi, four-kan and nine-terminal aborts
@@ -73,7 +79,8 @@ tools/    browser test harnesses, benchmarks, simulations
 A game is `(seed, rules, actions)`: the wall comes from the seed (SHA-256 into
 xoshiro128**, exactly uniform shuffle), so replaying the action log rebuilds the
 exact game. Saves, restarts and log export all use this. `apply()` accepts only
-moves `legalActions()` offers.
+moves `legalActions()` offers, and `GameEngine.replay()` checks every logged move
+the same way (`{ lenient: true }` only for a server's own already-checked saves).
 
 ## Engine use
 
@@ -125,8 +132,12 @@ Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),
 `npm run corpus -- path/to/logs` replays any directory of mjai logs and compares
 han, fu and points for every win. Add `--engine` to also replay every game move by
 move through the game engine — walls rebuilt from the log, every move checked
-against `legalActions()`, every hand's point changes compared. Real Tenhou logs are not bundled (and must not
-be scraped); convert ones you obtain yourself with an mjai converter. Every game
+against `legalActions()`, starting scores, riichi sticks and the timing of every kan
+dora checked, every hand's point changes compared. Rules (red fives, East-only) are
+inferred from each log; override with `--aka N`, `--tonpuu`, `--hanchan`. Logs
+without `tsumogiri` flags or abort reasons (libriichi style) are handled. Real
+Tenhou logs are not bundled (and must not be scraped); convert ones you obtain
+yourself with an mjai converter. Every game
 this project exports round-trips through both checks
 (`corpus/src/export.test.ts`): in testing, 30 bot games — 258 wins, 332 hands —
 agreed 100%.

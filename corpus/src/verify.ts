@@ -4,6 +4,8 @@
  *   npm run corpus                      # runs against the bundled fixtures
  *   npm run corpus -- path/to/logs      # a .mjai.jsonl file or a directory of them
  *   npm run corpus -- logs --max 20     # show up to 20 mismatch details
+ *   npm run corpus -- logs --engine     # also replay each game through the engine
+ *        [--aka N] [--tonpuu|--hanchan] # rules (default: inferred from each log)
  *
  * Download the real dataset (CC BY 4.0, Houou room) from
  *   https://github.com/NikkeTryHard/tenhou-to-mjai/releases
@@ -16,7 +18,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseGames } from './mjai.js';
 import { replayGame, type HoraCheck } from './replay.js';
-import { replayThroughEngine } from './engine-replay.js';
+import { replayThroughEngine, inferRules } from './engine-replay.js';
+import type { RuleConfig } from '@mahjong/engine';
 
 function collectFiles(path: string): string[] {
   const s = statSync(path);
@@ -40,6 +43,20 @@ function main(): void {
   const ei = args.indexOf('--engine');
   const throughEngine = ei >= 0;
   if (throughEngine) args.splice(ei, 1);
+  const flag = (name: string) => {
+    const i = args.indexOf(name);
+    if (i < 0) return false;
+    args.splice(i, 1);
+    return true;
+  };
+  const overrides: Partial<RuleConfig> = {};
+  const ai = args.indexOf('--aka');
+  if (ai >= 0) {
+    overrides.aka = Number(args[ai + 1]);
+    args.splice(ai, 2);
+  }
+  if (flag('--tonpuu')) overrides.length = 'tonpuusen';
+  if (flag('--hanchan')) overrides.length = 'hanchan';
   let engHands = 0;
   let engOk = 0;
   const engBad: string[] = [];
@@ -74,7 +91,7 @@ function main(): void {
       }
       if (throughEngine) {
         try {
-          for (const h of replayThroughEngine(game)) {
+          for (const h of replayThroughEngine(game, { ...inferRules(game), ...overrides })) {
             engHands++;
             if (h.ok) engOk++;
             else if (engBad.length < maxDetails) engBad.push(`${file} ${h.label}: ${h.notes.join('; ')}`);

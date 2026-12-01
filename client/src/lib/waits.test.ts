@@ -28,6 +28,10 @@ describe('waitsOf', () => {
     const w = waitsOf(view('23m456p789s11122z', { mine: '1m' }))!;
     expect(w.furiten).toBe(true);
   });
+  it('flags furiten after letting a winning tile go by (the engine locks ron)', () => {
+    const w = waitsOf({ ...view('23m456p789s11122z'), furitenLock: true })!;
+    expect(w.furiten).toBe(true);
+  });
   it('nothing when not tenpai, or while holding a drawn tile', () => {
     expect(waitsOf(view('139m456p789s11122z'))).toBeNull();
     expect(waitsOf(view('23m456p789s11122z5z'))).toBeNull();

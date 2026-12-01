@@ -472,7 +472,7 @@ export class Table {
         : null,
     );
     if (snap.started) {
-      t.engine = GameEngine.replay(snap.seed, snap.rules, snap.actionLog);
+      t.engine = GameEngine.replay(snap.seed, snap.rules, snap.actionLog, { lenient: true }); // validated when played
       t.started = true;
     }
     return t;

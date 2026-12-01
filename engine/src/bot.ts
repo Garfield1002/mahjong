@@ -81,11 +81,30 @@ function sh(c: Ctx, counts: number[], melds: number, openTanyao = c.openTanyao):
   return shantenStandard(s, melds);
 }
 
+/**
+ * Could drawing `k` lower the shanten at all? Only a tile that touches the hand
+ * can: the same kind or a suit neighbour within two (standard hands, seven
+ * pairs), or any terminal/honour while kokushi is possible. Skipping the rest
+ * gives the same answer at a fraction of the shanten calls.
+ */
+function canHelp(counts: number[], k: number, melds: number): boolean {
+  if (counts[k]) return true;
+  if (melds === 0 && YAOCHUU.has(k)) return true;
+  if (k >= 27) return false;
+  const r = k % 9;
+  for (let d = -2; d <= 2; d++) {
+    if (d === 0 || r + d < 0 || r + d > 8) continue;
+    if (counts[k + d]) return true;
+  }
+  return false;
+}
+const YAOCHUU = new Set([0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33]);
+
 /** live tiles that would lower shanten from `base` (13-tile counts) */
 function ukeire(c: Ctx, counts: number[], melds: number, base: number, openTanyao = c.openTanyao): number {
   let n = 0;
   for (let k = 0; k < 34; k++) {
-    if (!c.unseen[k] || counts[k]! >= 4) continue;
+    if (!c.unseen[k] || counts[k]! >= 4 || !canHelp(counts, k, melds)) continue;
     counts[k]!++;
     if (sh(c, counts, melds, openTanyao) < base) n += c.unseen[k]!;
     counts[k]!--;
@@ -194,24 +213,32 @@ function chooseTurn(c: Ctx, legal: Action[]): Action {
     }
   }
 
-  // score each distinct discard kind
+  // score each distinct discard kind: shanten first, then (where it can matter) ukeire
   const kinds = [...new Set(discards.map((d) => hand.find((t) => t.id === d.tileId)!.kind))];
-  const scored = kinds.map((k) => {
+  const shantens = kinds.map((k) => {
     counts[k]!--;
     const s = sh(c, counts, melds);
-    const u = ukeire(c, counts, melds, s);
+    counts[k]!++;
+    return s;
+  });
+
+  // push or fold?
+  const best = Math.min(...shantens);
+  const threat = c.threats.reduce((a, t) => a + t.weight, 0);
+  const fold =
+    threat >= 1 ? best >= 2 || (best === 1 && v.wallRemaining < 40) : threat > 0 && best >= 2 && v.wallRemaining < 25;
+
+  const scored = kinds.map((k, i) => {
+    const s = shantens[i]!;
+    counts[k]!--;
+    // when pushing, a worse shanten never wins the sort: skip its ukeire
+    const u = fold || s === best ? ukeire(c, counts, melds, s) : 0;
     const furiten = s === 0 && waits(c, counts, melds).some((w) => me.discards.some((d) => d.kind === w));
     counts[k]!++;
     // a lone red five is worth a han: don't throw it for a tie
     const red = hand.some((t) => t.kind === k && t.red) && !hand.some((t) => t.kind === k && !t.red);
     return { k, s, u: furiten ? u * 0.3 : u, furiten, keep: keepValue(c, counts, k) + (red ? 3 : 0), danger: danger(c, k) * (red ? 1.3 : 1) };
   });
-
-  // push or fold?
-  const best = Math.min(...scored.map((x) => x.s));
-  const threat = c.threats.reduce((a, t) => a + t.weight, 0);
-  const fold =
-    threat >= 1 ? best >= 2 || (best === 1 && v.wallRemaining < 40) : threat > 0 && best >= 2 && v.wallRemaining < 25;
 
   let pick;
   if (fold) {
