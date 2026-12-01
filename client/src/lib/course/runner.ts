@@ -26,13 +26,17 @@ export type Beat =
       /** true to accept; otherwise what the coach says (the move isn't played) */
       expect: (a: Action, v: PlayerView) => true | string;
       ideal: (v: PlayerView) => Action;
-      /** a tile kind to light up on the table and in your hand */
-      spot?: number;
+      /** a tile kind to light up on the table and in your hand (or one picked from the hand) */
+      spot?: Spot;
       /** said once the right move is made, while the table plays on */
       after?: string;
     }
   /** at the table: stop when something happens, explain, then go on */
-  | { kind: 'watch'; say: string; when: (v: PlayerView, events: GameEvent[]) => boolean; spot?: number };
+  | { kind: 'watch'; say: string; when: (v: PlayerView, events: GameEvent[]) => boolean; spot?: Spot };
+
+/** a tile kind to light, or a function of the table that picks one */
+export type Spot = number | ((v: PlayerView) => number | undefined);
+export const spotOf = (s: Spot | undefined, v: PlayerView): number | null => (s == null ? null : typeof s === 'number' ? s : s(v) ?? null);
 
 export interface Deal {
   /** your 13 tiles, and the others' (filled with unrelated tiles when left out) */

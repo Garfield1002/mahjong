@@ -4,7 +4,7 @@
   import Table from '../Table.svelte';
   import Coach from './Coach.svelte';
   import { Practice } from '../../lib/course/practice';
-  import { showTableEvents } from '../../lib/course/feel';
+  import { showTableEvents, paceAfter } from '../../lib/course/feel';
   import { spotKind } from '../../lib/groups';
   import type { Action, PlayerView } from '@mahjong/engine';
 
@@ -30,7 +30,7 @@
       timer = setTimeout(() => {
         showTableEvents(game.botMove());
         pump();
-      }, BOT_MS);
+      }, paceAfter(BOT_MS));
     }
   }
 

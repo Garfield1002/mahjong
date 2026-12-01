@@ -99,7 +99,8 @@
   function outside(e: PointerEvent) {
     const el = e.target as HTMLElement;
     if (el.closest?.('.hand .slot') || el.closest?.('.strip')) return;
-    spotKind.set(null);
+    // in the course the light is the coach's: a tap on Riichi mustn't put it out
+    if (!coach) spotKind.set(null);
     if ($activeGroup != null) closeGroup();
   }
   $: if (view.phase !== 'playing' && $spotKind != null) spotKind.set(null);

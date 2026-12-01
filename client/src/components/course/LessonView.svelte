@@ -8,9 +8,9 @@
   import Table from '../Table.svelte';
   import ReadCard from './ReadCard.svelte';
   import Coach from './Coach.svelte';
-  import { LessonRun, type Lesson } from '../../lib/course/runner';
+  import { LessonRun, spotOf, type Lesson } from '../../lib/course/runner';
   import { spotKind } from '../../lib/groups';
-  import { showTableEvents } from '../../lib/course/feel';
+  import { showTableEvents, paceAfter } from '../../lib/course/feel';
   import type { Action, PlayerView } from '@mahjong/engine';
 
   export let lesson: Lesson;
@@ -28,6 +28,8 @@
   let nope = '';
   let after = '';
   let refusals = 0;
+  /** run.paused, copied out on every move (Svelte can't see a field change inside the run) */
+  let paused = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   $: beat = lesson.beats[idx];
@@ -54,8 +56,9 @@
     if (timer) clearTimeout(timer);
     timer = null;
     view = run.view();
+    paused = run.paused;
     const b = run.current;
-    spotKind.set(b && (b.kind === 'play' || b.kind === 'watch') && b.spot != null && (run.paused || run.next() === 'you') ? b.spot : null);
+    spotKind.set(b && (b.kind === 'play' || b.kind === 'watch') && (run.paused || run.next() === 'you') ? spotOf(b.spot, view) : null);
     if (run.over) {
       // the hand ended: the result card shows; its Next goes on. A lesson that
       // stops mid-hand moves on after a moment
@@ -63,12 +66,15 @@
       return;
     }
     if (run.next() === 'puppet') {
+      // the others answer a discard at once, as bots do in a real game: so a
+      // riichi is announced the moment its tile lands, not a beat later
+      const answer = run.eng.getState().hand.sub === 'claim';
       timer = setTimeout(() => {
         if (!run) return;
         run.puppetMove();
         showTableEvents(run.lastEvents);
         pump();
-      }, PUPPET_MS);
+      }, paceAfter(answer ? 0 : PUPPET_MS));
     }
   }
 
@@ -80,7 +86,8 @@
       refusals++;
       // the taps cleared the lit tile: light it again
       const b = run.current;
-      if (b?.kind === 'play' && b.spot != null) setTimeout(() => spotKind.set(b.spot!), 0);
+      const k = b?.kind === 'play' && view ? spotOf(b.spot, view) : null;
+      if (k != null) setTimeout(() => spotKind.set(k), 0);
       return;
     }
     nope = '';
@@ -119,7 +126,7 @@
     if (!run || !view || view.phase !== 'playing') return '';
     if (nope) return nope;
     const b = run.current;
-    if (run.paused && b?.kind === 'watch') return b.say;
+    if (paused && b?.kind === 'watch') return b.say;
     if (b?.kind === 'play' && run.next() === 'you') return b.say;
     return after;
   })();
@@ -133,7 +140,7 @@
     <Coach
       text={coachText}
       tone={nope ? 'nope' : 'say'}
-      onNext={run?.paused ? resume : null}
+      onNext={paused ? resume : null}
     />
   {/if}
   <button class="leave" on:click={onClose} aria-label="back to the lessons">×</button>

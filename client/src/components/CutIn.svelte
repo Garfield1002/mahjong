@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cutin } from '../lib/fx';
+  // fetch the paper now: a first riichi mustn't sweep across bare, waiting for it
+  if (typeof Image !== 'undefined') for (const f of ['torn.svg', 'torn-mine.svg']) new Image().src = `/art/${f}`;
 </script>
 
 {#if $cutin}

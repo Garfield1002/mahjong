@@ -17,9 +17,18 @@ const CALL: Record<string, [string, string]> = {
 };
 const SIDES = ['you', 'right', 'top', 'left'] as const;
 
+/** the riichi banner's run (fx.ts): the table waits it out before moving on */
+const CUTIN_MS = 1700;
+let quietUntil = 0;
+/** how long the next automatic move should wait, at least `ms` */
+export function paceAfter(ms: number): number {
+  return Math.max(ms, quietUntil - Date.now());
+}
+
 /** you are seat 0 in the course */
 export function showTableEvents(events: GameEvent[]): void {
   for (const ev of events) {
+    if (ev.type === 'riichi') quietUntil = Date.now() + CUTIN_MS;
     if (ev.type === 'discard') play('discard');
     else if (ev.type === 'riichi') showCutin(NAMES[ev.seat]!, ev.seat === 0);
     else if (ev.type === 'call') {

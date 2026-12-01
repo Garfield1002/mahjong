@@ -127,6 +127,43 @@ await page.waitForSelector('text=Learn to play');
   ok('every lesson opens and reaches its table (with the coach) or its end', opened === titles.length - 1, `${opened}/${titles.length - 1}`);
 }
 
+// the whole course, played like a beginner who follows the coach: every lesson
+// to its end, chained (a lesson's end opens the next), back to the menu with all
+// ten ticked. A "Next" the coach forgets, or a lit tile that isn't there, stalls it.
+{
+  await page.evaluate(() => localStorage.removeItem('mahjong.course'));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('ol .row').first().click();
+  const text = (sel) => page.locator(sel).first().innerText({ timeout: 50 }).catch(() => '');
+  const tap2h = async (loc) => { const el = await loc.elementHandle(); await el.click(); await page.waitForTimeout(90); await el.click(); };
+  let last = '', same = 0, offerUnderBanner = 0, done = false;
+  for (let i = 0; i < 400 && !done; i++) {
+    await page.waitForTimeout(300);
+    const coach = await text('.coach p');
+    const st = `${coach}|${await text('h2')}|${await page.locator('.area.you .slot').count()}`;
+    if (st === last) same++; else { same = 0; last = st; }
+    if (same > 25) { fails.push(`the course stalls at: ${st.slice(0, 120)}`); break; }
+    if ((await page.locator('text=Learn to play').count()) && i > 2) { done = true; break; }
+    if (await page.locator('.cutin').count() && await page.locator('button.call').count()) offerUnderBanner++;
+    if (await page.locator('.opt:not([disabled])').count()) { await page.locator('.opt').first().click(); continue; }
+    if (await page.locator('.overlay button.next').count()) { await page.click('.overlay button.next'); continue; }
+    if (await page.locator('button.next').count()) { await page.click('button.next'); continue; }
+    if (await page.locator('.coach button', { hasText: 'Next' }).count()) { await page.locator('.coach button', { hasText: 'Next' }).click(); continue; }
+    if (/press Pass/.test(coach) && await page.locator('button.call.pass').count()) { await page.click('button.call.pass'); continue; }
+    if (await page.locator('button.call:not(.pass):not(.btn)').count()) { await page.locator('button.call:not(.pass):not(.btn)').first().click(); continue; }
+    if (await page.locator('button.btn.win').count()) { await page.click('button.btn.win'); continue; }
+    if (/Riichi/.test(coach) && (await page.locator('button.btn.rii:not(.armed)').count())) { await page.click('button.btn.rii'); continue; }
+    const lit = page.locator('.hand .slot:has(.tile.spot)');
+    if (await lit.count()) { await tap2h(lit.first()); continue; }
+    // no tile lit (a choice the lesson leaves to you): try the tiles in turn
+    const n = await page.locator('.hand .slot').count();
+    if (n && same > 2) await tap2h(page.locator('.hand .slot').nth((same - 3) % n));
+  }
+  ok('the whole course plays through, lesson after lesson, back to the menu', done);
+  ok('all ten lessons are ticked', (await page.locator('.row.done').count()) === 10, String(await page.locator('.row.done').count()));
+  ok('no call offer appears under the riichi banner', offerUnderBanner === 0, String(offerUnderBanner));
+}
+
 if (errors.length) fails.push('pageerrors: ' + errors.slice(0, 3).join(' | '));
 console.log(fails.length ? 'FAIL\n - ' + fails.join('\n - ') : 'ALL PASS');
 await browser.close();

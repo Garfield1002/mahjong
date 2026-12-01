@@ -11,6 +11,8 @@ import { type Lesson, kind, discardOf, isDiscardOf } from './runner';
 
 const legal = (v: PlayerView, type: Action['type']) => v.legal.find((a) => a.type === type)!;
 const must = (type: Action['type'], nope: string) => (a: Action) => (a.type === type ? true : nope);
+/** lesson 5: the first lonely tile still in your hand (winds first) */
+const lonely = (v: PlayerView): number | undefined => [kind('4z'), kind('1z'), kind('9m')].find((k) => (v.seats[0]!.hand ?? []).some((t) => t.kind === k));
 
 export const LESSONS: Lesson[] = [
   // ---------------------------------------------------------------- 1
@@ -271,6 +273,7 @@ export const LESSONS: Lesson[] = [
       {
         kind: 'play',
         say: 'Your triplet is laid face up. Now discard: a lonely wind.',
+        spot: lonely,
         expect: (a, v) => (isDiscardOf(a, v, [kind('1z'), kind('4z'), kind('9m')]) ? true : 'That one helps your hand. Discard a lonely wind.'),
         ideal: (v) => discardOf(v, (v.seats[0]!.hand ?? []).some((t) => t.kind === kind('4z')) ? kind('4z') : kind('1z')),
       },
@@ -284,6 +287,7 @@ export const LESSONS: Lesson[] = [
       {
         kind: 'play',
         say: 'Discard your last lonely tile.',
+        spot: lonely,
         expect: (a, v) => (isDiscardOf(a, v, [kind('1z'), kind('4z'), kind('9m')]) ? true : 'Keep your runs and pair: discard the lonely tile.'),
         ideal: (v) => {
           const lone = [kind('1z'), kind('4z'), kind('9m')].find((k) => (v.seats[0]!.hand ?? []).some((t) => t.kind === k))!;
@@ -347,6 +351,7 @@ export const LESSONS: Lesson[] = [
       {
         kind: 'play',
         say: 'In riichi you throw every tile you draw. Discard the West wind you drew.',
+        spot: kind('3z'),
         expect: () => true,
         ideal: (v) => discardOf(v, kind('3z')),
       },
