@@ -165,7 +165,7 @@ function chooseBest(input: ScoreInput, ctx: Ctx): Eval | null {
     // 13-wait (juusan menmachi): the winning tile is the one that paired up
     const thirteenWait = input.concealed[input.winTile] === 2;
     const yaku: Yaku[] = [
-      { name: thirteenWait ? 'Kokushi musou juusan menmachi' : 'Kokushi musou', han: thirteenWait ? 26 : 13, yakuman: true },
+      { name: thirteenWait ? 'Kokushi musou juusan menmachi' : 'Kokushi musou', han: thirteenWait && input.doubleYakuman ? 26 : 13, yakuman: true },
     ];
     // kokushi can also be a first-draw win
     if (input.tenhou) yaku.push({ name: 'Tenhou', han: 13, yakuman: true });
@@ -593,7 +593,7 @@ function detectYakuman(
   // suushii
   const windTriplets = triplets.filter((p) => isWind(p.tile)).length;
   const windPair = parts.some((p) => p.type === 'pair' && isWind(p.tile));
-  if (windTriplets === 4) out.push({ name: 'Daisuushii', han: 26, yakuman: true });
+  if (windTriplets === 4) out.push({ name: 'Daisuushii', han: input.doubleYakuman ? 26 : 13, yakuman: true });
   else if (windTriplets === 3 && windPair) out.push({ name: 'Shousuushii', han: 13, yakuman: true });
 
   // tsuuiisou (all honors)
@@ -611,7 +611,7 @@ function detectYakuman(
   // suuankou (tanki wait = double)
   if (ctx.menzen && countAnkou(parts, input, winIndex, shape) === 4) {
     const tanki = parts[winIndex]?.type === 'pair' && shape === 'tanki';
-    out.push({ name: tanki ? 'Suuankou tanki' : 'Suuankou', han: tanki ? 26 : 13, yakuman: true });
+    out.push({ name: tanki ? 'Suuankou tanki' : 'Suuankou', han: tanki && input.doubleYakuman ? 26 : 13, yakuman: true });
   }
   // suukantsu
   if (parts.filter((p) => p.type === 'kantsu').length === 4) {
@@ -620,7 +620,7 @@ function detectYakuman(
   // chuuren poutou (concealed chinitsu nine-gates; pure 9-wait = double)
   if (ctx.menzen && input.melds.length === 0 && isChuuren(ctx.fullCounts)) {
     const pure = isPureChuuren(ctx.fullCounts, input.winTile);
-    out.push({ name: pure ? 'Junsei chuuren poutou' : 'Chuuren poutou', han: pure ? 26 : 13, yakuman: true });
+    out.push({ name: pure ? 'Junsei chuuren poutou' : 'Chuuren poutou', han: pure && input.doubleYakuman ? 26 : 13, yakuman: true });
   }
 
   return out;

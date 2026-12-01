@@ -233,9 +233,11 @@ describe('yakuman found by the reference-engine review', () => {
   });
   it('kokushi on the first draw is also tenhou', () => {
     const r = sc('19m19p19s12345677z', 33, { tenhou: true, seatWind: 27 });
-    // all 13 singles before the draw: the 13-sided wait (double) + tenhou
+    // all 13 singles before the draw: the 13-sided wait + tenhou (Tenhou: one
+    // yakuman each, so two; with double yakuman on, three)
     expect(r.yaku.map((y) => y.name)).toEqual(expect.arrayContaining(['Kokushi musou juusan menmachi', 'Tenhou']));
-    expect(r.yakuman).toBe(3);
+    expect(r.yakuman).toBe(2);
+    expect(sc('19m19p19s12345677z', 33, { tenhou: true, seatWind: 27, doubleYakuman: true }).yakuman).toBe(3);
   });
 });
 

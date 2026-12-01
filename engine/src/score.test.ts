@@ -221,9 +221,11 @@ describe('scoreHand', () => {
     expect(r.points).toBe(64000);
   });
 
-  it('scores kokushi 13-wait as a double yakuman', () => {
+  it('kokushi 13-wait: double only where the rule says so (Tenhou: single)', () => {
+    expect(scoreHand({ ...base, concealed: counts('119m 19p 19s 1234567z'), winTile: kindOf('m', 1), winType: 'ron' } as ScoreInput).yakuman).toBe(1);
     const r = scoreHand({
       ...base,
+      doubleYakuman: true,
       concealed: counts('119m 19p 19s 1234567z'),
       winTile: kindOf('m', 1), // the tile that paired up -> 13-sided wait
       winType: 'ron',
@@ -232,9 +234,11 @@ describe('scoreHand', () => {
     expect(names(r)).toContain('Kokushi musou juusan menmachi');
   });
 
-  it('scores suuankou tanki as a double yakuman', () => {
+  it('suuankou tanki: double only where the rule says so (Tenhou: single, as its logs pay 32000)', () => {
+    expect(scoreHand({ ...base, concealed: counts('111m 333m 555p 777s 99m'), winTile: kindOf('m', 9), winType: 'tsumo' } as ScoreInput).yakuman).toBe(1);
     const r = scoreHand({
       ...base,
+      doubleYakuman: true,
       concealed: counts('111m 333m 555p 777s 99m'),
       winTile: kindOf('m', 9), // completes the pair -> tanki
       winType: 'tsumo',
@@ -243,9 +247,11 @@ describe('scoreHand', () => {
     expect(names(r)).toContain('Suuankou tanki');
   });
 
-  it('scores pure nine gates (junsei chuuren) as a double yakuman', () => {
+  it('junsei chuuren: double only where the rule says so (Tenhou: single)', () => {
+    expect(scoreHand({ ...base, concealed: counts('11123456789995m'), winTile: kindOf('m', 5), winType: 'tsumo' } as ScoreInput).yakuman).toBe(1);
     const r = scoreHand({
       ...base,
+      doubleYakuman: true,
       concealed: counts('11123456789995m'),
       winTile: kindOf('m', 5),
       winType: 'tsumo',

@@ -7,10 +7,10 @@
  *   npm run corpus -- logs --engine     # also replay each game through the engine
  *        [--aka N] [--tonpuu|--hanchan] # rules (default: inferred from each log)
  *
- * Download the real dataset (CC BY 4.0, Houou room) from
- *   https://github.com/NikkeTryHard/tenhou-to-mjai/releases
- * and point this at the extracted .mjai.jsonl files. Only derived test
- * fixtures are committed; raw logs are gitignored and never redistributed.
+ * Real Houou-room logs in mjai form: https://huggingface.co/datasets/nikketryhard/tenhou-houou-mjai
+ * (one tar per year of zstd-compressed .mjai.json files). They are third-party
+ * records from Tenhou.net: download them yourself; nothing from them is
+ * committed or redistributed here.
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -26,7 +26,7 @@ function collectFiles(path: string): string[] {
   if (s.isFile()) return [path];
   const out: string[] = [];
   for (const name of readdirSync(path)) {
-    if (name.endsWith('.jsonl') || name.endsWith('.mjai')) out.push(join(path, name));
+    if (name.endsWith('.jsonl') || name.endsWith('.mjai') || name.endsWith('.mjai.json')) out.push(join(path, name));
   }
   return out.sort();
 }
@@ -70,6 +70,7 @@ function main(): void {
   }
 
   let games = 0;
+  let replayErrors = 0;
   let horas = 0;
   let fuHanChecked = 0;
   let fuHanMatch = 0;
@@ -82,12 +83,12 @@ function main(): void {
     const text = readFileSync(file, 'utf8');
     for (const game of parseGames(text)) {
       games++;
-      let checks: HoraCheck[];
+      let checks: HoraCheck[] = [];
       try {
         checks = replayGame(game);
       } catch (e) {
-        console.error(`replay error in ${file}: ${(e as Error).message}`);
-        continue;
+        replayErrors++;
+        if (replayErrors <= maxDetails) console.error(`replay error in ${file}: ${(e as Error).message}`);
       }
       if (throughEngine) {
         try {
@@ -144,7 +145,10 @@ function main(): void {
     }
   }
 
+  if (replayErrors) console.log(`scorer replay errors: ${replayErrors} game(s)`);
   const ok =
+    replayErrors === 0 &&
+    horas + engHands > 0 && // nothing checked is not "all agree"
     (fuHanChecked === 0 || fuHanMatch === fuHanChecked) &&
     (pointsChecked === 0 || pointsMatch === pointsChecked) &&
     (!throughEngine || (engOk === engHands && engBad.length === 0));

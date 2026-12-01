@@ -59,6 +59,12 @@ interface KyokuState {
   pendingRinshan: number | null; // actor who just kan'd
   firstGoAround: boolean; // no calls/discards affecting tenhou/chiihou
   turnDiscards: number; // total discards so far (for double riichi)
+  /** the last tile drawn / the last tile out (discard or added kan): libriichi-style
+   *  hora events don't name the winning tile, so it's taken from these */
+  lastDraw: string;
+  lastOut: string;
+  /** the last move was an added (or, for kokushi, closed) kan: a ron now is chankan */
+  robbable: boolean;
 }
 
 function newKyoku(ev: Extract<MjaiEvent, { type: 'start_kyoku' }> & Record<string, any>): KyokuState {
@@ -66,6 +72,9 @@ function newKyoku(ev: Extract<MjaiEvent, { type: 'start_kyoku' }> & Record<strin
     h.map((p) => ({ kind: tileKind(p), red: tileRed(p) })),
   );
   return {
+    lastDraw: '',
+    lastOut: '',
+    robbable: false,
     label: `${ev.bakaze}${ev.kyoku}-${ev.honba}`,
     bakaze: windKind(ev.bakaze),
     oya: ev.oya,
@@ -115,18 +124,21 @@ export function replayGame(events: MjaiEvent[]): HoraCheck[] {
       case 'tsumo': {
         if (!st) break;
         const a = ev.actor as number;
+        st.lastDraw = ev.pai;
+        st.robbable = false;
         st.hands[a]!.push({ kind: tileKind(ev.pai), red: tileRed(ev.pai) });
-        if (st.pendingRinshan === a) {
-          // rinshan draw: does not consume a fresh live tile beyond the kan swap
-        } else {
-          st.liveRemaining--;
-        }
+        // every draw shortens the live wall — a kan's replacement draw too: the
+        // dead wall is topped back up from the live wall's end (so haitei and
+        // houtei come one tile sooner per kan)
+        st.liveRemaining--;
         break;
       }
 
       case 'dahai': {
         if (!st) break;
         const a = ev.actor as number;
+        st.lastOut = ev.pai;
+        st.robbable = false;
         removeTile(st.hands[a]!, tileKind(ev.pai), tileRed(ev.pai));
         st.discards[a]!.push(tileKind(ev.pai));
         st.turnDiscards++;
@@ -183,6 +195,9 @@ export function replayGame(events: MjaiEvent[]): HoraCheck[] {
 
       case 'ankan':
       case 'kakan': {
+        if (st) st.robbable = true;
+        if (st && ev.type === 'kakan') st.lastOut = ev.pai;
+        if (st && ev.type === 'ankan') st.lastOut = (ev.consumed as string[])[0]!;
         if (!st) break;
         const a = ev.actor as number;
         const consumed: string[] = ev.consumed ?? [];
@@ -198,9 +213,13 @@ export function replayGame(events: MjaiEvent[]): HoraCheck[] {
           if (pon) {
             pon.type = 'minkan';
             pon.tiles = [kind, kind, kind, kind];
+            // the added tile may be the red five: it counts as aka like the rest
+            if (ev.pai && tileRed(ev.pai)) pon.aka = (pon.aka ?? 0) + 1;
           }
         }
         clearIppatsu(st);
+        // any kan ends the first uninterrupted go-around (no double riichi after it)
+        st.firstGoAround = false;
         st.pendingRinshan = a;
         break;
       }
@@ -211,7 +230,9 @@ export function replayGame(events: MjaiEvent[]): HoraCheck[] {
 
       case 'hora': {
         if (!st) break;
-        checks.push(buildCheck(st, ev as Hora));
+        // no winning tile in the event (libriichi logs): the draw for tsumo, the tile out for ron
+        const pai = ev.pai ?? (ev.actor === ev.target ? st.lastDraw : st.lastOut);
+        checks.push(buildCheck(st, { ...ev, pai } as Hora));
         // double ron: honba and riichi sticks go only to the first winner listed
         // (the one nearest the discarder)
         st.honba = 0;
@@ -241,9 +262,11 @@ function buildCheck(st: KyokuState, ev: Hora): HoraCheck {
     if (tileRed(ev.pai)) aka++;
   }
 
-  const haitei = winType === 'tsumo' && st.liveRemaining === 0;
-  const houtei = winType === 'ron' && st.liveRemaining === 0;
   const rinshan = winType === 'tsumo' && st.pendingRinshan === actor;
+  // a kan's replacement draw is never haitei, even when it empties the live wall
+  const haitei = winType === 'tsumo' && st.liveRemaining === 0 && !rinshan;
+  const chankan = winType === 'ron' && st.robbable;
+  const houtei = winType === 'ron' && st.liveRemaining === 0 && !chankan;
 
   const input: ScoreInput = {
     concealed: countsOf(concealedKinds),
@@ -254,7 +277,7 @@ function buildCheck(st: KyokuState, ev: Hora): HoraCheck {
     roundWind: st.bakaze,
     seatWind: seatWindOf(actor, st.oya),
     doraIndicators: st.doraIndicators,
-    uraIndicators: (ev.uradora_markers ?? []).map(tileKind),
+    uraIndicators: (ev.uradora_markers ?? (ev as { ura_markers?: string[] }).ura_markers ?? []).map(tileKind),
     aka,
     riichi: st.riichi[actor] && !st.doubleRiichi[actor],
     doubleRiichi: st.doubleRiichi[actor],
@@ -262,6 +285,7 @@ function buildCheck(st: KyokuState, ev: Hora): HoraCheck {
     haitei,
     houtei,
     rinshan,
+    chankan,
     honba: st.honba,
     riichiSticks: st.kyotaku,
     kuitan: true,

@@ -56,26 +56,30 @@ function scriptOf(seg: Ev[]) {
 /**
  * The rules a log was played under, as far as the log shows. Red fives: the
  * most copies of one red five dealt or drawn in a single hand (each physical
- * tile enters play once per hand), so 0 when none ever shows. Length: East-only
- * when no hand was played past East. (A tonpuusen that ran into South reads as
- * a hanchan, which replays it the same: the two differ only in when the match
- * ends, and the replay stops where the log does.)
+ * tile enters play once per hand), so 0 when none ever shows; `aka_flag` in
+ * start_game wins when present. Length: always hanchan (see below).
  */
 export function inferRules(events: MjaiEvent[]): Partial<RuleConfig> {
   let aka = 0;
   let count: Record<string, number> = {};
-  let pastEast = false;
+  let akaFlag: boolean | undefined;
   const add = (t: unknown) => {
     if (typeof t === 'string' && t.endsWith('r')) aka = Math.max(aka, Math.min(2, (count[t] = (count[t] ?? 0) + 1)));
   };
   for (const e of events as Ev[]) {
+    if (e.type === 'start_game' && typeof e.aka_flag === 'boolean') akaFlag = e.aka_flag;
     if (e.type === 'start_kyoku') {
       count = {};
-      if (e.bakaze !== 'E') pastEast = true;
       for (const h of e.tehais as string[][]) h.forEach(add);
     } else if (e.type === 'tsumo') add(e.pai);
   }
-  return { aka, length: pastEast ? 'hanchan' : 'tonpuusen' };
+  // aka_flag (libriichi/Tenhou converters): red fives on = one per suit, as on Tenhou
+  if (akaFlag !== undefined) aka = akaFlag ? Math.max(1, aka) : 0;
+  // Length is always replayed as a hanchan: the two differ only in when the
+  // match ends, and the replay stops where the log does — while guessing
+  // "East-only" from a log that ends in East goes wrong on truncated logs
+  // (real archives have them).
+  return { aka, length: 'hanchan' };
 }
 
 export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConfig> = inferRules(events)): HandReplay[] {
@@ -148,8 +152,12 @@ export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConf
       try {
         // a move by the next player means everyone passed the open claim
         if (['tsumo', 'dahai', 'ankan', 'kakan'].includes(e.type) && st().phase === 'playing' && st().hand.sub === 'claim') passAll();
+        // (a dahai is checked after it is applied: an open kan's dora turns over
+        // with that discard and the log shows it just before)
         if (e.type === 'dora') logDora++;
-        else if (['tsumo', 'dahai', 'chi', 'pon', 'daiminkan', 'ankan', 'kakan', 'end_kyoku'].includes(e.type) && engDora !== logDora) {
+        // (nor a kan: a closed kan turns over an earlier open kan's dora, which the
+        // log may show just before it — the replacement draw right after is checked)
+        else if (['tsumo', 'chi', 'pon', 'daiminkan', 'end_kyoku'].includes(e.type) && engDora !== logDora) {
           notes.push(`${e.type} #${i}: the engine has revealed ${engDora} kan dora, the log ${logDora}`);
           failed = true;
           break;
@@ -172,6 +180,10 @@ export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConf
             const a: Action = { type: 'discard', seat: e.actor, tileId: tileId(e.actor, e.pai, e.tsumogiri as boolean | undefined), ...(riichiNext[e.actor] ? { riichi: true } : {}) };
             riichiNext[e.actor] = false;
             apply(a);
+            if (engDora !== logDora) {
+              notes.push(`dahai #${i}: the engine has revealed ${engDora} kan dora, the log ${logDora}`);
+              failed = true;
+            }
             break;
           }
           case 'chi':
@@ -211,7 +223,12 @@ export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConf
             const kyuushu = st().phase === 'playing' && st().hand.sub === 'action' && eng.legalActions(st().hand.turn).some((a) => a.type === 'kyuushu');
             if (e.reason === 'kyushukyuhai' || (kyuushu && !e.reason)) apply({ type: 'kyuushu', seat: st().hand.turn });
             // a triple ron: everyone who could ron did
-            else if ((e.reason === 'sanchaho' || e.reason === 'ron3') && st().hand.sub === 'claim') {
+            else if (
+              st().phase === 'playing' && st().hand.sub === 'claim' &&
+              (e.reason === 'sanchaho' || e.reason === 'ron3' ||
+                // no reason given (libriichi): three seats could ron this tile
+                (!e.reason && eng.pendingClaimants().filter((p) => eng.legalActions(p).some((a) => a.type === 'ron')).length >= 3))
+            ) {
               for (const s of eng.pendingClaimants()) {
                 apply(eng.legalActions(s).some((a) => a.type === 'ron') ? { type: 'ron', seat: s } : { type: 'pass', seat: s });
               }

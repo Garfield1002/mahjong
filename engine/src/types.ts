@@ -80,6 +80,9 @@ export interface ScoreInput {
 
   /** rules */
   kuitan?: boolean; // open tanyao allowed (default true, Tenhou toggle)
+  /** the special waits (kokushi 13-wait, suuankou tanki, junsei chuuren) and daisuushii
+   *  count double. Off on Tenhou (one yakuman each; separate yakuman still add up). */
+  doubleYakuman?: boolean;
 }
 
 export interface ScoreResult {

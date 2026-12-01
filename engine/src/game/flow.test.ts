@@ -362,19 +362,19 @@ run('replay rejects illegal logs?', () => {
   check('GameEngine.replay validates actions', r.startsWith('rejected') && r2.startsWith('rejected'), `${r} / ${r2}`);
 });
 
-run('karaten through a kan: a wait held in your own closed kan is noten', () => {
-  // ankan 2222m, then 13m 456p 789p 55s: the only wait, 2m, is all in the kan
+run('a wait whose tiles are all in your own kan is still tenpai (as Tenhou logs show)', () => {
+  // ankan 2222m, then 13m 456p 789p 55s: the only wait, 2m, is all in the kan.
+  // Tenhou counts this as tenpai at the draw (seen in real Houou logs); only a
+  // wait held 4 times in the concealed hand is karaten.
   const e = game(['2222m13m456p789p5s', '13579s1789p1z2z3z4z', '468m468s3p6p6z6z7z7z9m', '2468p2468s5z5z1z1s9m'], '5s', { rinshan: '9s' });
   e.apply({ type: 'ankan', seat: 0, kind: kindOf('2m') });
-  check('no riichi on it', !legal(e, 0).some((a: any) => a.riichi));
   const w: any = e;
   w.wall.drawPos = w.wall.liveEnd; // straight to the exhaustive draw
   e.apply({ type: 'discard', seat: 0, tileId: e.state.hand.drawn!.id });
   passAll(e);
   const r = lr(e);
-  check('noten at the draw', r?.type === 'draw' && !(r.tenpai ?? []).includes(0), `${r?.type} ${r?.tenpai}`);
+  check('tenpai at the draw', r?.type === 'draw' && (r.tenpai ?? []).includes(0), `${r?.type} ${r?.tenpai}`);
 });
-
 run('red five: a pon or chi may use the red five or keep it', () => {
   const five = kindOf('5m');
   const mk = () => {

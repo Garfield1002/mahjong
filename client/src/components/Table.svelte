@@ -13,6 +13,7 @@
   import MatArt from './MatArt.svelte';
   import SeatClock from './SeatClock.svelte';
   import { clocks, away, history, lobby } from '../lib/net';
+  import { stats, summary } from '../lib/stats';
   import { shake, haptic, countUp } from '../lib/fx';
   import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
@@ -302,6 +303,20 @@
                 {@const total = ($lobby.session.totals[st.seat] ?? 0) + st.finalPoints}
                 <span class="sv"><b>{seatOf(st.seat).name}</b> <i class:neg={total < 0}>{total > 0 ? '+' : ''}{Math.round(total * 10) / 10}</i></span>
               {/each}
+            </div>
+          {/if}
+          {#if !review && $stats.games}
+            {@const sm = summary($stats)}
+            <!-- your record on this device, this game included -->
+            <div class="session record" aria-label="your record">
+              <span class="slabel">Your record · {$stats.games} game{$stats.games === 1 ? '' : 's'}</span>
+              <span class="sv">avg place <i>{sm.avgPlace.toFixed(2)}</i></span>
+              <span class="sv">1st <i>{$stats.places[0]}</i></span>
+              <span class="sv">win <i>{Math.round(sm.winRate * 100)}%</i></span>
+              <span class="sv">deal-in <i class="neg">{Math.round(sm.dealInRate * 100)}%</i></span>
+              {#if $stats.best}
+                <span class="sv">best <i>{$stats.best.yakuman ? 'yakuman' : $stats.best.limit || `${$stats.best.han}·${$stats.best.fu}`} {$stats.best.points.toLocaleString()}</i></span>
+              {/if}
             </div>
           {/if}
           {#if $history.length}

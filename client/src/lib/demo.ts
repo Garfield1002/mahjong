@@ -19,6 +19,7 @@ export const demoLobby: LobbyState = {
     uma: [20, 10, -10, -20],
     length: 'hanchan',
     tobi: true,
+    doubleYakuman: false,
   },
 };
 

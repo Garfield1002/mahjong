@@ -201,12 +201,10 @@ export class GameEngine {
     before[kind]!--; // the hand as it stood when riichi was declared
     const after = before.slice();
     after[kind] = 0; // the four go into the kan
-    const own = this.meldCounts(seat);
     const waits = (c: number[], m: number) => {
       const out: number[] = [];
       for (let k = 0; k < 34; k++) {
-        // after the kan its four tiles are in a meld: count them as held
-        if (c[k]! + own[k]! + (m > melds && k === kind ? 4 : 0) >= 4) continue;
+        if (c[k]! >= 4) continue;
         c[k]!++;
         if (isAgari(c, m)) out.push(k);
         c[k]!--;
@@ -226,13 +224,6 @@ export class GameEngine {
     return Math.min(n, reds) > Math.max(0, n - plain); // most reds usable > fewest reds forced
   }
 
-  /** how many of each kind sit in `seat`'s melds (for karaten: waits on tiles you hold yourself) */
-  private meldCounts(seat: number): number[] {
-    const c = new Array<number>(34).fill(0);
-    for (const m of this.state.hand.melds[seat]!) for (const k of m.tiles) c[k]!++;
-    return c;
-  }
-
   /** the kinds `seat` could discard with a riichi declaration (same test as canDeclareRiichi, once per kind) */
   private riichiDiscardKinds(seat: number): Set<number> {
     const s = this.state;
@@ -247,7 +238,7 @@ export class GameEngine {
     for (let k = 0; k < 34; k++) {
       if (!counts[k]) continue;
       counts[k]!--;
-      if (isTenpai(counts, melds, this.meldCounts(seat))) out.add(k);
+      if (isTenpai(counts, melds)) out.add(k);
       counts[k]!++;
     }
     return out;
@@ -264,7 +255,7 @@ export class GameEngine {
     const tile = h.hands[seat]!.find((t) => t.id === tileId);
     if (!tile) return false;
     counts[tile.kind]!--;
-    return isTenpai(counts, h.melds[seat]!.length, this.meldCounts(seat)); // karaten can't riichi
+    return isTenpai(counts, h.melds[seat]!.length); // karaten can't riichi
   }
 
   // ---- public API ----
@@ -517,12 +508,14 @@ export class GameEngine {
     h.lastDiscard = { seat, tile };
     this.pendingRiichi = declareRiichi ? seat : null;
 
-    const events: GameEvent[] = [{ type: 'discard', seat, tile, riichi: declareRiichi }];
-    // an open/added kan's dora turns over now, with the kan-caller's discard
+    // an open/added kan's dora turns over now, as the kan-caller discards: Tenhou
+    // (and its logs) show it just before the discard, and a ron on it counts it
+    const events: GameEvent[] = [];
     if (h.pendingKanDora) {
       h.pendingKanDora = false;
       for (const ind of this.wall.revealKanDora()) events.push({ type: 'dora', indicator: ind });
     }
+    events.push({ type: 'discard', seat, tile, riichi: declareRiichi });
 
     // open claims
     const eligible = this.claimants(seat, tile.kind);
@@ -1070,6 +1063,7 @@ export class GameEngine {
       honba: s.honba,
       riichiSticks: s.riichiSticks,
       kuitan: s.rules.kuitan,
+      doubleYakuman: s.rules.doubleYakuman,
       ...override,
     };
     return scoreHand(input);
@@ -1083,7 +1077,9 @@ export class GameEngine {
     const tenpai: number[] = [];
     for (const seat of SEATS) {
       const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
-      if (isTenpai(counts, h.melds[seat]!.length, this.meldCounts(seat))) tenpai.push(seat); // karaten is noten
+      // karaten (all four of the wait in your own concealed hand) is noten; a wait
+      // whose tiles sit in your own kan still counts, as Tenhou's logs show
+      if (isTenpai(counts, h.melds[seat]!.length)) tenpai.push(seat);
     }
     const deltas = SEATS.map(() => 0);
     // nagashi mangan: every discard a terminal or honor, none of them called.

@@ -24,7 +24,8 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 - Turn clock (5 s free per decision + 20 s bank per hand, or a relaxed 3× for
   teaching); a seat that keeps timing out or drops is played by a bot until its
   player taps *I'm back*. Reloading drops you straight back into your seat.
-- *Play again* keeps the table and seats and shows a running session total.
+- *Play again* keeps the table and seats and shows a running session total; your own
+  record (games, average place, win and deal-in rates, best hand) is kept on your device.
 - Lost your phone mid-game? Open the link anywhere with the same name and take your
   seat back from the bot; a friend arriving late can take over a bot's seat.
 - **Replay** any finished game in the app: move by move or hand by hand, from
@@ -56,7 +57,8 @@ red fives (0–2 per suit), open tanyao (toggle), busting on, no kiriage mangan.
 Implemented and tested (`engine/src/game/rules.test.ts`, `engine/src/game/flow.test.ts`
 on scripted walls, `engine/src/score.test.ts`). The scorer also matched the Python
 `mahjong` package (Tenhou options) on 150 000 random and rare-yakuman hands.
-- every yaku and yakuman, fu, limits, kazoe; double yakuman for the special waits;
+- every yaku and yakuman, fu, limits, kazoe; separate yakuman add up, special waits
+  count once (Tenhou; `doubleYakuman` rule to double them);
   seven-pairs yakuman (tsuuiisou, tenhou/chiihou)
 - tenhou/chiihou only on a seat's first uninterrupted draw; haitei/houtei (not on a
   kan draw); rinshan; chankan — and kokushi robbing a closed kan
@@ -140,20 +142,39 @@ npm run test:replay       # the replay viewer on a finished game
 Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),
 `npx tsx tools/bench-input.mjs` (tap/drag latency at 4x CPU throttle; `BROWSER=firefox`).
 
-### Validating against real games
+### Validated against real games
 
-`npm run corpus -- path/to/logs` replays any directory of mjai logs and compares
-han, fu and points for every win. Add `--engine` to also replay every game move by
-move through the game engine — walls rebuilt from the log, every move checked
-against `legalActions()`, starting scores, riichi sticks and the timing of every kan
-dora checked, every hand's point changes compared. Rules (red fives, East-only) are
-inferred from each log; override with `--aka N`, `--tonpuu`, `--hanchan`. Logs
-without `tsumogiri` flags or abort reasons (libriichi style) are handled. Real
-Tenhou logs are not bundled (and must not be scraped); convert ones you obtain
-yourself with an mjai converter. Every game
-this project exports round-trips through both checks
-(`corpus/src/export.test.ts`): in testing, 30 bot games — 258 wins, 332 hands —
-agreed 100%.
+`npm run corpus -- path/to/logs` checks mjai logs two independent ways:
+- it re-scores every win;
+- with `--engine` (the default for `npm run corpus`), it replays every game move
+  by move through the engine. Walls are rebuilt from the log, every move is
+  checked against `legalActions()`, and the starting scores, riichi sticks,
+  kan-dora timing and each hand's point changes are compared.
+
+Rules are inferred per log: red fives from `aka_flag` or the tiles; length is
+replayed as a hanchan. Override with `--aka N`, `--tonpuu` or `--hanchan`.
+Logs in libriichi style are handled: no winning tile on `hora`, no reason on
+`ryukyoku`, no `tsumogiri` flags.
+
+**Results on 12,188 Tenhou Houou-room games (the 2026 shard of
+[tenhou-houou-mjai](https://huggingface.co/datasets/nikketryhard/tenhou-houou-mjai)):**
+- The engine replayed all **129,179 hands identically: 100%**. Every logged move
+  was legal for it, and every hand ended with the same point changes.
+- The independent re-scorer agreed on all **109,592 wins: 100%**.
+
+The real logs turned up rules the engine had wrong, all fixed now:
+- the special-wait yakuman count once on Tenhou, not double;
+- a wait whose four tiles sit in your own kan still counts as tenpai;
+- an open kan's dora is logged just before the kan-caller's discard;
+- triple-ron and nine-terminal draws come without a reason;
+- truncated logs exist, so a log ending in East doesn't make a game East-only.
+
+The re-scorer had its own bugs, also fixed: each kan shortens the live wall,
+chankan, a red five added to a kan.
+
+The logs are third-party records from Tenhou.net, so they are neither bundled
+nor redistributed here (and tenhou.net must not be scraped). Download a shard
+yourself and point the tool at it.
 
 ## Deploy
 

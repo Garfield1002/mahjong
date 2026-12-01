@@ -2,6 +2,7 @@
 
 import { get, writable } from 'svelte/store';
 import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, ClosedMsg } from '@mahjong/shared';
+import { recordGame } from './stats';
 import { showCutin } from './fx';
 import { play } from './sound';
 
@@ -202,6 +203,11 @@ function handle(m: ServerMsg): void {
       if (m.history) history.set(m.history);
       soundsFor(get(view), m.view);
       view.set(m.view);
+      // a finished game goes into your record on this device (once: the id is
+      // this table and how many games it played before this one)
+      if (m.view.phase === 'game_end' && m.view.standings && m.history?.length) {
+        recordGame(`${table}:${get(lobby)?.session?.games ?? 0}`, m.view.you, m.view.standings, m.history);
+      }
       break;
     }
     case 'event':

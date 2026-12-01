@@ -16,6 +16,9 @@ export interface RuleConfig {
   length: 'tonpuusen' | 'hanchan';
   /** end the game immediately when anyone goes below 0 */
   tobi: boolean;
+  /** special-wait yakuman (kokushi 13-wait, suuankou tanki, junsei chuuren) and daisuushii
+   *  count double; Tenhou: no */
+  doubleYakuman: boolean;
 }
 
 export const DEFAULT_RULES: RuleConfig = {
@@ -26,6 +29,7 @@ export const DEFAULT_RULES: RuleConfig = {
   uma: [20, 10, -10, -20],
   length: 'hanchan',
   tobi: true,
+  doubleYakuman: false,
 };
 
 export interface Discard {

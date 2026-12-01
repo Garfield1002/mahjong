@@ -34,6 +34,13 @@ await page.goto(`http://localhost:${server.address().port}/#${id}`);
 
 await page.waitForSelector('.replaybtn', { timeout: 8000 });
 ok('the final standings offer a replay', true);
+// your record on this device: shown, and counted once however often the end is seen
+ok('your record shows on the standings', (await page.locator('.record').count()) === 1);
+const games = () => page.evaluate(() => JSON.parse(localStorage.getItem('mahjong.stats') ?? '{}').games);
+ok('the game is in your record', (await games()) === 1, String(await games()));
+await page.reload();
+await page.waitForSelector('.replaybtn', { timeout: 8000 });
+ok('a reload does not count it again', (await games()) === 1, String(await games()));
 await page.click('.replaybtn');
 await page.waitForSelector('.rctl', { timeout: 8000 });
 const pos = async () => (await page.locator('.rctl .pos').innerText()).replace(/\s/g, '');
