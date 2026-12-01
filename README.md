@@ -160,20 +160,27 @@ replayed as a hanchan. Override with `--aka N`, `--tonpuu` or `--hanchan`.
 Logs in libriichi style are handled: no winning tile on `hora`, no reason on
 `ryukyoku`, no `tsumogiri` flags.
 
-**Results on 12,188 Tenhou Houou-room games (the 2026 shard of
-[tenhou-houou-mjai](https://huggingface.co/datasets/nikketryhard/tenhou-houou-mjai)):**
-- The engine replayed all **129,179 hands identically: 100%**. Every logged move
-  was legal for it, and every hand ended with the same point changes.
-- The engine also ended all **12,188 matches** exactly where the logs end.
-- The re-scorer's points agreed on all **109,592 wins: 100%**.
+**Results on real Tenhou Houou-room games** (from
+[tenhou-houou-mjai](https://huggingface.co/datasets/nikketryhard/tenhou-houou-mjai)):
+
+| | games | hands replayed identically | matches ending as logged | wins, points agree |
+|---|---|---|---|---|
+| 2026 shard (all) | 12,188 | 129,179 / 129,179 | 12,188 / 12,188 | 109,592 / 109,592 |
+| 2025 shard (random 20,000) | 20,000 | 211,451 / 211,451 | 20,000 / 20,000 | 179,765 / 179,765 |
+
+"Replayed identically" means:
+- every logged move was legal for the engine;
+- the same tiles were drawn;
+- kan dora turned over at the same moment;
+- every hand ended with the same point changes.
 
 Yaku, han and fu are checked separately, against the Python
 [`mahjong`](https://pypi.org/project/mahjong/) package with Tenhou settings:
 `tools/oracle/`. All 60,000 generated hands (weighted toward yakuman, kans and rare
 yaku) agree.
 
-**Not covered by real games:** in these 12,188 games, a few rules never or barely
-came up:
+**Not covered by real games:** in the 2026 shard (12,188 games), a few rules never
+or barely came up:
 - pao, with its split and tsumo paths (one case, which didn't exercise either);
 - the four-riichi abort and kokushi robbing a closed kan (no cases);
 - the four-kan abort (about four cases).
@@ -191,7 +198,7 @@ The real logs turned up rules the engine had wrong, all fixed now:
 - truncated logs exist, so a log ending in East doesn't make a game East-only.
 
 The re-scorer had its own bugs, also fixed: each kan shortens the live wall,
-chankan, a red five added to a kan.
+chankan, a red five added to a kan, chiihou.
 
 The logs are third-party records from Tenhou.net, so they are neither bundled
 nor redistributed here (and tenhou.net must not be scraped). Download a shard

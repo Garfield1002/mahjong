@@ -266,6 +266,8 @@ function buildCheck(st: KyokuState, ev: Hora): HoraCheck {
   // a kan's replacement draw is never haitei, even when it empties the live wall
   const haitei = winType === 'tsumo' && st.liveRemaining === 0 && !rinshan;
   const chankan = winType === 'ron' && st.robbable;
+  // a win on your very first draw, before any call or kan: tenhou (dealer) / chiihou
+  const firstDraw = winType === 'tsumo' && st.firstGoAround && st.discards[actor]!.length === 0;
   const houtei = winType === 'ron' && st.liveRemaining === 0 && !chankan;
 
   const input: ScoreInput = {
@@ -286,6 +288,8 @@ function buildCheck(st: KyokuState, ev: Hora): HoraCheck {
     houtei,
     rinshan,
     chankan,
+    tenhou: firstDraw && actor === st.oya,
+    chiihou: firstDraw && actor !== st.oya,
     honba: st.honba,
     riichiSticks: st.kyotaku,
     kuitan: true,
