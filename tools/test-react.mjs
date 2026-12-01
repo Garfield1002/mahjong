@@ -58,14 +58,14 @@ async function flick(page, dx, dy) {
   await page.mouse.up();
 }
 
-// 1. a flick up from Ann: a clap on her screen at once, and on Ben's by Ann's plate
+// 1. a flick up from Ann: a love on her screen at once, and on Ben's by Ann's plate
 await flick(a, 0, -90);
-if (!(await waitStamp(a, 'clap', 500))) fails.push('flick up: no clap on the sender\'s own screen');
-if (!(await waitStamp(b, 'clap'))) fails.push('flick up: Ben never saw Ann\'s clap');
+if (!(await waitStamp(a, 'love', 500))) fails.push('flick up: no love on the sender\'s own screen');
+if (!(await waitStamp(b, 'love'))) fails.push('flick up: Ben never saw Ann\'s love');
 else {
   // Ann sits across or beside Ben: the stamp must sit nearer Ann's plate than any other
   const where = await b.evaluate(() => {
-    const st = document.querySelector('.reacts .stamp[aria-label="clap"]').getBoundingClientRect();
+    const st = document.querySelector('.reacts .stamp[aria-label="love"]').getBoundingClientRect();
     const c = [st.left + st.width / 2, st.top + st.height / 2];
     const plates = [...document.querySelectorAll('.pseat')].map((p) => {
       const r = p.getBoundingClientRect();
@@ -73,8 +73,8 @@ else {
     });
     return plates.sort((x, y) => x.d - y.d)[0].name;
   });
-  if (where === 'Ann') console.log('PASS flick up: clap sent, shown by Ann\'s plate on Ben\'s screen');
-  else fails.push(`clap shown nearest "${where}", not Ann`);
+  if (where === 'Ann') console.log('PASS flick up: love sent, shown by Ann\'s plate on Ben\'s screen');
+  else fails.push(`love shown nearest "${where}", not Ann`);
 }
 
 // 2. each direction is its own stamp

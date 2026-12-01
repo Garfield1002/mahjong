@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Reacts on the mat. Flick anywhere on the mat to send one at once (up clap,
+   * Reacts on the mat. Flick anywhere on the mat to send one at once (up love,
    * right laugh, down shocked, left angry); press and hold to open the ring of
    * stamps around your finger, slide to one and let go. Stamps others send land
    * on the mat by their seat.

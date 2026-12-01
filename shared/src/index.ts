@@ -166,7 +166,7 @@ export interface ReactedMsg {
 export type ServerMsg = JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg | ClosedMsg | ReactedMsg;
 
 /** the react stamps, in flick order: up, right, down, left */
-export const REACTS = ['clap', 'laugh', 'shocked', 'angry'] as const;
+export const REACTS = ['love', 'laugh', 'shocked', 'angry'] as const;
 export type React = (typeof REACTS)[number];
 
 /**

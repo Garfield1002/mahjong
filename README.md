@@ -21,7 +21,7 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 - Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed,
   in a slip docked on the tray: it covers only the foot of your own pond, never the
   other ponds or the centre.
-- Reacts: flick on the mat to stamp clap, laugh, shocked or angry by your name
+- Reacts: flick on the mat to stamp love (heart eyes), laugh, shocked or angry by your name
   (up / right / down / left), or hold for the ring. Four hand-drawn ink stamps, no
   chat. Rate-limited, and held back during a claim window so they can't hint at
   who may call.

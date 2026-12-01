@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The four react stamps, drawn in the table's ink & paper: a paper disc in a
-   * brushed ink ring, sumi features and shu accents (clap, laugh, shocked, angry).
+   * brushed ink ring, sumi features and shu accents (love, laugh, shocked, angry).
    */
   export let r: number;
   export let size = 56;
@@ -15,20 +15,15 @@
 
   <g fill="none" stroke="#17130f" stroke-linecap="round" stroke-linejoin="round">
     {#if r === 0}
-      <!-- clap: two palms meeting at the fingertips, thumbs out, with strokes for the sound -->
-      <g fill="#f2e8d4" stroke-width="2.4">
-        <g transform="rotate(14 31 21)">
-          <path d="M31 46 L31 27 Q31 21 24.5 21 Q18 21 18 27 L18 34 Q14 31 12 33.5 Q11 35.5 14 38 L18 42 L18 46 Z" />
-          <path d="M22.4 22.5 V29 M26.8 22.2 V29" stroke-width="1.6" />
-        </g>
-        <g transform="rotate(-14 31 21)">
-          <path d="M31 46 L31 27 Q31 21 37.5 21 Q44 21 44 27 L44 34 Q48 31 50 33.5 Q51 35.5 48 38 L44 42 L44 46 Z" />
-          <path d="M39.6 22.5 V29 M35.2 22.2 V29" stroke-width="1.6" />
-        </g>
+      <!-- love: heart eyes, a wide smile, blushing -->
+      <g stroke-width="1.05">
+        <path transform="translate(21 28) scale(1.25)" d="M0 4 C-7 -1 -5.5 -7.5 0 -3.6 C5.5 -7.5 7 -1 0 4 Z" fill="#c8402a" />
+        <path transform="translate(41 28) scale(1.25)" d="M0 4 C-7 -1 -5.5 -7.5 0 -3.6 C5.5 -7.5 7 -1 0 4 Z" fill="#c8402a" />
       </g>
-      <g stroke="#c8402a" stroke-width="2.4">
-        <path d="M31 15 V9.5" /><path d="M23.5 16.5 L20.5 12" /><path d="M38.5 16.5 L41.5 12" />
-      </g>
+      <path d="M19.5 37 Q31 39 42.5 37 Q41 48.5 31 48.5 Q21 48.5 19.5 37 Z" fill="#17130f" stroke="none" />
+      <path d="M25 45 Q31 41.5 37 45 Q34.5 48 31 48 Q27.5 48 25 45 Z" fill="#c8402a" stroke="none" />
+      <ellipse cx="14" cy="36" rx="3.4" ry="2" fill="#c8402a" stroke="none" opacity="0.45" />
+      <ellipse cx="48" cy="36" rx="3.4" ry="2" fill="#c8402a" stroke="none" opacity="0.45" />
     {:else if r === 1}
       <!-- laugh: eyes squeezed shut, mouth wide open -->
       <g stroke-width="3">

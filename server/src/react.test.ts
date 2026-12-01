@@ -32,7 +32,7 @@ describe('reacts', () => {
   it('parses only a known react', () => {
     expect(parseClientMsg('{"t":"react","r":0}')).toEqual({ ok: true, value: { t: 'react', r: 0 } });
     expect(parseClientMsg('{"t":"react","r":3}').ok).toBe(true);
-    for (const r of ['4', '-1', '1.5', '"clap"', 'null']) expect(parseClientMsg(`{"t":"react","r":${r}}`).ok).toBe(false);
+    for (const r of ['4', '-1', '1.5', '"love"', 'null']) expect(parseClientMsg(`{"t":"react","r":${r}}`).ok).toBe(false);
   });
 
   it('allows a burst, then one per interval', () => {
