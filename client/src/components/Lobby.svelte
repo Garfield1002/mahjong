@@ -108,7 +108,7 @@
       {/if}
     {/if}
 
-    <button class="btn primary big" disabled={!canStart} on:click={onStart}>
+    <button class="btn primary big" class:pin={canStart} disabled={!canStart} on:click={onStart}>
       {#if lobby?.started}In progress…{:else if isHost}Start game{:else}Waiting for host…{/if}
     </button>
     {#if !lobby?.started}
@@ -331,6 +331,12 @@
   .segbtn.on {
     background: var(--text);
     color: var(--bg);
+  }
+  /* once it can be pressed, it stays in reach on short screens where the card scrolls */
+  .big.pin {
+    position: sticky;
+    bottom: 10px;
+    z-index: 2;
   }
   .big {
     width: 100%;

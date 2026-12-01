@@ -133,7 +133,7 @@ export class Table {
    * a server restart: given back when free. Returns the seat + token, or null
    * if there's no seat for them (or the host removed them: see isBanned).
    */
-  join(name: string, ws: WebSocket, token?: string, preferSeat?: number): { seat: number; token: string } | null {
+  join(name: string, ws: WebSocket, token?: string, preferSeat?: number): { seat: number; token: string; took?: boolean } | null {
     this.lastActive = Date.now();
     if (token && this.banned.has(token)) return null;
     if (token) {
@@ -147,7 +147,7 @@ export class Table {
         return { seat: existing, token };
       }
     }
-    if (this.started) return null; // a running game has no room for newcomers
+    if (this.started) return this.takeOver(name, ws, token);
     const free =
       preferSeat !== undefined && this.seats[preferSeat] === null ? preferSeat : this.seats.findIndex((s) => s === null);
     if (free < 0) return null;
@@ -158,6 +158,27 @@ export class Table {
     this.droppedAt[free] = null;
     if (!this.hostToken) this.hostToken = newToken;
     return { seat: free, token: newToken };
+  }
+
+  /**
+   * A running game has room for a newcomer only in a seat the server is
+   * playing: an away player's seat whose socket is gone, when the newcomer
+   * gives the same name (that player on another device or browser), else a
+   * bot's seat (a friend arriving late). Anything else stays full.
+   */
+  private takeOver(name: string, ws: WebSocket, token?: string): { seat: number; token: string; took: true } | null {
+    const same = (a: string) => a.trim().toLowerCase() === name.trim().toLowerCase();
+    let seat = name ? this.seats.findIndex((s, i) => !!s && !s.isBot && this.away[i] && !s.connected && same(s.name)) : -1;
+    if (seat < 0) seat = this.seats.findIndex((s) => !!s?.isBot);
+    if (seat < 0) return null;
+    const old = this.seats[seat]!;
+    const newToken = token ?? randomUUID();
+    this.seats[seat] = { token: newToken, name: name || old.name, ws, connected: true };
+    this.away[seat] = false;
+    this.timeouts[seat] = 0;
+    this.droppedAt[seat] = null;
+    if (this.hostToken === old.token) this.hostToken = newToken;
+    return { seat, token: newToken, took: true };
   }
 
   isBanned(token?: string): boolean {

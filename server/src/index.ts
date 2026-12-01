@@ -314,6 +314,20 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     res.end(events.map((e) => JSON.stringify(e)).join('\n') + '\n');
     return;
   }
+  // the same finished game as its own record — (seed, rules, actions, names) —
+  // for the in-app replay viewer, which rebuilds every move with the engine
+  const recMatch = /^\/log\/([a-z0-9]{3,24})\.json$/.exec(url.pathname);
+  if (recMatch) {
+    const t = tables.get(recMatch[1]!);
+    if (!t?.engine || t.engine.getState().phase !== 'game_end') {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('no finished game here');
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' });
+    res.end(JSON.stringify({ seed: t.seed, rules: t.rules, actions: t.actionLog, names: t.names() }));
+    return;
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true, tables: tables.size }));
@@ -496,8 +510,9 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       t.broadcastLobby();
       // if the game is already running (reconnect), send the current view
       if (t.started && t.engine) {
-        // back at the table: the seat is theirs again, not the bot's
-        if (t.setAway(res.seat, false)) afterChange(t);
+        // back at the table (or taking over a seat the server was playing):
+        // the seat is theirs, not the bot's
+        if (res.took || t.setAway(res.seat, false)) afterChange(t);
         else t.send(res.seat, t.viewMsg(res.seat));
       }
       return;

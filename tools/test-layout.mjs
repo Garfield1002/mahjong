@@ -118,6 +118,26 @@ ok('left/right ponds use identical tile size (symmetry)', sideSizesEqual, sizes.
 ok('left/right ponds mirror (same line length)', biggestLine(m.left) === biggestLine(m.right), `${biggestLine(m.left)} vs ${biggestLine(m.right)}`);
 ok('no page errors', errors.length === 0, errors.slice(0, 1).join(''));
 
+// 5) the centre plate never covers a pond, down to the smallest phones
+const overlaps = (p) =>
+  p.evaluate(() => {
+    const R = (el) => el.getBoundingClientRect();
+    const hub = R(document.querySelector('.hub'));
+    return ['you', 'top', 'left', 'right'].filter((c) => {
+      const a = R(document.querySelector('.area.' + c));
+      return a.left < hub.right - 1 && hub.left < a.right - 1 && a.top < hub.bottom - 1 && hub.top < a.bottom - 1;
+    });
+  });
+ok('live game 390x844: hub clear of every pond', (await overlaps(page)).length === 0, (await overlaps(page)).join(','));
+for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736]]) {
+  const p = await browser.newPage({ viewport: { width: w, height: h } });
+  await p.goto(`http://localhost:${port}/?demo=late`, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(400);
+  const hit = await overlaps(p);
+  ok(`demo ${w}x${h}: hub clear of every pond`, hit.length === 0, hit.join(','));
+  await p.close();
+}
+
 const failed = checks.filter((c) => !c).length;
 console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
 await browser.close();

@@ -17,6 +17,7 @@ describe('game log', () => {
     t.start();
     tables.set(t.id, t);
     expect((await fetch(`${BASE}/log/logtest.mjai.jsonl`)).status).toBe(404); // in progress
+    expect((await fetch(`${BASE}/log/logtest.json`)).status).toBe(404); // the record too
 
     for (let n = 0; n < 8000 && t.engine!.getState().phase !== 'game_end'; n++) {
       const st = t.engine!.getState();
@@ -37,6 +38,13 @@ describe('game log', () => {
     expect(lines[0].type).toBe('start_game');
     expect(lines.at(-1).type).toBe('end_game');
     expect(lines.filter((e) => e.type === 'start_kyoku').length).toBe(t.history.length);
+
+    // the record for the replay viewer rebuilds the same game, move for move
+    const rec: any = await (await fetch(`${BASE}/log/logtest.json`)).json();
+    const { GameEngine } = await import('@mahjong/engine');
+    const again = GameEngine.replay(rec.seed, rec.rules, rec.actions);
+    expect(again.getState().scores).toEqual(t.engine!.getState().scores);
+    expect(rec.names).toHaveLength(4);
     tables.delete(t.id);
   });
 });

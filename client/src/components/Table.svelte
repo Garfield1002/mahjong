@@ -24,6 +24,10 @@
   export let onAct: (a: Action) => void = () => {};
   export let onNext: () => void = () => {};
   export let onNewGame: () => void = () => location.reload();
+  /** step through the finished game (offered on the final standings) */
+  export let onReplay: (() => void) | null = null;
+  /** reviewing a finished game: no live controls, the `controls` slot instead */
+  export let review = false;
 
   $: z = (n: number) => Math.round(n * $uiScale);
   const ROUND_KANJI: Record<number, string> = { 27: '東', 28: '南', 29: '西', 30: '北' };
@@ -56,11 +60,27 @@
   $: wm = Math.max(Math.min(z(140), boardW - 28), Math.min(boardW - 28, boardH - 2 * HM - z(40)));
   // the table sticks hang under the plate when there's room above your pond;
   // otherwise they move inside it
-  $: sticksInside = boardH > 0 && (boardH - 200 * hubScale) / 2 - HM - 10 < 34;
-  // the centre plate scales down to the space left inside the four bars
+  // (decided from a nominal 200 px plate, so it can't feed back into the plate's own height)
+  $: nominalScale = boardH ? Math.max(0.6, Math.min(1, (boardW - 2 * HM - 24) / HUB_W, (boardH - 2 * HM - 24) / 200)) : 1;
+  $: sticksInside = boardH > 0 && (boardH - 200 * nominalScale) / 2 - HM - 10 < 34;
+  // the centre plate scales down to the space left between the four bars, using
+  // its real (unscaled) height: with the sticks inside it is taller than 200
+  let hubH = 200;
+  const BAR_INSET = 18; // a bar's outer edge from the board's edge
   $: hubScale = boardH
-    ? Math.max(0.6, Math.min(1, (boardW - 2 * HM - 24) / HUB_W, (boardH - 2 * HM - 24) / 200))
+    ? Math.max(0.55, Math.min(1, (boardW - 2 * (HM + BAR_INSET) - 8) / HUB_W, (boardH - 2 * (HM + BAR_INSET) - 8) / (hubH || 200)))
     : 1;
+  // the waits slip (HandBar) must not cover your pond: lift it into the gap
+  // between your bar and the plate when there's room, else tuck it bottom-right
+  $: gapBelowHub = (boardH - (hubH || 200) * hubScale) / 2 - (HM + BAR_INSET) - (sticksInside ? 0 : 30);
+  $: if (boardH && typeof document !== 'undefined') {
+    const st = document.documentElement.style;
+    const lift = gapBelowHub >= 40;
+    st.setProperty('--waits-lift', `${lift ? HM + BAR_INSET + 6 : 8}px`);
+    st.setProperty('--waits-left', lift ? '50%' : 'auto');
+    st.setProperty('--waits-right', lift ? 'auto' : '8px');
+    st.setProperty('--waits-shift', lift ? '-50%' : '0px');
+  }
 
 
   $: you = view.you;
@@ -76,6 +96,19 @@
   $: seatLetter = (seat: number) => ROUND_KANJI[windKind(seat)] ?? '';
   $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
   $: seatOf = (i: number) => view.seats[i]!; // seats is always length 4
+
+  // who made the newest discard: the seat whose pond just grew (a new hand,
+  // where every pond empties, clears it)
+  let pondSizes = [0, 0, 0, 0];
+  let latestSeat = -1;
+  $: {
+    const sizes = view.seats.map((s) => s.discards.length);
+    if (sizes.reduce((a, b) => a + b, 0) < pondSizes.reduce((a, b) => a + b, 0)) latestSeat = -1;
+    sizes.forEach((n, i) => {
+      if (n > (pondSizes[i] ?? 0)) latestSeat = i;
+    });
+    pondSizes = sizes;
+  }
 
   // Place the winning tile IN its sorted spot among the concealed tiles, so it
   // reads as part of the pair/set it completes instead of floating alone at the
@@ -147,12 +180,12 @@
       <img class="enso" src="/art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
-      <div class="area you" role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area top" role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area left" role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area you" role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area top" role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} latest={latestSeat === top} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area left" role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} latest={latestSeat === left} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
 
-      <div class="hub" class:compact={sticksInside} style="scale:{hubScale}">
+      <div class="hub" class:compact={sticksInside} style="scale:{hubScale}" bind:offsetHeight={hubH}>
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
           <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
@@ -216,7 +249,9 @@
     </div>
   </div>
 
-  <HandBar {view} {onAct} />
+  <HandBar {view} {onAct} {review}>
+    <svelte:fragment slot="controls"><slot name="controls" /></svelte:fragment>
+  </HandBar>
 
   {#if view.phase !== 'playing' && (view.lastResult || view.standings)}
     <div class="overlay">
@@ -274,8 +309,13 @@
               {/each}
             </ol>
           {/if}
-          <a class="loglink" href={`/log/${location.hash.slice(1)}.mjai.jsonl`} download>Game log · mjai</a>
-          <button class="btn primary next" on:click={onNewGame}>Play again</button>
+          {#if !review}
+            <div class="afterlinks">
+              {#if onReplay}<button class="btn ghost replaybtn" on:click={onReplay}>Replay the game</button>{/if}
+              <a class="loglink" href={`/log/${location.hash.slice(1)}.mjai.jsonl`} download>Game log · mjai</a>
+            </div>
+          {/if}
+          <button class="btn primary next" on:click={onNewGame}>{review ? 'Close replay' : 'Play again'}</button>
         {:else if view.lastResult}
           {@const r = view.lastResult}
           {#if r.type === 'win'}
@@ -559,10 +599,11 @@
 
   /* ---- central scoreboard hub: a flat compass plate ---- */
   .hub {
+    /* centred without a transform, so `scale` shrinks it about its own centre */
     position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    inset: 0;
+    margin: auto;
+    height: fit-content;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -869,9 +910,9 @@
     animation: hubbeat 1s ease-in-out infinite;
   }
   @keyframes hubbeat {
-    0%, 45%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 10px 26px #0000008c, 0 0 0 0 transparent; }
-    12% { transform: translate(-50%, -50%) scale(1.035); box-shadow: 0 10px 26px #0000008c, 0 0 0 3px #ff5a3a66; }
-    34% { transform: translate(-50%, -50%) scale(1.025); }
+    0%, 45%, 100% { transform: scale(1); box-shadow: 0 10px 26px #0000008c, 0 0 0 0 transparent; }
+    12% { transform: scale(1.035); box-shadow: 0 10px 26px #0000008c, 0 0 0 3px #ff5a3a66; }
+    34% { transform: scale(1.025); }
   }
   .final .rk {
     color: #ff5a3a;
@@ -1138,9 +1179,19 @@
   .slabel { width: 100%; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
   .sv i { font-style: normal; font-family: var(--serif); font-weight: 800; color: var(--good); }
   .sv i.neg { color: var(--bad); }
+  .afterlinks {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 12px;
+  }
+  .replaybtn {
+    padding: 8px 14px;
+    font-size: 14px;
+  }
   .loglink {
     display: block;
-    margin-top: 12px;
     text-align: center;
     font-size: 12px;
     letter-spacing: 1px;
@@ -1183,5 +1234,8 @@
   .dv { font-family: var(--serif); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--muted); }
   .dv.pos { color: var(--good); }
   .dv.neg { color: var(--bad); }
-  .next { width: 100%; margin-top: 16px; padding: 12px; }
+  /* on a short screen the card scrolls: the next step stays pinned in reach */
+  .next { width: 100%; margin-top: 16px; padding: 12px; position: sticky; bottom: 0; z-index: 2;
+    /* a copy of the card's paper under it hides the rows scrolling past */
+    box-shadow: 0 18px 0 0 var(--panel), 0 -8px 14px var(--panel); }
 </style>

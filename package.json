@@ -18,6 +18,7 @@
     "test:quick": "npm run build:client && tsx tools/test-quick.mjs",
     "test:away": "npm run build:client && tsx tools/test-away.mjs",
     "test:restart": "npm run build:client && tsx tools/test-restart.mjs",
+    "test:replay": "npm run build:client && tsx tools/test-replay.mjs",
     "test:engine-sim": "tsx tools/sim-bots.ts 400",
     "typecheck": "tsc -p engine/tsconfig.json --noEmit && tsc -p corpus/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit && cd client && npx svelte-check --threshold error",
     "corpus": "tsx corpus/src/verify.ts",

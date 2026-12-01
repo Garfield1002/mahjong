@@ -117,6 +117,19 @@ export const demoCall: PlayerView = {
   ],
 };
 
+// the busiest prompt: ron, pon and two chi on one tile (layout checks)
+export const demoMultiCall: PlayerView = {
+  ...demoCall,
+  claim: { tile: { kind: 10, red: false, id: 777 }, from: 3, kinds: ['ron', 'pon', 'chi'] },
+  legal: [
+    { type: 'ron', seat: 0 },
+    { type: 'pon', seat: 0 },
+    { type: 'chi', seat: 0, tiles: [9, 11] },
+    { type: 'chi', seat: 0, tiles: [11, 12] },
+    { type: 'pass', seat: 0 },
+  ],
+};
+
 export const demoResult: PlayerView = {
   ...demoView,
   phase: 'hand_end',
@@ -202,7 +215,8 @@ export const demoWaits: PlayerView = {
           ...s,
           drawnId: undefined,
           hand: [1, 2, 12, 13, 14, 24, 25, 26, 27, 27, 27, 28, 28].map((kind, i) => ({ kind, red: false, id: 300 + i })),
-          discards: [...s.discards, { kind: 0, red: false, tsumogiri: true, riichi: false }],
+          // a late pond (three rows), so screenshots show the slip clear of it
+          discards: [...s.discards, ...[30, 33, 8, 17, 22, 9, 31, 6, 15, 3].map((kind, i) => ({ kind, red: false, tsumogiri: i % 3 === 0, riichi: false })), { kind: 0, red: false, tsumogiri: true, riichi: false }],
         }
       : s,
   ),

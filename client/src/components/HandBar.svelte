@@ -17,6 +17,8 @@
 
   export let view: PlayerView;
   export let onAct: (a: Action) => void;
+  /** reviewing a finished game: the replay controls take the live controls' place */
+  export let review = false;
 
   let riichiArmed = false;
 
@@ -455,13 +457,13 @@
 <div class="handbar" class:myturn={isMyTurn && playing} bind:clientHeight={trayH}>
   {#if showCalls}
     <!-- pick the exact meld to call -->
-    <div class="calls">
+    <div class="calls" class:many={claimActions.length + (canPass ? 1 : 0) >= 4}>
       {#each claimActions as a, i}
         <button class="call {a.type === 'ron' ? 'ron' : ''}" style="animation-delay:{60 + i * 60}ms" aria-label={callLabel(a.type)} on:click={() => doClaim(a)}>
           <span class="kanji">{KANJI[a.type] ?? ''}</span>
           <span class="ctiles">
             {#each preview(a, groupOf) as p}
-              <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={26} /></span>
+              <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={claimActions.length >= 3 ? 15 : 18} /></span>
             {/each}
           </span>
         </button>
@@ -539,6 +541,9 @@
       <!-- a bot is playing for me: one tap takes the seat back -->
       <button class="btn back" on:click={sendBack}>I'm back</button>
     {/if}
+    {#if review}
+      <slot name="controls" />
+    {:else}
     <div class="autos">
       <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>win</button>
       <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>pass</button>
@@ -548,6 +553,7 @@
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6h3l4-3v10l-4-3H2z" />{#if $soundOn}<path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{:else}<path d="M11.5 6l3 4m0-4l-3 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{/if}</svg>
       </button>
     </div>
+    {/if}
   </div>
 
   <div class="hand" class:editing={$activeGroup != null} style="min-height:{handMinH}px" bind:this={handEl} bind:clientWidth={handW}>
@@ -681,10 +687,12 @@
   /* hints float just above the tray, over the bottom of the mat */
   /* banner + hints float just above the tray, over the bottom of the mat */
   .waits {
+    /* placed by the table (--waits-*): above your pond when the plate leaves room, else bottom-right */
     position: absolute;
-    left: 8px;
+    left: var(--waits-left, 8px);
+    right: var(--waits-right, auto);
     bottom: 100%;
-    transform: translateY(-8px);
+    transform: translate(var(--waits-shift, 0px), calc(-1 * var(--waits-lift, 8px)));
     z-index: 39;
     display: flex;
     align-items: center;
@@ -792,21 +800,22 @@
   }
 
 
-  /* floating call prompt — sits just above the hand, clear of the mat/hub */
+  /* call prompt — a compact strip docked on the tray's top edge, so it covers
+     only the bottom of your own pond, never the other ponds or the plate */
   .calls {
     position: fixed;
     left: 50%;
-    bottom: 236px;
+    bottom: calc(var(--tray-h, 230px) + 4px);
     transform: translateX(-50%);
     z-index: 46;
     display: flex;
-    gap: 10px;
+    gap: 6px;
     flex-wrap: wrap;
     justify-content: center;
     align-items: stretch;
     width: max-content;
-    max-width: calc(100vw - 24px);
-    padding: 12px;
+    max-width: calc(100vw - 16px);
+    padding: 7px 8px;
     /* the same washi slip as the call banners: ivory, vermilion edge on the left */
     background: #f2e8d4;
     color: #17130f;
@@ -815,6 +824,20 @@
     border-radius: 6px;
     box-shadow: 0 14px 34px #000000a6;
     animation: callpop 0.36s cubic-bezier(0.25, 1.45, 0.45, 1) both;
+  }
+  /* four or five options on a narrow phone: one row, tighter */
+  .calls.many {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 6px 6px 6px 5px;
+  }
+  .calls.many .call {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 5px 6px 7px;
+  }
+  .calls.many .call.pass {
+    min-width: 50px;
   }
   @keyframes callpop {
     0% { transform: translateX(-50%) translateY(40px) scale(0.85); opacity: 0; }
@@ -846,10 +869,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    min-width: 104px;
-    min-height: 86px;
-    padding: 10px 16px 12px;
+    gap: 3px;
+    min-width: 62px;
+    min-height: 60px;
+    padding: 5px 9px 7px;
     animation: btnin 0.32s cubic-bezier(0.25, 1.5, 0.45, 1) both;
     border: none;
     border-radius: 12px;
@@ -869,14 +892,14 @@
   .call .kanji {
     white-space: nowrap;
     font-family: var(--brush);
-    font-size: 34px;
+    font-size: 23px;
     line-height: 1;
-    letter-spacing: -2px;
+    letter-spacing: -1px;
     color: #17130f;
   }
   .call.ron .kanji {
     color: var(--on-accent);
-    font-size: 40px;
+    font-size: 26px;
   }
   /* a ron on offer throbs: you don't want to miss it */
   .call.ron {
@@ -893,13 +916,13 @@
   .call.pass {
     position: relative;
     overflow: hidden;
-    min-width: 92px;
+    min-width: 64px;
     color: #6b6151;
     background: transparent;
     box-shadow: inset 0 0 0 1px #17130f33;
   }
   .plabel {
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 800;
     letter-spacing: 1px;
     text-transform: uppercase;
@@ -910,7 +933,7 @@
   }
   .ctiles {
     display: flex;
-    gap: 3px;
+    gap: 2px;
   }
   .ct.taken {
     outline: 2px solid var(--shu);

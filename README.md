@@ -16,12 +16,18 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 - Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or
   double-tap, to discard; or ←/→ and Enter on a keyboard. Queue discards ahead of
   your turn (premoves) — the draw cancels any it would make a set with.
-- Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed.
+- Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed,
+  in a slip docked on the tray so the ponds stay readable.
+- Ponds you can read: tsumogiri tiles veiled, the newest discard marked.
 - While you're tenpai: your waits with live counts, and a 振 seal when furiten.
 - Turn clock (5 s free per decision + 20 s bank per hand, or a relaxed 3× for
   teaching); a seat that keeps timing out or drops is played by a bot until its
   player taps *I'm back*. Reloading drops you straight back into your seat.
 - *Play again* keeps the table and seats and shows a running session total.
+- Lost your phone mid-game? Open the link anywhere with the same name and take your
+  seat back from the bot; a friend arriving late can take over a bot's seat.
+- **Replay** any finished game in the app: move by move or hand by hand, from
+  every player's side (←/→, ↑/↓ on a keyboard).
 - Results that explain themselves: yaku with han, hand + honba + riichi sticks,
   ura dora, every seat's change, tenpai hands on a draw, the whole game hand by
   hand at the end, and the game log as **mjai** (for Mortal, mjai-reviewer, viewers).
@@ -122,6 +128,7 @@ npm run test:discard      # real-pointer drag discards
 npm run test:away         # turn clock and bot takeover in the browser
 npm run test:quick        # double-tap and keyboard discards, reload-rejoin
 npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
+npm run test:replay       # the replay viewer on a finished game
 ```
 
 Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),

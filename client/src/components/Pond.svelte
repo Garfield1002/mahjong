@@ -5,6 +5,8 @@
   export let discards: Discard[] = [];
   export let size = 24;
   export let cols = 6; // tiles per row before wrapping
+  /** this seat made the latest discard on the table: mark its last tile */
+  export let latest = false;
 
   $: tw = size;
   $: th = Math.round(size * (4 / 3));
@@ -18,15 +20,16 @@
 <!-- The whole play area is rotated as a unit by the parent, so tiles don't
      rotate individually here (except the sideways riichi tile). -->
 <div class="pond" style="--tw:{tw}px;--th:{th}px">
-  {#each rows as row}
+  {#each rows as row, r}
     <div class="prow">
-      {#each row as d}
+      {#each row as d, i}
+        {@const last = latest && r * cols + i === discards.length - 1 && d.calledBy === undefined}
         {#if d.riichi}
-          <div class="slot side">
+          <div class="slot side" class:tg={d.tsumogiri} class:last>
             <Tile kind={d.kind} red={d.red} {size} rotate={90} dim={d.calledBy !== undefined} />
           </div>
         {:else}
-          <div class="slot">
+          <div class="slot" class:tg={d.tsumogiri} class:last>
             <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
           </div>
         {/if}
@@ -56,6 +59,27 @@
     height: var(--th);
     display: grid;
     place-items: center;
+  }
+  /* tsumogiri (thrown straight from the draw): a faint veil, as on Tenhou, so
+     hand-cuts stand out for reading */
+  .slot.tg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
+    background: rgba(40, 34, 26, 0.22);
+    pointer-events: none;
+  }
+  /* the newest discard on the table: a vermilion tick under it */
+  .slot.last::before {
+    content: '';
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    bottom: -3px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
   }
   /* riichi declaration tile: lying on its side */
   .slot.side {

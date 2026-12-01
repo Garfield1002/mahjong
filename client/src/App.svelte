@@ -7,7 +7,7 @@
   import Landscape from './components/Landscape.svelte';
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
-  import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits } from './lib/demo';
+  import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
@@ -86,6 +86,12 @@
   }
 
   $: shareUrl = `${location.origin}/#${tableId}`;
+
+  // the replay viewer (and the engine it runs) loads only when asked for
+  let ReplayView: any = null;
+  async function openReplay() {
+    ReplayView = (await import('./components/Replay.svelte')).default;
+  }
 </script>
 
 {#if isDemo && demoKind === 'lobby'}
@@ -106,6 +112,8 @@
   <Table view={demoStandings} onAct={() => {}} />
 {:else if isDemo && demoKind === 'call'}
   <Table view={demoCall} onAct={() => {}} />
+{:else if isDemo && demoKind === 'multicall'}
+  <Table view={demoMultiCall} onAct={() => {}} />
 {:else if isDemo && demoKind === 'calls'}
   <Table view={demoView} onAct={() => {}} />
 {:else if isDemo && demoKind === 'late'}
@@ -156,13 +164,15 @@
         <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
       {:else}
         <h1 class="serif">Table full</h1>
-        <p>This table has no free seat, or its game already started.</p>
+        <p>Every seat at this table is taken.</p>
         <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
       {/if}
     </div>
   </div>
+{:else if $view && ReplayView && $view.phase === 'game_end'}
+  <svelte:component this={ReplayView} {tableId} startSeat={$view.you} onClose={() => (ReplayView = null)} />
 {:else if $view}
-  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} />
+  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} />
 {:else}
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} />
 {/if}

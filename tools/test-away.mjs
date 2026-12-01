@@ -35,7 +35,9 @@ await page.waitForTimeout(4000);
 await page.locator('.achip', { hasText: 'auto' }).click();
 // the clock bar shows on my seat once the free time is spent
 let sawClock = false;
-for (let i = 0; i < 160 && !sawClock; i++) {
+for (let i = 0; i < 320 && !sawClock; i++) {
+  // a hand that ended meanwhile waits on its result card: move on
+  if (await page.locator('.overlay button.next').count()) await page.locator('.overlay button.next').click().catch(() => {});
   sawClock = (await page.locator('.pseat.b .clk').count()) > 0 && (await page.locator('.pseat.b .clk').evaluate((e) => getComputedStyle(e).opacity)) === '1';
   if (sawClock && OUT) await page.screenshot({ path: `${OUT}/clock.png` });
   await page.waitForTimeout(50);

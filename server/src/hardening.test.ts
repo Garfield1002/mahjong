@@ -321,3 +321,48 @@ describe('re-review: ghosts and stalls', () => {
     expect(j.ok && j.value.t === 'join' && 'token' in j.value).toBe(false);
   });
 });
+
+describe('a seat the server is playing can be taken over mid-game', () => {
+  const started = () => {
+    const t = new Table(id());
+    const me = t.join('Jack', stub())!;
+    t.addBot();
+    t.addBot();
+    t.join('Mia', stub());
+    t.start();
+    return { t, me };
+  };
+
+  it('a late friend takes a bot seat; nobody else gets in once the bots are gone', () => {
+    const { t } = started();
+    const a = t.join('Late', stub());
+    expect(a?.took).toBe(true);
+    expect(t.seats[a!.seat]).toMatchObject({ name: 'Late' });
+    expect(t.seats[a!.seat]!.isBot).toBeFalsy();
+    expect(t.autoSeats()).not.toContain(a!.seat);
+    expect(t.join('Later', stub())?.took).toBe(true); // the second bot
+    expect(t.join('Too late', stub())).toBeNull(); // full: only humans now
+  });
+
+  it('the same player on another device gets their away seat back', () => {
+    const { t, me } = started();
+    t.join('B1', stub());
+    t.join('B2', stub()); // both bots taken
+    // Jack's phone dies: dropped and away, so the server plays the seat
+    t.seats[me.seat]!.connected = false;
+    t.setAway(me.seat, true);
+    expect(t.join('Someone', stub())).toBeNull(); // a different name can't take it
+    const back = t.join('jack', stub()); // new browser, no token, same name
+    expect(back).toMatchObject({ seat: me.seat, took: true });
+    expect(t.away[me.seat]).toBe(false);
+    expect(t.isHost(back!.token)).toBe(true); // the host stays host
+  });
+
+  it("a connected player's seat is never taken, even when away", () => {
+    const { t, me } = started();
+    t.join('B1', stub());
+    t.join('B2', stub());
+    t.setAway(me.seat, true); // timed out, but still connected
+    expect(t.join('Jack', stub())).toBeNull();
+  });
+});
