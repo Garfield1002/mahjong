@@ -410,4 +410,15 @@ run('a view is a copy: changing it never changes the game', () => {
   v.seats[0]!.melds.push({ type: 'pon', tiles: [0, 0, 0], low: 0, aka: 0 } as any);
   check('pond and melds unchanged', e.state.hand.discards[0]!.length === 1 && e.state.hand.melds[0]!.length === 0);
 });
+
+run('a claim window is shown only to the seats that may call', () => {
+  // seat 1 holds 1z1z: seat 0's 1z can be ponned by seat 1 only
+  const e = game(['123m456m789m23p55s', '1z1z234p567p678s99m', J2, '13579s1357p7z2z5z6z'], '1z');
+  disc(e, 0, '1z');
+  check('seat 1 sees the claim', e.publicView(1).sub === 'claim' && !!e.publicView(1).claim);
+  for (const s of [0, 2, 3]) {
+    const v = e.publicView(s);
+    check(`seat ${s} just waits`, v.sub === 'wait' && !v.claim && v.legal.length === 0, `${v.sub}`);
+  }
+});
 });

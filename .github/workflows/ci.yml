@@ -1,0 +1,26 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  engine-and-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
+      - run: npm run test:engine-sim
+      - run: npm run corpus
+      - run: npm run build:client
+      - name: engine package builds and runs on its own
+        run: |
+          node tools/pack-engine.mjs
+          cd engine/dist && npm pack --pack-destination /tmp
+          mkdir /tmp/use && cd /tmp/use && npm init -y >/dev/null && npm i /tmp/riichi-mahjong-engine-*.tgz
+          node -e "import('riichi-mahjong-engine').then(({ GameEngine, chooseBotAction }) => { const e = GameEngine.newGame('ci', { length: 'tonpuusen' }); while (e.getState().phase !== 'game_end') { const s = e.getState(); e.apply(s.phase === 'hand_end' ? { type: 'advance' } : chooseBotAction(e.publicView(s.hand.sub === 'claim' ? e.pendingClaimants()[0] : s.hand.turn))); } console.log('ok', e.getState().standings.map((x) => x.score)); })"

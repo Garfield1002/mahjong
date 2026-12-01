@@ -357,30 +357,27 @@ describe('a seat the server is playing can be taken over mid-game', () => {
     expect(t.isHost(back!.token)).toBe(true); // the host stays host
   });
 
-  it('a second Jack takes a bot seat under a distinct name, never the first one', () => {
-    const { t, me } = started(); // bots still free
-    const b = t.join('JACK', stub())!;
-    expect(b.seat).not.toBe(me.seat);
-    expect(t.seats[b.seat]!.name).toBe('JACK 2');
+  it('a second Jack while the first plays gets no seat at all (never two seats for one person)', () => {
+    const { t } = started(); // bots still free
+    expect(t.join('JACK', stub())).toBeNull();
+    expect(t.nameSeated('jack')).toBe(true); // -> the "Already seated" screen
   });
 
   it("a seat whose player just dropped can't be taken by name; its owner comes back to it", () => {
     const { t, me } = started();
     t.seats[me.seat]!.connected = false;
     t.droppedAt[me.seat] = Date.now(); // a phone gone to sleep this moment
-    const imp = t.join('Jack', stub())!; // a tokenless "Jack"
-    expect(imp.seat).not.toBe(me.seat); // gets a bot seat instead
+    expect(t.join('Jack', stub())).toBeNull(); // a tokenless "Jack": wait for the grace to pass
     expect(t.join('Jack', stub(), me.token)).toMatchObject({ seat: me.seat }); // the real one, by token
   });
 
-  it('an owner whose seat moved to another device still gets a free bot seat', () => {
+  it('an owner whose seat moved to another device is told it is seated elsewhere', () => {
     const { t, me } = started();
     t.seats[me.seat]!.connected = false;
     t.droppedAt[me.seat] = Date.now() - 60_000;
     expect(t.join('Jack', stub())).toMatchObject({ seat: me.seat }); // moved
-    const back = t.join('Jack', stub(), me.token)!; // the old device wakes up
-    expect(back.seat).not.toBe(me.seat);
-    expect(back.took).toBe(true);
+    // the old device wakes up: the seat is in use under its name now
+    expect(t.join('Jack', stub(), me.token)).toBeNull();
   });
 
   it("a connected player's seat is never taken, even when away", () => {

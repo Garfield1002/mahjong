@@ -14,8 +14,10 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 
 **At the table**
 - Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or
-  double-tap, to discard; or ←/→ and Enter on a keyboard. Queue discards ahead of
+  double-tap, to discard; or ←/→ and Enter on a keyboard (calls: 1–9 pick, R rons,
+  Esc passes; on your turn T tsumo, R riichi). Queue discards ahead of
   your turn (premoves) — the draw cancels any it would make a set with.
+- A claim window shows only to the players who can call; everyone else just waits.
 - Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed,
   in a slip docked on the tray: it covers only the foot of your own pond, never the
   other ponds or the centre.
@@ -144,8 +146,10 @@ Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),
 
 ### Validated against real games
 
-`npm run corpus -- path/to/logs` checks mjai logs two independent ways:
-- it re-scores every win;
+`npm run corpus -- path/to/logs` checks mjai logs two ways:
+- it rebuilds each hand's state on its own (`corpus/src/replay.ts`, separate from the
+  engine's state machine) and re-scores every win with the engine's scorer; these
+  logs carry point changes only, so this checks points, not yaku, han or fu;
 - with `--engine` (the default for `npm run corpus`), it replays every game move
   by move through the engine. Walls are rebuilt from the log, every move is
   checked against `legalActions()`, and the starting scores, riichi sticks,
@@ -160,7 +164,24 @@ Logs in libriichi style are handled: no winning tile on `hora`, no reason on
 [tenhou-houou-mjai](https://huggingface.co/datasets/nikketryhard/tenhou-houou-mjai)):**
 - The engine replayed all **129,179 hands identically: 100%**. Every logged move
   was legal for it, and every hand ended with the same point changes.
-- The independent re-scorer agreed on all **109,592 wins: 100%**.
+- The engine also ended all **12,188 matches** exactly where the logs end.
+- The re-scorer's points agreed on all **109,592 wins: 100%**.
+
+Yaku, han and fu are checked separately, against the Python
+[`mahjong`](https://pypi.org/project/mahjong/) package with Tenhou settings:
+`tools/oracle/`. All 60,000 generated hands (weighted toward yakuman, kans and rare
+yaku) agree.
+
+**Not covered by real games:** in these 12,188 games, a few rules never or barely
+came up:
+- pao, with its split and tsumo paths (one case, which didn't exercise either);
+- the four-riichi abort and kokushi robbing a closed kan (no cases);
+- the four-kan abort (about four cases).
+
+These rest on scripted-wall tests (`engine/src/game/flow.test.ts`, `rules.test.ts`).
+The logs also can't show that the engine offers no move Tenhou would refuse, only that
+every move Tenhou allowed is legal here. Random play with the rules checked
+(`npm run test:engine-sim`) is the evidence on that side.
 
 The real logs turned up rules the engine had wrong, all fixed now:
 - the special-wait yakuman count once on Tenhou, not double;

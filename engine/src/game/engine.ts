@@ -308,7 +308,9 @@ export class GameEngine {
       riichiSticks: s.riichiSticks,
       dealer: s.dealer,
       turn: h.turn,
-      sub: h.sub,
+      // a claim window shows only to seats that may call: others just wait (as
+      // they do after any discard), so no one learns that someone else can call
+      sub: h.sub === 'claim' && !h.claims?.eligible.has(seat) ? 'wait' : h.sub,
       seats,
       doraIndicators: this.wall.doraIndicators(),
       wallRemaining: this.wall.liveRemaining(),

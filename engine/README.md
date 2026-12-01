@@ -41,7 +41,8 @@ console.log(eng.getState().standings);
 - **`apply(action)`** accepts only moves that `legalActions` offers and returns
   the events it caused: draws, discards, calls, riichi, dora, the end of a hand,
   the end of the game.
-- **`publicView(seat)`** is what one seat is allowed to see. It is a copy, so it
+- **`publicView(seat)`** is what one seat is allowed to see. A claim window shows as
+  `sub: 'claim'` only to a seat that may call; the others see `'wait'`. It is a copy, so it
   is safe to send to a client. It includes the legal moves and, when a win
   you'd expect isn't offered, `blockedWin` with the reason (no yaku, or
   furiten).
@@ -79,6 +80,11 @@ r.han; r.fu; r.points; r.yaku;   // [{ name: 'Riichi', han: 1 }, ...]
 
 Tiles are kinds 0–33: 1–9m, 1–9p, 1–9s, then E S W N, haku, hatsu, chun. Hands
 are length-34 count arrays.
+
+`shanten()` counts shape only. A hand whose only wait is a tile it already holds four
+of shows 0 there. `isTenpai()` checks that a winning tile can actually exist, and
+the game logic uses it. Scoring is checked against the Python `mahjong` package
+(`tools/oracle/` in the repo: 60,000 hands, all agreeing).
 
 ## Logs
 

@@ -20,7 +20,15 @@ await page.click('button.primary');
 for (let i = 0; i < 3; i++) { await page.waitForSelector('.addbot'); await page.click('.addbot'); await page.waitForTimeout(60); }
 await page.click('button.big');
 const pond = () => page.locator('.area.you .tile').count();
-const myTurn = async () => { for (let i = 0; i < 200; i++) { if (await page.locator('.handbar.myturn').count()) return true; await page.waitForTimeout(50); } return false; };
+// (a hand that ended meanwhile waits on its result card: move on)
+const myTurn = async () => {
+  for (let i = 0; i < 300; i++) {
+    if (await page.locator('.handbar.myturn').count()) return true;
+    if (await page.locator('.overlay button.next').count()) await page.locator('.overlay button.next').click().catch(() => {});
+    await page.waitForTimeout(50);
+  }
+  return false;
+};
 
 ok('my turn comes', await myTurn());
 let before = await pond();
@@ -43,6 +51,16 @@ ok('Enter discards it', (await pond()) === before + 1, `pond ${before} -> ${awai
 await page.reload();
 await page.waitForSelector('.hand .slot', { timeout: 5000 }).catch(() => {});
 ok('reload rejoins without the name screen', (await page.locator('.hand .slot').count()) > 0 && (await page.locator('.gate input').count()) === 0);
+// keyboard calls: on an offered call, Esc passes and a digit picks an option
+const demo = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+demo.on('pageerror', (e) => errors.push(String(e.message)));
+for (const key of ['Escape', '2']) {
+  await demo.goto(`http://localhost:${server.address().port}/?demo=multicall`);
+  await demo.waitForSelector('.calls');
+  await demo.keyboard.press(key);
+  await demo.waitForTimeout(200);
+  ok(`call prompt answered by the "${key}" key`, (await demo.locator('.calls').count()) === 0);
+}
 ok('no page errors', errors.length === 0, errors[0] ?? '');
 await browser.close();
 server.close();

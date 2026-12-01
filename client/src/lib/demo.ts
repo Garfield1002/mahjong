@@ -121,6 +121,12 @@ export const demoCall: PlayerView = {
 // the busiest prompt: ron, pon and two chi on one tile (layout checks)
 export const demoMultiCall: PlayerView = {
   ...demoCall,
+  // a hand that really holds every offered call: 1p 3p 4p for the chis, 2p 2p for the pon
+  seats: demoCall.seats.map((st) =>
+    st.seat === demoCall.you
+      ? { ...st, drawnId: undefined, hand: [0, 1, 2, 9, 10, 10, 11, 12, 18, 19, 20, 27, 27].map((kind, i) => ({ kind, red: false, id: 500 + i })) }
+      : st,
+  ),
   claim: { tile: { kind: 10, red: false, id: 777 }, from: 3, kinds: ['ron', 'pon', 'chi'] },
   legal: [
     { type: 'ron', seat: 0 },

@@ -179,6 +179,9 @@ export class Table {
     let seat = name
       ? this.seats.findIndex((s, i) => !!s && !s.isBot && !s.connected && same(s.name) && now - (this.droppedAt[i] ?? now) >= MOVE_GRACE_MS)
       : -1;
+    // that name still holds a seat (connected, or only just dropped): the same
+    // person on another device, most likely — wait for the seat, never take a second
+    if (seat < 0 && this.nameSeated(name)) return null;
     let newName = name;
     if (seat < 0) {
       seat = this.seats.findIndex((s) => !!s?.isBot);
@@ -196,10 +199,11 @@ export class Table {
     return { seat, token: newToken, took: true, replaced: old.name };
   }
 
-  /** a connected human already plays under this name */
+  /** a human holds a seat under this name: connected, or dropped less than MOVE_GRACE_MS ago */
   nameSeated(name: string): boolean {
     const n = name.trim().toLowerCase();
-    return !!n && this.seats.some((s) => !!s && !s.isBot && s.connected && s.name.trim().toLowerCase() === n);
+    const now = Date.now();
+    return !!n && this.seats.some((s, i) => !!s && !s.isBot && s.name.trim().toLowerCase() === n && (s.connected || now - (this.droppedAt[i] ?? now) < MOVE_GRACE_MS));
   }
 
   isBanned(token?: string): boolean {

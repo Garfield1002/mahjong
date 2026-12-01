@@ -52,9 +52,9 @@
   // Discard tile size — smaller than the hand so a full pond fits the frame.
   // On a short board (small phones) the side bars get short: shrink the tiles
   // so a line of 6 discards plus melds still fits instead of being cut off.
-  // as big as the board allows, up to 19 px: the largest size whose bars (3 rows
+  // as big as the board allows, up to 24 px: the largest size whose bars (3 rows
   // thick, a line of 6 + melds long) fit both across and down the board
-  const PT_CAP = 19;
+  const PT_CAP = 24;
   // reactive ($:) so a new board size re-runs PT (see the note on seatOf below)
   $: barThick = (pt: number) => Math.max(z(40), Math.min(Math.round(pt * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
   $: fits = (pt: number) =>
@@ -458,6 +458,8 @@
 
 <style>
   .wrap {
+    user-select: none;
+    -webkit-user-select: none;
     display: flex;
     flex-direction: column;
     justify-content: space-between;

@@ -58,6 +58,8 @@ function main(): void {
   if (flag('--tonpuu')) overrides.length = 'tonpuusen';
   if (flag('--hanchan')) overrides.length = 'hanchan';
   let engHands = 0;
+  let endsChecked = 0;
+  let endsSame = 0;
   let engOk = 0;
   const engBad: string[] = [];
   const here = dirname(fileURLToPath(import.meta.url));
@@ -95,6 +97,7 @@ function main(): void {
           const evs = game as unknown as Parameters<typeof replayThroughEngine>[0];
           for (const h of replayThroughEngine(evs, { ...inferRules(evs), ...overrides })) {
             engHands++;
+            if (h.matchEnds !== undefined) { endsChecked++; if (h.matchEnds) endsSame++; }
             if (h.ok) engOk++;
             else if (engBad.length < maxDetails) engBad.push(`${file} ${h.label}: ${h.notes.join('; ')}`);
           }
@@ -129,6 +132,7 @@ function main(): void {
   console.log(`points checked:   ${pointsChecked}   agree: ${pointsMatch} (${pct(pointsMatch, pointsChecked)})`);
   if (throughEngine) {
     console.log(`engine replay:    ${engHands} hands, ${engOk} identical (${pct(engOk, engHands)})`);
+    console.log(`match ends:       ${endsChecked} games, ${endsSame} end where the log does (${pct(endsSame, endsChecked)})`);
     for (const b of engBad) console.log(`   ✗ ${b}`);
   }
   if (noYaku > 0) console.log(`engine found NO yaku on ${noYaku} logged win(s) — scorer gaps`);

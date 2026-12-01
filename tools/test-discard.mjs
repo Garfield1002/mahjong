@@ -89,6 +89,30 @@ if (await waitMyDraw(6000)) {
   console.log('SKIP reorder test (no draw)');
 }
 
+// TEST 3 (desktop): the edge tile of a one-row hand dragged diagonally onto the
+// middle of the mat — mostly sideways — still discards, and selects no text
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.waitForTimeout(400);
+if (await waitMyDraw(8000)) {
+  const before = await myPond();
+  const tile = page.locator('.hand .slot').first();
+  const tb = await tile.boundingBox();
+  const board = await page.locator('.board').boundingBox();
+  const cx = tb.x + tb.width / 2, cy = tb.y + tb.height / 2;
+  const tx = board.x + board.width / 2, ty = board.y + board.height - 60;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  for (let s = 1; s <= 16; s++) await page.mouse.move(cx + ((tx - cx) * s) / 16, cy + ((ty - cy) * s) / 16);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const after = await myPond();
+  const selected = await page.evaluate(() => String(window.getSelection()));
+  if (after > before && !selected) console.log(`PASS desktop diagonal drag discards (pond ${before}->${after})`);
+  else fails.push(`desktop diagonal drag: pond ${before}->${after}, selected text "${selected.slice(0, 20)}"`);
+} else {
+  console.log('SKIP desktop drag test (no draw)');
+}
+
 if (errors.length) fails.push('pageerrors: ' + errors.slice(0, 3).join(' | '));
 console.log(fails.length ? 'FAIL\n - ' + fails.join('\n - ') : 'ALL PASS');
 await browser.close();

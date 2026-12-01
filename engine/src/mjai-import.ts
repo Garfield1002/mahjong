@@ -24,6 +24,8 @@ export interface HandReplay {
   label: string;
   ok: boolean;
   notes: string[];
+  /** on the log's last hand, when the log has end_game: does the engine end the match there too? */
+  matchEnds?: boolean;
 }
 
 type Ev = MjaiEvent & Record<string, any>;
@@ -99,7 +101,8 @@ export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConf
   const wallFor = (_s: GameState) => {
     handIndex++;
     const sc = scripts[handIndex];
-    if (!sc) throw new Error('the log has no more hands');
+    // past the log's last hand (checking whether the match goes on): any wall
+    if (!sc) return Wall.build(`after-the-log-${handIndex}`, { akaPerSuit: rules.aka ?? 1 });
     return Wall.fromScript(sc, { akaPerSuit: rules.aka ?? 1 });
   };
   const eng = GameEngine.withWalls(rules, wallFor);
@@ -251,7 +254,14 @@ export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConf
         failed = true;
       }
     }
-    out.push({ label, ok: notes.length === 0, notes });
+    const hand: HandReplay = { label, ok: notes.length === 0, notes };
+    // the log's last hand: does the engine end the match where the log does?
+    // (reported, not failed: an East-only log replayed as a hanchan goes on)
+    if (seg === segs.at(-1) && !failed && evs.some((e) => e.type === 'end_game') && st().phase === 'hand_end') {
+      apply({ type: 'advance' });
+      hand.matchEnds = st().phase === 'game_end';
+    }
+    out.push(hand);
     if (failed) break; // the engine's game has diverged from the log
   }
   return out;

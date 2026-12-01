@@ -139,6 +139,18 @@
   let kbSel: number | null = null;
   function onKey(e: KeyboardEvent) {
     if (!playing || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    // a call on offer: 1–9 pick the options in the order shown, R rons, Esc passes
+    if (showCalls) {
+      const n = Number(e.key);
+      const pick = n >= 1 && n <= claimActions.length ? claimActions[n - 1] : k === 'r' ? claimActions.find((a) => a.type === 'ron') : undefined;
+      if (pick) { doClaim(pick); e.preventDefault(); return; }
+      if (e.key === 'Escape' && canPass) { doClaim({ type: 'pass', seat: view.you }); e.preventDefault(); return; }
+    }
+    // your turn: T tsumo, R arms riichi (then pick the tile as usual)
+    if (isMyTurn && k === 't' && canTsumo) { onAct({ type: 'tsumo', seat: view.you }); e.preventDefault(); return; }
+    if (isMyTurn && k === 'r' && canRiichi && !inRiichi) { riichiArmed = !riichiArmed; e.preventDefault(); return; }
     const ids = rows.flat().map((t) => t.id);
     if (!ids.length) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -252,7 +264,9 @@
     stopHold();
     // an upward pull is a discard intent (never reorder); a sideways drag reorders.
     // On others' turns the same pull queues a premove.
-    const pulling = dy < 0 && Math.abs(dy) >= Math.abs(dx);
+    // Once the tile is clearly above the hand it's on its way to the mat whatever
+    // the angle (a wide desktop hand makes edge tiles travel mostly sideways).
+    const pulling = (dy < 0 && Math.abs(dy) >= Math.abs(dx)) || e.clientY < handTop - 8;
     if (pulling && groupOf.has(dragId)) {
       // grouped tiles are kept: it stretches a little, then refuses to leave
       overMat = false;
@@ -636,6 +650,9 @@
   /* the tray: everything under the mat. Every row in it has a fixed height, so
      the mat above never resizes as things come and go. */
   .handbar {
+    /* dragging tiles must never select page text */
+    user-select: none;
+    -webkit-user-select: none;
     position: relative;
     flex: none;
     display: flex;

@@ -231,7 +231,12 @@ export interface PlayerView {
   riichiSticks: number;
   dealer: number;
   turn: number;
-  sub: SubPhase;
+  /**
+   * 'action': `turn` is to draw/discard; 'claim': you may call the tile on the
+   * table (see `claim`); 'wait': someone else is deciding on a discard. Seats
+   * that can't call see 'wait' — never whether anyone can pon, chi or ron.
+   */
+  sub: SubPhase | 'wait';
   seats: SeatView[];
   doraIndicators: number[];
   wallRemaining: number;

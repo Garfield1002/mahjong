@@ -251,7 +251,8 @@ describe('game engine — blockedWin (why a win is not offered)', () => {
       openerPon: true,
     });
     const view = eng.publicView(1);
-    expect(view.sub).toBe('claim');
+    // it can't call, so it sees no claim window — only why its own win isn't on
+    expect(view.sub).toBe('wait');
     expect(view.blockedWin).toBeDefined();
     expect(view.blockedWin!.reason).toBe('no-yaku');
     expect(view.blockedWin!.tsumo).toBe(false);
@@ -270,7 +271,8 @@ describe('game engine — blockedWin (why a win is not offered)', () => {
       openerPon: true,
     });
     const view = eng.publicView(1);
-    expect(view.sub).toBe('claim');
+    // it can't call, so it sees no claim window — only why its own win isn't on
+    expect(view.sub).toBe('wait');
     expect(view.blockedWin).toBeDefined();
     expect(view.blockedWin!.reason).toBe('furiten');
     expect(view.blockedWin!.tsumo).toBe(false);
