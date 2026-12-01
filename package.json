@@ -26,7 +26,8 @@
     "dev:client": "npm -w @mahjong/client run dev",
     "build:client": "npm -w @mahjong/client run build",
     "start": "node --import tsx server/src/index.ts",
-    "test:react": "npm run build:client && tsx tools/test-react.mjs"
+    "test:react": "npm run build:client && tsx tools/test-react.mjs",
+    "test:course": "npm run build:client && tsx tools/test-course.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

@@ -30,6 +30,9 @@
   export let onReplay: (() => void) | null = null;
   /** reviewing a finished game: no live controls, the `controls` slot instead */
   export let review = false;
+  /** the course: coach mode for the hand bar, and a counter it bumps on a refused move */
+  export let coach = false;
+  export let refusals = 0;
   /** send a react stamp (flick on the mat); null: no reacts (replays, demos) */
   export let onReact: ((r: number) => boolean) | null = null;
 
@@ -281,7 +284,7 @@
     </div>
   </div>
 
-  <HandBar {view} {onAct} {review}>
+  <HandBar {view} {onAct} {review} {coach} {refusals}>
     <svelte:fragment slot="controls"><slot name="controls" /></svelte:fragment>
   </HandBar>
 

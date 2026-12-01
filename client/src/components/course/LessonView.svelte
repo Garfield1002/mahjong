@@ -1,0 +1,158 @@
+<script lang="ts">
+  /**
+   * One lesson: its opening cards, the hand at the table (if it has one), then
+   * its closing cards. At the table the others move on their own, a beat
+   * apart; the coach says what to do and explains a refused move.
+   */
+  import { onDestroy } from 'svelte';
+  import Table from '../Table.svelte';
+  import ReadCard from './ReadCard.svelte';
+  import Coach from './Coach.svelte';
+  import { LessonRun, type Lesson } from '../../lib/course/runner';
+  import { spotKind } from '../../lib/groups';
+  import { showTableEvents } from '../../lib/course/feel';
+  import type { Action, PlayerView } from '@mahjong/engine';
+
+  export let lesson: Lesson;
+  export let onDone: () => void;
+  export let onClose: () => void;
+
+  const PUPPET_MS = 650;
+
+  const firstTable = lesson.beats.findIndex((b) => b.kind === 'play' || b.kind === 'watch');
+  /** the beat being shown when reading (before or after the table) */
+  let idx = 0;
+  let run: LessonRun | null = null;
+  let view: PlayerView | null = null;
+  let atTable = false;
+  let nope = '';
+  let after = '';
+  let refusals = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  $: beat = lesson.beats[idx];
+  $: reading = !atTable && beat && (beat.kind === 'card' || beat.kind === 'quiz') ? beat : null;
+  $: readable = lesson.beats.filter((b) => b.kind === 'card' || b.kind === 'quiz').length;
+  $: readIdx = lesson.beats.slice(0, idx).filter((b) => b.kind === 'card' || b.kind === 'quiz').length;
+
+  function nextCard() {
+    idx++;
+    if (idx === firstTable && lesson.deal) startTable();
+    else if (idx >= lesson.beats.length) finish();
+  }
+
+  function startTable() {
+    run = new LessonRun(lesson);
+    atTable = true;
+    view = run.view();
+    pump();
+  }
+
+  /** move the table along: puppets play, a beat apart, until it's you or a pause */
+  function pump() {
+    if (!run) return;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    view = run.view();
+    const b = run.current;
+    spotKind.set(b && (b.kind === 'play' || b.kind === 'watch') && b.spot != null && (run.paused || run.next() === 'you') ? b.spot : null);
+    if (run.over) {
+      // the hand ended: the result card shows; its Next goes on. A lesson that
+      // stops mid-hand moves on after a moment
+      if (view.phase === 'playing') timer = setTimeout(leaveTable, 900);
+      return;
+    }
+    if (run.next() === 'puppet') {
+      timer = setTimeout(() => {
+        if (!run) return;
+        run.puppetMove();
+        showTableEvents(run.lastEvents);
+        pump();
+      }, PUPPET_MS);
+    }
+  }
+
+  function act(a: Action) {
+    if (!run) return;
+    const ok = run.act(a);
+    if (typeof ok === 'string') {
+      nope = ok;
+      refusals++;
+      // the taps cleared the lit tile: light it again
+      const b = run.current;
+      if (b?.kind === 'play' && b.spot != null) setTimeout(() => spotKind.set(b.spot!), 0);
+      return;
+    }
+    nope = '';
+    const done = lesson.beats[run.beat - 1];
+    after = done?.kind === 'play' && done.after ? done.after : '';
+    showTableEvents(run.lastEvents);
+    pump();
+  }
+
+  function resume() {
+    run?.resume();
+    after = '';
+    pump();
+  }
+
+  function leaveTable() {
+    if (!run) return;
+    atTable = false;
+    spotKind.set(null);
+    idx = run.beat;
+    run = null;
+    if (idx >= lesson.beats.length) finish();
+  }
+
+  function finish() {
+    spotKind.set(null);
+    onDone();
+  }
+
+  onDestroy(() => {
+    if (timer) clearTimeout(timer);
+    spotKind.set(null);
+  });
+
+  $: coachText = (() => {
+    if (!run || !view || view.phase !== 'playing') return '';
+    if (nope) return nope;
+    const b = run.current;
+    if (run.paused && b?.kind === 'watch') return b.say;
+    if (b?.kind === 'play' && run.next() === 'you') return b.say;
+    return after;
+  })();
+</script>
+
+{#if reading}
+  <ReadCard beat={reading} lesson={lesson.title} step={readIdx} steps={readable} onNext={nextCard} {onClose} />
+{:else if atTable && view}
+  <Table {view} onAct={act} onNext={leaveTable} onNewGame={leaveTable} coach {refusals} />
+  {#if coachText}
+    <Coach
+      text={coachText}
+      tone={nope ? 'nope' : 'say'}
+      onNext={run?.paused ? resume : null}
+    />
+  {/if}
+  <button class="leave" on:click={onClose} aria-label="back to the lessons">×</button>
+{/if}
+
+<style>
+  .leave {
+    position: fixed;
+    z-index: 36;
+    top: calc(var(--board-top, 0px) - 2px);
+    right: max(6px, calc(100vw - var(--board-left, 0px) - var(--board-w, 100vw) - 2px));
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 0;
+    background: #17130fcc;
+    color: #f2e8d4;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+  }
+</style>

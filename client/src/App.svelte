@@ -62,7 +62,11 @@
   });
 
   const params = new URLSearchParams(location.search);
-  const isDemo = params.has('demo');
+  // /?learn: the course, which runs on this device (loaded only when opened)
+  const isLearn = params.has('learn');
+  let CourseView: typeof import('./components/course/Course.svelte').default | null = null;
+  if (isLearn) import('./components/course/Course.svelte').then((m) => (CourseView = m.default));
+  const isDemo = params.has('demo') || isLearn;
   const demoKind = params.get('demo');
   let demoRules = demoLobby.rules;
   const onDemoRules = (r: Record<string, unknown>) => {
@@ -104,7 +108,9 @@
   }
 </script>
 
-{#if isDemo && demoKind === 'lobby'}
+{#if isLearn}
+  {#if CourseView}<svelte:component this={CourseView} />{/if}
+{:else if isDemo && demoKind === 'lobby'}
   <Lobby
     lobby={{ ...demoLobby, rules: demoRules }}
     you={0}
@@ -160,6 +166,8 @@
         on:keydown={(e) => e.key === 'Enter' && join()}
       />
       <button class="btn primary" on:click={join} disabled={!nameInput.trim()}>Join</button>
+      <!-- a new tab: an invite link stays open in this one -->
+      <a class="learn" href="/?learn" target="_blank" rel="noopener">New to mahjong? <b>Learn to play</b></a>
     </div>
   </div>
 {:else if $closed}
@@ -271,6 +279,16 @@
     font-size: 14px;
     z-index: 50;
     box-shadow: 0 8px 24px #0007;
+  }
+  .learn {
+    display: block;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 14px;
+    text-decoration: none;
+  }
+  .learn b {
+    color: var(--text);
   }
   .ended p {
     color: var(--muted);

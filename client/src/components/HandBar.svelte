@@ -20,6 +20,10 @@
   export let onAct: (a: Action) => void;
   /** reviewing a finished game: the replay controls take the live controls' place */
   export let review = false;
+  /** the course: no auto-play chips or premoves (they work only online) */
+  export let coach = false;
+  /** the course refused a move: bumped so a call you pressed comes back */
+  export let refusals = 0;
 
   let riichiArmed = false;
 
@@ -132,7 +136,7 @@
     }
     if (isMyTurn) {
       if (tileEnabled(id) && !undiscardable.has(id)) discardTile(id);
-    } else togglePremove(id);
+    } else if (!coach) togglePremove(id);
   }
 
   // keyboard: ←/→ walk the hand, Enter/Space discards the selected tile, Esc clears
@@ -291,7 +295,7 @@
       if (!dragMoved) tap(id);
       else if (groupOf.has(id) && dy < -6) refuse(id);
       else if (overMat && isMyTurn) discardTile(id);
-      else if (overMat) togglePremove(id);
+      else if (overMat && !coach) togglePremove(id);
     }
     dragId = null;
     dragMoved = false;
@@ -390,6 +394,12 @@
     lastClaimKey = claimKey;
     claimActed = false;
   }
+  // only when the count really changes (a refused call comes back)
+  let refusalsSeen = 0;
+  $: if (refusals !== refusalsSeen) {
+    refusalsSeen = refusals;
+    claimActed = false;
+  }
   $: showCalls = claimActions.length > 0 && !claimActed;
   // a call offer is a moment: buzz once when it opens
   let callsWere = false;
@@ -475,7 +485,7 @@
   }
 </script>
 
-<div class="handbar" class:myturn={isMyTurn && playing} bind:clientHeight={trayH}>
+<div class="handbar" class:myturn={isMyTurn && playing} class:coach bind:clientHeight={trayH}>
   {#if showCalls}
     <!-- pick the exact meld to call -->
     <div class="calls" class:many={claimActions.length + (canPass ? 1 : 0) >= 4}>
@@ -566,9 +576,11 @@
       <slot name="controls" />
     {:else}
     <div class="autos">
+      {#if !coach}
       <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>win</button>
       <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>pass</button>
       <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>auto</button>
+      {/if}
       {#if $handOrder}<button class="achip act" on:click={resetOrder}>↕ sort</button>{/if}
       <button class="achip snd" class:on={$soundOn} on:click={toggleSound} aria-label={$soundOn ? 'sound on' : 'sound off'} aria-pressed={$soundOn}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6h3l4-3v10l-4-3H2z" />{#if $soundOn}<path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{:else}<path d="M11.5 6l3 4m0-4l-3 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{/if}</svg>
@@ -1392,5 +1404,22 @@
     width: 16px;
     height: 16px;
     font-size: 9px;
+  }
+  /* the course: the tile the coach means is ringed in your hand too (in a
+     normal game a tapped tile is lit on the mat only) */
+  .handbar.coach .slot :global(.tile.spot) {
+    position: relative;
+  }
+  .handbar.coach .slot :global(.tile.spot)::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 10%;
+    box-shadow: 0 0 0 3px #ffe066, 0 0 14px 2px #ffe066;
+    pointer-events: none;
+    animation: coachpulse 1.2s ease-in-out infinite;
+  }
+  @keyframes coachpulse {
+    50% { opacity: 0.45; }
   }
 </style>

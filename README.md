@@ -12,6 +12,12 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 
 ## What's in it
 
+**Learn to play** (`/?learn`, linked from the name screen): ten short lessons for
+someone who has never played — tiles, a winning hand, discards, yaku, calls, riichi,
+dora, furiten, playing safe, a whole game — each a fixed deal on the real table
+with a coach, then a practice game against bots with tips and a Hint button. Runs
+entirely in the browser; progress is kept on the device.
+
 **At the table**
 - Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or
   double-tap, to discard; or ←/→ and Enter on a keyboard (calls: 1–9 pick, R rons,
@@ -145,6 +151,7 @@ npm run test:away         # turn clock and bot takeover in the browser
 npm run test:quick        # double-tap and keyboard discards, reload-rejoin
 npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
 npm run test:replay       # the replay viewer on a finished game
+npm run test:course       # the course: cards, quiz, a lesson to its win, practice + Hint
 npm run test:react        # flick / hold reacts between two players; edge swipes and drags send none
 ```
 

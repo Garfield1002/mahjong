@@ -1,0 +1,134 @@
+// Quality gate for the course (/?learn): drive it in a real browser like a
+// beginner would — the menu, reading cards, a quiz, a lesson at the table
+// (a wrong move refused with the coach's word, the right one played, the win),
+// on to the next lesson, and the practice game with its Hint. Exits non-zero on
+// failure. OUT=dir saves screenshots.
+import { chromium } from 'playwright-core';
+import { createGameServer } from '../server/src/index.ts';
+
+const SHELL =
+  '/home/2020royerj/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell';
+const OUT = process.env.OUT;
+
+const { server } = createGameServer();
+await new Promise((r) => server.listen(0, r));
+const base = `http://localhost:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: SHELL });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: OUT ? 2 : 1 });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e.message)));
+const fails = [];
+const ok = (name, cond, extra = '') => (cond ? console.log(`PASS ${name}`) : fails.push(`${name} ${extra}`));
+const shot = async (name) => OUT && page.screenshot({ path: `${OUT}/course-${name}.png` });
+
+await page.goto(`${base}/?learn`, { waitUntil: 'networkidle' });
+await page.waitForSelector('text=Learn to play');
+await page.evaluate(() => document.fonts.ready);
+await shot('menu');
+ok('the menu lists ten lessons and the practice game', (await page.locator('ol .row').count()) === 11);
+
+// lesson 2: A winning hand
+await page.locator('ol .row', { hasText: 'A winning hand' }).click();
+await page.waitForSelector('h2:has-text("Four sets and a pair")');
+await shot('card');
+await page.click('button.next');
+await page.waitForSelector('h2:has-text("Which of these is a set?")');
+await page.locator('.opt').nth(0).click(); // wrong on purpose
+ok('a wrong quiz answer is marked and explained', (await page.locator('.opt.wrong').count()) === 1 && (await page.locator('.why:not(.ok)').count()) === 1);
+await shot('quiz');
+await page.click('button.next');
+await page.waitForSelector('h2:has-text("Your turn")');
+await page.click('button.next');
+
+// at the table
+await page.waitForSelector('.coach');
+await page.waitForTimeout(300);
+await shot('table');
+ok('the coach says what to do', /East wind/.test(await page.locator('.coach p').innerText()));
+// a double-tap on one element (the first tap may change what a selector matches)
+const tap2 = async (loc) => {
+  const el = await loc.elementHandle();
+  await el.click();
+  await page.waitForTimeout(90);
+  await el.click();
+};
+// a wrong discard: the 1 of characters (part of a run), the first tile
+await tap2(page.locator('.hand .slot').first());
+await page.waitForTimeout(250);
+ok('a wrong discard is refused with the coach’s word', (await page.locator('.coach.nope').count()) === 1 && (await page.locator('.area.you .slot').count()) === 0);
+await shot('nope');
+// the right one: the tile the coach lit up
+const lit = page.locator('.hand .slot:has(.tile.spot)');
+ok('the tile to discard is lit', (await lit.count()) === 1);
+await tap2(lit.first());
+await page.waitForTimeout(300);
+ok('the right discard is played', (await page.locator('.area.you .slot').count()) === 1);
+// the others play, then the winning draw: Tsumo
+await page.waitForSelector('button.btn.win', { timeout: 8000 }).catch(() => {});
+ok('the winning tile arrives and Tsumo is offered', (await page.locator('button.btn.win').count()) === 1);
+await shot('tsumo');
+await page.click('button.btn.win');
+await page.waitForSelector('.overlay .panel', { timeout: 5000 });
+await page.waitForTimeout(900);
+await shot('result');
+ok('the result card shows the win', /Tsumo/i.test(await page.locator('.overlay .panel').innerText()));
+await page.click('.overlay button.next');
+await page.waitForSelector('h2:has-text("Tsumo!")');
+await page.click('button.next');
+// on to the next lesson, and the last one is ticked in the menu later
+await page.waitForSelector('h2:has-text("Keep what works together")', { timeout: 3000 }).catch(() => {});
+ok('finishing a lesson goes straight on to the next', (await page.locator('h2:has-text("Keep what works together")').count()) === 1);
+await page.click('button.x');
+ok('the finished lesson is ticked', (await page.locator('.row.done').count()) === 1);
+ok('progress is kept on the device', (await page.evaluate(() => localStorage.getItem('mahjong.course'))) === '["hand"]');
+
+// the practice game
+await page.locator('.row.practice').click();
+await page.waitForSelector('.board');
+await page.waitForTimeout(600);
+await shot('practice');
+ok('the practice game opens with the coach', /short game against three bots/.test(await page.locator('.coach p').first().innerText()));
+await page.locator('.coach button', { hasText: 'Hint' }).click().catch(() => {});
+await page.waitForTimeout(200);
+ok('Hint lights a tile to discard', (await page.locator('.hand .slot:has(.tile.spot)').count()) >= 1);
+await shot('hint');
+const lit2 = page.locator('.hand .slot:has(.tile.spot)').first();
+await tap2(lit2);
+await page.waitForTimeout(3500);
+ok('the bots play after you', (await page.locator('.area.right .slot').count()) >= 1);
+await page.click('button.leave');
+await page.waitForSelector('text=Learn to play');
+
+// every lesson opens: read through its cards (answering quizzes) to its table or its end
+{
+  const titles = await page.locator('ol .row b').allInnerTexts();
+  let opened = 0;
+  for (const t of titles.filter((x) => x !== 'Practice game')) {
+    await page.locator('ol .row', { hasText: t }).first().click();
+    for (let i = 0; i < 12; i++) {
+      if (await page.locator('.board').count()) break;
+      if (await page.locator('.opt:not([disabled])').count()) await page.locator('.opt').first().click();
+      if (!(await page.locator('button.next').count())) break;
+      await page.click('button.next');
+      await page.waitForTimeout(60);
+    }
+    const atTable = (await page.locator('.board').count()) > 0;
+    if (atTable) {
+      await page.waitForSelector('.coach', { timeout: 3000 }).catch(() => {});
+      if (await page.locator('.coach').count()) opened++;
+      else fails.push(`lesson "${t}": no coach at the table`);
+      await page.click('button.leave');
+    } else {
+      opened++;
+      if (!(await page.locator('text=Learn to play').count())) await page.click('button.x');
+    }
+    await page.waitForSelector('text=Learn to play');
+  }
+  ok('every lesson opens and reaches its table (with the coach) or its end', opened === titles.length - 1, `${opened}/${titles.length - 1}`);
+}
+
+if (errors.length) fails.push('pageerrors: ' + errors.slice(0, 3).join(' | '));
+console.log(fails.length ? 'FAIL\n - ' + fails.join('\n - ') : 'ALL PASS');
+await browser.close();
+server.close();
+process.exit(fails.length ? 1 : 0);
