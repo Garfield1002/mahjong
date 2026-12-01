@@ -62,6 +62,10 @@
       <button class="rb x" on:click={onClose} aria-label="close replay">×</button>
     </div>
   </Table>
+  {#if view.phase !== 'playing'}
+    <!-- a result card covers the toolbar: keep a way out on top of it -->
+    <button class="rb x float" on:click={onClose} aria-label="close replay">×</button>
+  {/if}
 {:else}
   <div class="loading">
     {#if failed}
@@ -101,6 +105,13 @@
   .rb.x {
     margin-left: auto;
     font-size: 18px;
+  }
+  .rb.x.float {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 30;
+    background: var(--panel);
   }
   .pos {
     flex: none;

@@ -98,9 +98,15 @@ export class GameEngine {
    * illegal log throws. `lenient` skips that check — only for logs this engine
    * already validated when they were played (e.g. a server's own snapshots
    * saved by an older version whose rules have since been tightened).
+   * `wallFor` replays a game played on scripted walls (see withWalls).
    */
-  static replay(seed: string, rules: Partial<RuleConfig>, actions: Action[], opts: { lenient?: boolean } = {}): GameEngine {
-    const eng = GameEngine.newGame(seed, rules);
+  static replay(
+    seed: string,
+    rules: Partial<RuleConfig>,
+    actions: Action[],
+    opts: { lenient?: boolean; wallFor?: (s: GameState) => Wall } = {},
+  ): GameEngine {
+    const eng = GameEngine.newGame(seed, rules, opts.wallFor);
     eng.replaying = !!opts.lenient;
     try {
       actions.forEach((a, i) => {
@@ -195,10 +201,12 @@ export class GameEngine {
     before[kind]!--; // the hand as it stood when riichi was declared
     const after = before.slice();
     after[kind] = 0; // the four go into the kan
+    const own = this.meldCounts(seat);
     const waits = (c: number[], m: number) => {
       const out: number[] = [];
       for (let k = 0; k < 34; k++) {
-        if (c[k]! >= 4) continue;
+        // after the kan its four tiles are in a meld: count them as held
+        if (c[k]! + own[k]! + (m > melds && k === kind ? 4 : 0) >= 4) continue;
         c[k]!++;
         if (isAgari(c, m)) out.push(k);
         c[k]!--;
@@ -207,6 +215,22 @@ export class GameEngine {
     };
     const w = waits(before, melds);
     return w !== '' && w === waits(after, melds + 1);
+  }
+
+  /** can `seat` choose between a red and a plain five when giving up `n` tiles of `kind`? */
+  private redChoice(seat: number, kind: number, n: number): boolean {
+    if (kind >= 27 || kind % 9 !== 4) return false;
+    const same = this.state.hand.hands[seat]!.filter((t) => t.kind === kind);
+    const reds = same.filter((t) => t.red).length;
+    const plain = same.length - reds;
+    return Math.min(n, reds) > Math.max(0, n - plain); // most reds usable > fewest reds forced
+  }
+
+  /** how many of each kind sit in `seat`'s melds (for karaten: waits on tiles you hold yourself) */
+  private meldCounts(seat: number): number[] {
+    const c = new Array<number>(34).fill(0);
+    for (const m of this.state.hand.melds[seat]!) for (const k of m.tiles) c[k]!++;
+    return c;
   }
 
   /** the kinds `seat` could discard with a riichi declaration (same test as canDeclareRiichi, once per kind) */
@@ -223,7 +247,7 @@ export class GameEngine {
     for (let k = 0; k < 34; k++) {
       if (!counts[k]) continue;
       counts[k]!--;
-      if (isTenpai(counts, melds)) out.add(k);
+      if (isTenpai(counts, melds, this.meldCounts(seat))) out.add(k);
       counts[k]!++;
     }
     return out;
@@ -240,7 +264,7 @@ export class GameEngine {
     const tile = h.hands[seat]!.find((t) => t.id === tileId);
     if (!tile) return false;
     counts[tile.kind]!--;
-    return isTenpai(counts, h.melds[seat]!.length); // karaten can't riichi
+    return isTenpai(counts, h.melds[seat]!.length, this.meldCounts(seat)); // karaten can't riichi
   }
 
   // ---- public API ----
@@ -260,8 +284,9 @@ export class GameEngine {
         name: names[i] ?? `P${i + 1}`,
         score: s.scores[i]!,
         handCount: h.hands[i]!.length,
-        melds: h.melds[i]!,
-        discards: h.discards[i]!,
+        // copies: a view is the caller's to keep or change, never a handle on the game
+        melds: h.melds[i]!.map((m) => ({ ...m, tiles: [...m.tiles] })),
+        discards: h.discards[i]!.map((d) => ({ ...d })),
         riichi: h.riichi[i]!,
       };
       if (i === seat) {
@@ -303,8 +328,8 @@ export class GameEngine {
         return bw ? { blockedWin: bw } : {};
       })(),
       ...(h.furitenLock[seat] ? { furitenLock: true } : {}),
-      ...(s.lastResult ? { lastResult: s.lastResult } : {}),
-      ...(s.standings ? { standings: s.standings } : {}),
+      ...(s.lastResult ? { lastResult: structuredClone(s.lastResult) } : {}),
+      ...(s.standings ? { standings: structuredClone(s.standings) } : {}),
     };
   }
 
@@ -374,9 +399,13 @@ export class GameEngine {
         if (k === 'chi') {
           for (const pair of this.chiOptions(seat, h.claims.tile.kind)) {
             out.push({ type: 'chi', seat, tiles: pair });
+            if (pair.some((p) => this.redChoice(seat, p, 1))) out.push({ type: 'chi', seat, tiles: pair, red: true });
           }
         } else if (k === 'ron') out.push({ type: 'ron', seat });
-        else if (k === 'pon') out.push({ type: 'pon', seat });
+        else if (k === 'pon') {
+          out.push({ type: 'pon', seat });
+          if (this.redChoice(seat, h.claims.tile.kind, 2)) out.push({ type: 'pon', seat, red: true });
+        }
         else if (k === 'daiminkan') out.push({ type: 'daiminkan', seat });
       }
       out.push({ type: 'pass', seat });
@@ -401,9 +430,12 @@ export class GameEngine {
           break;
         case 'chi': {
           const t = (action as typeof a).tiles;
-          if (a.tiles[0] === t[0] && a.tiles[1] === t[1]) return true;
+          if (a.tiles[0] === t[0] && a.tiles[1] === t[1] && !!a.red === !!(action as typeof a).red) return true;
           break;
         }
+        case 'pon':
+          if (!!a.red === !!(action as typeof a).red) return true;
+          break;
         default:
           return true;
       }
@@ -557,13 +589,13 @@ export class GameEngine {
         resp = { type: 'ron' };
         break;
       case 'pon':
-        resp = { type: 'pon' };
+        resp = action.red ? { type: 'pon', red: true } : { type: 'pon' };
         break;
       case 'daiminkan':
         resp = { type: 'daiminkan' };
         break;
       case 'chi':
-        resp = { type: 'chi', tiles: action.tiles };
+        resp = action.red ? { type: 'chi', tiles: action.tiles, red: true } : { type: 'chi', tiles: action.tiles };
         break;
       default:
         resp = { type: 'pass' };
@@ -616,18 +648,18 @@ export class GameEngine {
     }
 
     // calls: pon/kan beat chi
-    let caller: { seat: number; type: 'pon' | 'daiminkan' | 'chi'; tiles?: [number, number] } | null =
+    let caller: { seat: number; type: 'pon' | 'daiminkan' | 'chi'; tiles?: [number, number]; red?: boolean } | null =
       null;
     for (const [seat, resp] of claims.responses) {
       if (resp.type === 'pon' || resp.type === 'daiminkan') {
-        caller = { seat, type: resp.type };
+        caller = { seat, type: resp.type, red: resp.type === 'pon' && !!resp.red };
         break;
       }
     }
     if (!caller) {
       for (const [seat, resp] of claims.responses) {
         if (resp.type === 'chi') {
-          caller = { seat, type: 'chi', tiles: resp.tiles };
+          caller = { seat, type: 'chi', tiles: resp.tiles, red: !!resp.red };
           break;
         }
       }
@@ -639,7 +671,7 @@ export class GameEngine {
   }
 
   private doCall(
-    caller: { seat: number; type: 'pon' | 'daiminkan' | 'chi'; tiles?: [number, number] },
+    caller: { seat: number; type: 'pon' | 'daiminkan' | 'chi'; tiles?: [number, number]; red?: boolean },
     tile: WallTile,
     from: number,
   ): GameEvent[] {
@@ -661,10 +693,11 @@ export class GameEngine {
     h.ippatsu = [false, false, false, false];
 
     const hand = h.hands[seat]!;
-    const removeKind = (kind: number, n: number, preferNonRed = true): WallTile[] => {
+    // plain fives first (the red stays in hand) unless the caller chose to use the red
+    const removeKind = (kind: number, n: number, preferRed = !!caller.red): WallTile[] => {
       const taken: WallTile[] = [];
-      const order = [...hand].sort((a, b) => Number(a.red) - Number(b.red));
-      for (const t of preferNonRed ? order : hand) {
+      const order = [...hand].sort((a, b) => (preferRed ? Number(b.red) - Number(a.red) : Number(a.red) - Number(b.red)));
+      for (const t of order) {
         if (taken.length >= n) break;
         if (t.kind === kind) taken.push(t);
       }
@@ -966,12 +999,16 @@ export class GameEngine {
         riichiSticks: nearest ? s.riichiSticks : 0,
       });
       const pay = score.payments.ron ?? 0;
-      deltas[from]! -= pay;
-      deltas[seat]! += pay;
-      this.applyPaoRon(seat, from, score, pay - (nearest ? s.honba * 300 : 0), nearest ? s.honba * 300 : 0, deltas);
-      if (nearest) deltas[seat]! += s.riichiSticks * 1000;
+      // this win's own payments (a double ron's results add up to the hand's)
+      const own = SEATS.map(() => 0);
+      own[from]! -= pay;
+      own[seat]! += pay;
+      this.applyPaoRon(seat, from, score, pay - (nearest ? s.honba * 300 : 0), nearest ? s.honba * 300 : 0, own);
+      if (nearest) own[seat]! += s.riichiSticks * 1000;
+      for (const i of SEATS) deltas[i]! += own[i]!;
       const honbaPoints = nearest ? s.honba * 300 : 0;
       wins.push({
+        deltas: own,
         seat,
         from,
         tsumo: false,
@@ -1046,7 +1083,7 @@ export class GameEngine {
     const tenpai: number[] = [];
     for (const seat of SEATS) {
       const counts = countsOf(h.hands[seat]!.map((t) => t.kind));
-      if (isTenpai(counts, h.melds[seat]!.length)) tenpai.push(seat); // karaten is noten
+      if (isTenpai(counts, h.melds[seat]!.length, this.meldCounts(seat))) tenpai.push(seat); // karaten is noten
     }
     const deltas = SEATS.map(() => 0);
     // nagashi mangan: every discard a terminal or honor, none of them called.

@@ -115,3 +115,71 @@ describe('mjai import: robust to other converters, strict about tampering', () =
     throw new Error('no open kan found');
   });
 });
+
+describe('mjai: games on scripted walls', () => {
+  it('a triple-ron abort exports and imports back', async () => {
+    const { Wall, parseHand } = await import('@mahjong/engine');
+    const T = (s: string) => parseHand(s).tiles.map((kind) => ({ kind, red: false }));
+    const script = { hands: ['111z222z333z4z99m1p', '123m456m789m34p99s', '666z123m678p789s5p', '234s456s678s46p88s'].map(T), draws: T('5p'), rinshan: [], dora: [33] };
+    const walls = () => {
+      let n = 0;
+      return () => (n++ === 0 ? Wall.fromScript(script) : Wall.build(`f${n}`));
+    };
+    const eng = GameEngine.newGame('tri', {}, walls());
+    const five = eng.getState().hand.hands[0]!.find((t) => t.kind === parseHand('5p').tiles[0])!;
+    const actions: Action[] = [{ type: 'discard', seat: 0, tileId: five.id }, { type: 'ron', seat: 1 }, { type: 'ron', seat: 2 }, { type: 'ron', seat: 3 }];
+    for (const a of actions) eng.apply(a);
+    expect(eng.getState().lastResult?.type).toBe('abort');
+    const log = toMjaiLog('tri', {}, actions, undefined, walls()) as any[];
+    expect(log.find((e) => e.type === 'ryukyoku')?.reason).toBe('sanchaho');
+    expect(replayThroughEngine(log, { aka: 1, length: 'hanchan' }).filter((h) => !h.ok)).toEqual([]);
+    // and the engine's own replay takes the same walls
+    expect(GameEngine.replay('tri', {}, actions, { wallFor: walls() }).getState().lastResult?.type).toBe('abort');
+  });
+});
+
+describe('mjai: a double ron where one win has a pao payer', () => {
+  it("each hora carries its own payments, and they add up to the hand's", async () => {
+    const { Wall, parseHand } = await import('@mahjong/engine');
+    const T = (s: string) => parseHand(s).tiles.map((kind) => ({ kind, red: false }));
+    const k = (s: string) => parseHand(s).tiles[0]!;
+    // seat 1 pons all three dragons (seat 2 feeds the third: pao) and waits on
+    // 9p alone; seat 3 waits 6p/9p (ittsu, pinfu); seat 0 deals in the 9p
+    const script = {
+      hands: ['5z1m2m3m4m5m6m7m8m9m1p2p3p', '55z66z77z123m9p1s2s3s', '6z7z2468m2468p246s', '123m456m789m78p99s'].map(T),
+      draws: T('9s1z1z1z1z9p'),
+      rinshan: [],
+      dora: [33],
+    };
+    const walls = () => {
+      let n = 0;
+      return () => (n++ === 0 ? Wall.fromScript(script) : Wall.build(`f${n}`));
+    };
+    const eng = GameEngine.newGame('pao2', {}, walls());
+    const actions: Action[] = [];
+    const act = (a: Action) => { eng.apply(a); actions.push(a); };
+    const passAll = () => { for (const s of eng.pendingClaimants()) act({ type: 'pass', seat: s }); };
+    const disc = (seat: number, t: string) => act({ type: 'discard', seat, tileId: eng.getState().hand.hands[seat]!.find((x) => x.kind === k(t))!.id });
+    const drawn = () => act({ type: 'discard', seat: eng.getState().hand.turn, tileId: eng.getState().hand.drawn!.id });
+    disc(0, '5z');
+    act({ type: 'pon', seat: 1 }); passAll();
+    disc(1, '1s'); passAll();
+    disc(2, '6z');
+    act({ type: 'pon', seat: 1 }); passAll();
+    disc(1, '2s'); passAll();
+    disc(2, '7z');
+    act({ type: 'pon', seat: 1 }); passAll();
+    disc(1, '3s'); passAll();
+    drawn(); passAll(); // seat 2
+    drawn(); passAll(); // seat 3
+    disc(0, '9p');
+    act({ type: 'ron', seat: 1 });
+    act({ type: 'ron', seat: 3 });
+    const r = eng.getState().lastResult!;
+    expect(r.deltas).toEqual([-19900, 32000, -16000, 3900]);
+    const log = toMjaiLog('pao2', {}, actions, undefined, walls()) as any[];
+    const horas = log.filter((e) => e.type === 'hora');
+    expect(horas.map((h) => h.deltas)).toEqual([[-16000, 32000, -16000, 0], [-3900, 0, 0, 3900]]);
+    expect(replayThroughEngine(log, { aka: 1, length: 'hanchan' }).filter((h) => !h.ok)).toEqual([]);
+  });
+});

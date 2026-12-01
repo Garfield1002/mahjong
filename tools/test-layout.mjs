@@ -135,6 +135,18 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736]]) {
   await p.waitForTimeout(400);
   const hit = await overlaps(p);
   ok(`demo ${w}x${h}: hub clear of every pond`, hit.length === 0, hit.join(','));
+  // the waits slip never sits on a tile of any pond or meld (a late, three-row pond)
+  await p.goto(`http://localhost:${port}/?demo=waits`, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(600);
+  const under = await p.evaluate(() => {
+    const w = document.querySelector('.waits')?.getBoundingClientRect();
+    if (!w) return -1;
+    return [...document.querySelectorAll('.area .tile')].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.left < w.right && w.left < r.right && r.top < w.bottom && w.top < r.bottom;
+    }).length;
+  });
+  ok(`demo ${w}x${h}: waits slip covers no tile`, under === 0, String(under));
   await p.close();
 }
 

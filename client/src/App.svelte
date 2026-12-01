@@ -162,6 +162,11 @@
         <h1 class="serif">Removed</h1>
         <p>The host removed you from this table.</p>
         <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+      {:else if $closed === 'seated'}
+        <!-- the same name is at this table on another device or tab -->
+        <h1 class="serif">Already seated</h1>
+        <p>{name} is playing at this table on another device. Once that one is closed, the seat moves here.</p>
+        <button class="btn primary" on:click={rejoin}>Try again</button>
       {:else}
         <h1 class="serif">Table full</h1>
         <p>Every seat at this table is taken.</p>

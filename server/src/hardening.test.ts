@@ -348,14 +348,18 @@ describe('a seat the server is playing can be taken over mid-game', () => {
     const { t, me } = started();
     t.join('B1', stub());
     t.join('B2', stub()); // both bots taken
-    // Jack's phone dies: dropped and away, so the server plays the seat
+    // Jack's phone dies: the socket is gone (no need to wait for the bot to take over)
     t.seats[me.seat]!.connected = false;
-    t.setAway(me.seat, true);
     expect(t.join('Someone', stub())).toBeNull(); // a different name can't take it
     const back = t.join('jack', stub()); // new browser, no token, same name
     expect(back).toMatchObject({ seat: me.seat, took: true });
-    expect(t.away[me.seat]).toBe(false);
     expect(t.isHost(back!.token)).toBe(true); // the host stays host
+  });
+
+  it('the same name while that player is still here gets no second seat', () => {
+    const { t } = started(); // bots still free
+    expect(t.join('JACK', stub())).toBeNull(); // Jack is connected: not a bot seat for a second Jack
+    expect(t.join('Kim', stub())?.took).toBe(true); // a different name still can
   });
 
   it("a connected player's seat is never taken, even when away", () => {

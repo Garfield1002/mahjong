@@ -17,7 +17,8 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
   double-tap, to discard; or ←/→ and Enter on a keyboard. Queue discards ahead of
   your turn (premoves) — the draw cancels any it would make a set with.
 - Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed,
-  in a slip docked on the tray so the ponds stay readable.
+  in a slip docked on the tray: it covers only the foot of your own pond, never the
+  other ponds or the centre.
 - Ponds you can read: tsumogiri tiles veiled, the newest discard marked.
 - While you're tenpai: your waits with live counts, and a 振 seal when furiten.
 - Turn clock (5 s free per decision + 20 s bank per hand, or a relaxed 3× for
@@ -39,7 +40,7 @@ shanten + live-tile ukeire, riichi on a live wait, calls only toward a yaku, and
 folding to genbutsu / suji / kabe against riichi. ~0.4 ms per decision.
 
 **Speed** (one core, Node): ~45 000 engine moves/s with random legal play, ~4 bot
-hanchan/s, ~1 M shanten/s.
+hanchan/s, ~0.5 M shanten/s (random hands).
 
 **Server** — one Node process, authoritative. Every frame is shape-checked, every
 action matched against the engine's legal list; heartbeat, seat recovery by token,

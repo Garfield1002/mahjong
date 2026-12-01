@@ -63,7 +63,9 @@ export function parseAction(x: unknown): Result<Action> {
       return ok({ type: x.type, seat: x.seat, kind: x.kind });
     case 'chi':
       if (!Array.isArray(x.tiles) || x.tiles.length !== 2 || !x.tiles.every((k) => isInt(k, 0, 33))) return bad('bad chi');
-      return ok({ type: 'chi', seat: x.seat, tiles: [x.tiles[0] as number, x.tiles[1] as number] });
+      return ok({ type: 'chi', seat: x.seat, tiles: [x.tiles[0] as number, x.tiles[1] as number], ...(x.red === true ? { red: true } : {}) });
+    case 'pon':
+      return ok({ type: 'pon', seat: x.seat, ...(x.red === true ? { red: true } : {}) });
     default:
       return ok({ type: x.type as 'tsumo' | 'kyuushu' | 'ron' | 'pon' | 'daiminkan' | 'pass', seat: x.seat });
   }
@@ -92,9 +94,12 @@ export function matchLegal(req: Action, legal: Action[]): Action | null {
         return a;
       case 'chi': {
         const t = (req as typeof a).tiles;
-        if (a.tiles[0] !== t[0] || a.tiles[1] !== t[1]) continue;
+        if (a.tiles[0] !== t[0] || a.tiles[1] !== t[1] || !!a.red !== !!(req as typeof a).red) continue;
         return a;
       }
+      case 'pon':
+        if (!!a.red !== !!(req as typeof a).red) continue;
+        return a;
       default:
         return a;
     }

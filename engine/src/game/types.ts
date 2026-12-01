@@ -136,6 +136,8 @@ export interface WinInfo {
   winTile: { kind: number; red: boolean };
   melds: CalledMeld[];
   /** what the total is made of: the hand itself, the honba bonus, the riichi sticks collected */
+  /** this win's own point changes (for a double ron, each win's share of the hand's) */
+  deltas?: number[];
   handPoints?: number;
   honbaPoints?: number;
   stickPoints?: number;
@@ -160,17 +162,18 @@ export type Action =
   | { type: 'ankan'; seat: number; kind: number }
   | { type: 'kakan'; seat: number; kind: number }
   | { type: 'ron'; seat: number }
-  | { type: 'pon'; seat: number }
+  /** `red`: use your red five (only offered when you hold both a red and a plain one) */
+  | { type: 'pon'; seat: number; red?: boolean }
   | { type: 'daiminkan'; seat: number }
-  | { type: 'chi'; seat: number; tiles: [number, number] }
+  | { type: 'chi'; seat: number; tiles: [number, number]; red?: boolean }
   | { type: 'pass'; seat: number }
   | { type: 'advance' };
 
 export type ClaimResponse =
   | { type: 'ron' }
-  | { type: 'pon' }
+  | { type: 'pon'; red?: boolean }
   | { type: 'daiminkan' }
-  | { type: 'chi'; tiles: [number, number] }
+  | { type: 'chi'; tiles: [number, number]; red?: boolean }
   | { type: 'pass' };
 
 // ---- redacted per-seat view (what one client is allowed to see) ----

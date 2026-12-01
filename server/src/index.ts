@@ -501,11 +501,12 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       if (res && previous && previous !== ws) retire(previous);
 
       if (!res) {
-        send(ws, { t: 'closed', reason: 'full' });
+        // the same name is playing here on another device: say so, not "full"
+        send(ws, { t: 'closed', reason: t.started && t.nameSeated(msg.name) ? 'seated' : 'full' });
         return;
       }
       ctxOf.set(ws, { tableId: t.id, seat: res.seat, token: res.token });
-      send(ws, { t: 'joined', seat: res.seat, token: res.token, table: t.id, ...(BUILD ? { build: BUILD } : {}) });
+      send(ws, { t: 'joined', seat: res.seat, token: res.token, table: t.id, ...(BUILD ? { build: BUILD } : {}), ...(res.replaced ? { replaced: res.replaced } : {}) });
       store?.save(t);
       t.broadcastLobby();
       // if the game is already running (reconnect), send the current view

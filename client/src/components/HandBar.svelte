@@ -423,10 +423,11 @@
   interface PTile { kind: number; red: boolean; taken: boolean; color?: string }
   // hand tiles of a kind, grouped ones first (a call that uses a grouped tile shows
   // that tile with its group's underline)
-  function fromHand(kind: number, n: number): PTile[] {
+  // (the red five only when the call chose it: the engine keeps it in hand otherwise)
+  function fromHand(kind: number, n: number, red = false): PTile[] {
     return hand
       .filter((t) => t.kind === kind)
-      .sort((x, y) => Number(groupOf.has(y.id)) - Number(groupOf.has(x.id)))
+      .sort((x, y) => (red ? Number(!!y.red) - Number(!!x.red) : Number(!!x.red) - Number(!!y.red)) || Number(groupOf.has(y.id)) - Number(groupOf.has(x.id)))
       .slice(0, n)
       .map((t) => ({ kind: t.kind, red: !!t.red, taken: false, color: groupOf.get(t.id)?.color }));
   }
@@ -437,10 +438,10 @@
     const taken = { kind: ct.kind, red: !!ct.red, taken: true };
     if (a.type === 'chi') {
       // a.tiles are tile KINDS (from the engine's chiOptions), not ids
-      const mine = (a.tiles as number[]).flatMap((k) => fromHand(k, 1));
+      const mine = (a.tiles as number[]).flatMap((k) => fromHand(k, 1, !!a.red));
       return [...mine, taken].sort((x, y) => x.kind - y.kind);
     }
-    if (a.type === 'pon') return [...fromHand(ct.kind, 2), taken];
+    if (a.type === 'pon') return [...fromHand(ct.kind, 2, !!a.red), taken];
     if (a.type === 'daiminkan') return [...fromHand(ct.kind, 3), taken];
     if (a.type === 'ron') return [taken];
     return [];
@@ -688,11 +689,11 @@
   /* banner + hints float just above the tray, over the bottom of the mat */
   .waits {
     /* placed by the table (--waits-*): above your pond when the plate leaves room, else bottom-right */
-    position: absolute;
+    position: fixed;
     left: var(--waits-left, 8px);
     right: var(--waits-right, auto);
-    bottom: 100%;
-    transform: translate(var(--waits-shift, 0px), calc(-1 * var(--waits-lift, 8px)));
+    top: calc(var(--board-top, 0px) + var(--waits-y, 0px));
+    transform: translate(var(--waits-shift, 0px), -100%);
     z-index: 39;
     display: flex;
     align-items: center;

@@ -18,6 +18,8 @@ export function shake(): void {
 
 /** a short buzz where the device supports it (Android); silently ignored elsewhere */
 export function haptic(pattern: number | number[]): void {
+  // browsers refuse (and log a warning) until the page has had a tap
+  if ((navigator as any).userActivation && !(navigator as any).userActivation.hasBeenActive) return;
   try {
     navigator.vibrate?.(pattern);
   } catch {

@@ -7,7 +7,8 @@
  */
 
 import { GameEngine } from './game/engine.js';
-import type { Action, GameEvent, HandResult, RuleConfig } from './game/types.js';
+import type { Action, GameEvent, GameState, HandResult, RuleConfig } from './game/types.js';
+import type { Wall } from './wall.js';
 import type { CalledMeld } from './types.js';
 
 export type MjaiEvent = { type: string } & Record<string, unknown>;
@@ -35,8 +36,15 @@ function consumedOf(meld: CalledMeld, called: { kind: number; red: boolean } | n
   });
 }
 
-export function toMjaiLog(seed: string, rules: Partial<RuleConfig>, actions: Action[], names = ['P1', 'P2', 'P3', 'P4']): MjaiEvent[] {
-  const eng = GameEngine.newGame(seed, rules);
+export function toMjaiLog(
+  seed: string,
+  rules: Partial<RuleConfig>,
+  actions: Action[],
+  names = ['P1', 'P2', 'P3', 'P4'],
+  /** for a game played on scripted walls (GameEngine.withWalls): the same wall source */
+  wallFor?: (s: GameState) => Wall,
+): MjaiEvent[] {
+  const eng = GameEngine.newGame(seed, rules, wallFor);
   const s = () => eng.getState();
   const out: MjaiEvent[] = [{ type: 'start_game', names }];
   /** the last closed kan logged (actor:kind), to log a robbable one once */
@@ -83,7 +91,7 @@ export function toMjaiLog(seed: string, rules: Partial<RuleConfig>, actions: Act
         deltas[w.seat] = total;
         if (w.tsumo) for (let o = 0; o < 4; o++) { if (o !== w.seat) deltas[o] = r.deltas[o]!; }
         else deltas[w.from] = -((w.handPoints ?? 0) + (w.honbaPoints ?? 0));
-        const own = r.wins.length === 1 ? [...r.deltas] : deltas;
+        const own = r.wins.length === 1 ? [...r.deltas] : w.deltas ? [...w.deltas] : deltas;
         for (let i = 0; i < 4; i++) running[i]! += own[i]!;
         out.push({
           type: 'hora',

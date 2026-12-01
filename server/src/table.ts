@@ -133,7 +133,7 @@ export class Table {
    * a server restart: given back when free. Returns the seat + token, or null
    * if there's no seat for them (or the host removed them: see isBanned).
    */
-  join(name: string, ws: WebSocket, token?: string, preferSeat?: number): { seat: number; token: string; took?: boolean } | null {
+  join(name: string, ws: WebSocket, token?: string, preferSeat?: number): { seat: number; token: string; took?: boolean; replaced?: string } | null {
     this.lastActive = Date.now();
     if (token && this.banned.has(token)) return null;
     if (token) {
@@ -161,14 +161,18 @@ export class Table {
   }
 
   /**
-   * A running game has room for a newcomer only in a seat the server is
-   * playing: an away player's seat whose socket is gone, when the newcomer
-   * gives the same name (that player on another device or browser), else a
-   * bot's seat (a friend arriving late). Anything else stays full.
+   * A running game has room for a newcomer only in a seat no one is at: a
+   * player's seat whose socket is gone, when the newcomer gives the same name
+   * (that player on another device or browser), else a bot's seat (a friend
+   * arriving late). A name that's still connected gets nothing: no one holds
+   * two seats. Anything else stays full.
    */
-  private takeOver(name: string, ws: WebSocket, token?: string): { seat: number; token: string; took: true } | null {
+  private takeOver(name: string, ws: WebSocket, token?: string): { seat: number; token: string; took: true; replaced: string } | null {
     const same = (a: string) => a.trim().toLowerCase() === name.trim().toLowerCase();
-    let seat = name ? this.seats.findIndex((s, i) => !!s && !s.isBot && this.away[i] && !s.connected && same(s.name)) : -1;
+    // that name is already playing here (on its own device): not a second seat for them
+    if (this.nameSeated(name)) return null;
+    // the same name, its old device gone: that player moving to this one
+    let seat = name ? this.seats.findIndex((s) => !!s && !s.isBot && !s.connected && same(s.name)) : -1;
     if (seat < 0) seat = this.seats.findIndex((s) => !!s?.isBot);
     if (seat < 0) return null;
     const old = this.seats[seat]!;
@@ -178,7 +182,13 @@ export class Table {
     this.timeouts[seat] = 0;
     this.droppedAt[seat] = null;
     if (this.hostToken === old.token) this.hostToken = newToken;
-    return { seat, token: newToken, took: true };
+    return { seat, token: newToken, took: true, replaced: old.name };
+  }
+
+  /** a connected human already plays under this name */
+  nameSeated(name: string): boolean {
+    const n = name.trim().toLowerCase();
+    return !!n && this.seats.some((s) => !!s && !s.isBot && s.connected && s.name.trim().toLowerCase() === n);
   }
 
   isBanned(token?: string): boolean {

@@ -1,7 +1,7 @@
 /** WebSocket client: connection + stores for lobby/view, and action senders. */
 
 import { get, writable } from 'svelte/store';
-import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary } from '@mahjong/shared';
+import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, ClosedMsg } from '@mahjong/shared';
 import { showCutin } from './fx';
 import { play } from './sound';
 
@@ -14,7 +14,7 @@ export const errorMsg = writable<string | null>(null);
  * Why this table ended for us, if it did: the server restarted for an update,
  * the host removed us, or there was no seat. While set, we stop reconnecting.
  */
-export const closed = writable<'update' | 'kicked' | 'full' | null>(null);
+export const closed = writable<ClosedMsg['reason'] | null>(null);
 /** per seat on the clock: when the free time ends, when the bank ends (local ms) */
 export interface LocalClock {
   /** local ms when the free time ends, and when the bank runs out */
@@ -168,6 +168,8 @@ function handle(m: ServerMsg): void {
         return;
       }
       mySeat.set(m.seat);
+      // dropped into a running hand: say whose seat this was
+      if (m.replaced) pushToast({ tone: 'call', name: m.replaced === name ? 'Your seat' : `${m.replaced}'s seat`, word: 'is yours', side: 'center' }, 4000);
       break;
     case 'lobby':
       // the server forgot our game (restart): drop the frozen table and say so

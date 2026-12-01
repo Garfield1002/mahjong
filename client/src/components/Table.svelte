@@ -76,7 +76,8 @@
   $: if (boardH && typeof document !== 'undefined') {
     const st = document.documentElement.style;
     const lift = gapBelowHub >= 40;
-    st.setProperty('--waits-lift', `${lift ? HM + BAR_INSET + 6 : 8}px`);
+    // the slip's bottom edge, from the top of the board
+    st.setProperty('--waits-y', `${lift ? boardH - (HM + BAR_INSET) - 6 : boardH - 8}px`);
     st.setProperty('--waits-left', lift ? '50%' : 'auto');
     st.setProperty('--waits-right', lift ? 'auto' : '8px');
     st.setProperty('--waits-shift', lift ? '-50%' : '0px');
@@ -343,12 +344,13 @@
                     {/if}
                   </div>
                 {/if}
+                <!-- the indicators, as on the table (and in every log and client) -->
                 <div class="dorarow">
                   <span class="dlabel">Dora</span>
-                  {#each view.doraIndicators as ind, i (i)}<Tile kind={doraFromIndicator(ind)} size={24} />{/each}
+                  {#each view.doraIndicators as ind, i (i)}<Tile kind={ind} size={24} />{/each}
                   {#if w.ura?.length}
                     <span class="dlabel ura">Ura</span>
-                    {#each w.ura as ind, i (i)}<Tile kind={doraFromIndicator(ind)} size={24} />{/each}
+                    {#each w.ura as ind, i (i)}<Tile kind={ind} size={24} />{/each}
                   {/if}
                 </div>
                 <div class="ledger">
@@ -1133,6 +1135,14 @@
     animation: heropop 0.45s 0.8s cubic-bezier(0.2, 1.2, 0.3, 1) both;
   }
   .num { min-width: 0; }
+  /* short phones: the whole result fits above the pinned Next button — the
+     yaku glosses go (the names stay), the hand and the big number shrink */
+  @media (max-height: 700px) {
+    .yen { display: none; }
+    .lrow { padding: 2px 0; }
+    .hero { font-size: 40px; }
+    .panel { padding-top: 16px; padding-bottom: 14px; }
+  }
   .lseal {
     position: absolute;
     right: -6px;

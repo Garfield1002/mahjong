@@ -83,6 +83,8 @@ export interface JoinedMsg {
   table: string;
   /** build id of the client the server is serving; a stale client reloads */
   build?: string;
+  /** joined a running game in a seat someone else had: whose (a bot, or your own on another device) */
+  replaced?: string;
 }
 export interface LobbyMsg {
   t: 'lobby';
@@ -145,7 +147,7 @@ export interface PongMsg {
  */
 export interface ClosedMsg {
   t: 'closed';
-  reason: 'update' | 'kicked' | 'full';
+  reason: 'update' | 'kicked' | 'full' | 'seated';
 }
 
 export type ServerMsg = JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg | ClosedMsg;

@@ -145,7 +145,8 @@ function main(): void {
 
   const ok =
     (fuHanChecked === 0 || fuHanMatch === fuHanChecked) &&
-    (pointsChecked === 0 || pointsMatch === pointsChecked);
+    (pointsChecked === 0 || pointsMatch === pointsChecked) &&
+    (!throughEngine || (engOk === engHands && engBad.length === 0));
   console.log(ok ? '\nAll checked hands agree ✅' : '\nMismatches found ❌');
   process.exit(ok ? 0 : 1);
 }

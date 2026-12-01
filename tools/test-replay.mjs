@@ -62,7 +62,11 @@ ok('previous hand returns to the start of this hand', (await pos()) === afterHan
 await page.click('[aria-label="previous hand"]'); // at a hand's start: the hand before
 ok('back to the start', (await pos()).startsWith('0/'), await pos());
 ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
-await page.click('[aria-label="close replay"]');
+// at the end of a hand the result card covers the toolbar: closing still works
+await page.keyboard.press('ArrowDown');
+for (let i = 0; i < 400 && !(await page.locator('.overlay').count()); i++) await page.keyboard.press('ArrowRight');
+ok('a hand-end result shows in the replay', (await page.locator('.overlay').count()) > 0);
+await page.locator('.rb.x.float').click({ timeout: 3000 });
 await page.waitForTimeout(300);
 ok('closing returns to the standings', (await page.locator('.replaybtn').count()) === 1);
 

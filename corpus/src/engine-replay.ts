@@ -167,7 +167,12 @@ export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConf
           case 'pon':
           case 'daiminkan': {
             const kinds = (e.consumed as string[]).map(tileKind).sort((x, y) => x - y);
-            const a: Action = e.type === 'chi' ? { type: 'chi', seat: e.actor, tiles: [kinds[0]!, kinds[1]!] } : { type: e.type, seat: e.actor };
+            let a: Action = e.type === 'chi' ? { type: 'chi', seat: e.actor, tiles: [kinds[0]!, kinds[1]!] } : { type: e.type, seat: e.actor };
+            // the caller gave up a red five: say so when it was a choice
+            if ((e.type === 'chi' || e.type === 'pon') && (e.consumed as string[]).some((t) => tileRed(t))) {
+              const withRed = { ...a, red: true } as Action;
+              if (eng.isOffered(withRed)) a = withRed;
+            }
             apply(a);
             passAll();
             break;
@@ -194,6 +199,12 @@ export function replayThroughEngine(events: MjaiEvent[], rules: Partial<RuleConf
             // nine terminals, whether or not the log names it (libriichi logs give no reason)
             const kyuushu = st().phase === 'playing' && st().hand.sub === 'action' && eng.legalActions(st().hand.turn).some((a) => a.type === 'kyuushu');
             if (e.reason === 'kyushukyuhai' || (kyuushu && !e.reason)) apply({ type: 'kyuushu', seat: st().hand.turn });
+            // a triple ron: everyone who could ron did
+            else if ((e.reason === 'sanchaho' || e.reason === 'ron3') && st().hand.sub === 'claim') {
+              for (const s of eng.pendingClaimants()) {
+                apply(eng.legalActions(s).some((a) => a.type === 'ron') ? { type: 'ron', seat: s } : { type: 'pass', seat: s });
+              }
+            }
             else if (st().phase === 'playing' && st().hand.sub === 'claim') passAll();
             break;
           }

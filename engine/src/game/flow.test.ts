@@ -361,4 +361,53 @@ run('replay rejects illegal logs?', () => {
   void e;
   check('GameEngine.replay validates actions', r.startsWith('rejected') && r2.startsWith('rejected'), `${r} / ${r2}`);
 });
+
+run('karaten through a kan: a wait held in your own closed kan is noten', () => {
+  // ankan 2222m, then 13m 456p 789p 55s: the only wait, 2m, is all in the kan
+  const e = game(['2222m13m456p789p5s', '13579s1789p1z2z3z4z', '468m468s3p6p6z6z7z7z9m', '2468p2468s5z5z1z1s9m'], '5s', { rinshan: '9s' });
+  e.apply({ type: 'ankan', seat: 0, kind: kindOf('2m') });
+  check('no riichi on it', !legal(e, 0).some((a: any) => a.riichi));
+  const w: any = e;
+  w.wall.drawPos = w.wall.liveEnd; // straight to the exhaustive draw
+  e.apply({ type: 'discard', seat: 0, tileId: e.state.hand.drawn!.id });
+  passAll(e);
+  const r = lr(e);
+  check('noten at the draw', r?.type === 'draw' && !(r.tenpai ?? []).includes(0), `${r?.type} ${r?.tenpai}`);
+});
+
+run('red five: a pon or chi may use the red five or keep it', () => {
+  const five = kindOf('5m');
+  const mk = () => {
+    const red = { kind: five, red: true };
+    const hands = [T('5m123456789p123s'), [red, ...T('55m4m6m2p3p4p5p6p7p8p9p')], T(J2), T('13579s1789p1z2z3z4z')];
+    let n = 0;
+    return GameEngine.withWalls({}, () => (n++ === 0 ? Wall.fromScript({ hands, draws: T('7z'), rinshan: [], dora: [33] }) : Wall.build('f' + n)));
+  };
+  // pon: plain 5m+5m (red kept) or red+plain
+  let e = mk();
+  disc(e, 0, '5m');
+  const pons = legal(e, 1).filter((a) => a.type === 'pon');
+  check('both pons are offered', pons.length === 2 && pons.some((a: any) => a.red), JSON.stringify(pons));
+  e.apply({ type: 'pon', seat: 1, red: true });
+  passAll(e);
+  check('the red pon shows the red five', e.state.hand.melds[1]!.at(-1)!.aka === 1);
+  e = mk();
+  disc(e, 0, '5m');
+  e.apply({ type: 'pon', seat: 1 });
+  passAll(e);
+  check('the plain pon keeps it in hand', e.state.hand.melds[1]!.at(-1)!.aka === 0 && e.state.hand.hands[1]!.some((t) => t.red));
+  // a red choice isn't offered when there is none to make
+  e = mk();
+  disc(e, 0, '5m');
+  check('no red variant of a chi without a five', legal(e, 1).filter((a: any) => a.type === 'chi' && a.red).every((a: any) => a.tiles.includes(five)));
+});
+
+run('a view is a copy: changing it never changes the game', () => {
+  const e = game(['123m456m789m23p55s', J2, J2.replace('3z', '4z'), '13579s1357p7z2z5z6z'], '1z');
+  disc(e, 0, '1z');
+  const v = e.publicView(1);
+  v.seats[0]!.discards.push({ ...v.seats[0]!.discards[0]! });
+  v.seats[0]!.melds.push({ type: 'pon', tiles: [0, 0, 0], low: 0, aka: 0 } as any);
+  check('pond and melds unchanged', e.state.hand.discards[0]!.length === 1 && e.state.hand.melds[0]!.length === 0);
+});
 });

@@ -241,11 +241,12 @@ export function shanten(counts: number[], melds = 0): number {
  * 1111m waiting on 1m) is karaten, which counts as noten. (Shanten alone
  * would call that hand tenpai.)
  */
-export function isTenpai(counts: number[], melds = 0): boolean {
+export function isTenpai(counts: number[], melds = 0, inMelds?: number[]): boolean {
   if (shanten(counts, melds) !== 0) return false;
   const c = counts.slice();
   for (let k = 0; k < 34; k++) {
-    if (c[k]! >= 4) continue;
+    // a wait whose four tiles are all your own (in hand or in your melds) is no wait
+    if (c[k]! + (inMelds?.[k] ?? 0) >= 4) continue;
     c[k]!++;
     const done = isAgari(c, melds);
     c[k]!--;
