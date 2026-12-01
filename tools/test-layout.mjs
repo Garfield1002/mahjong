@@ -129,7 +129,7 @@ const overlaps = (p) =>
     });
   });
 ok('live game 390x844: hub clear of every pond', (await overlaps(page)).length === 0, (await overlaps(page)).join(','));
-for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736], [1024, 768], [1440, 900]]) {
+for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736], [1024, 768], [1440, 900], [960, 800], [2560, 1440]]) {
   const p = await browser.newPage({ viewport: { width: w, height: h } });
   await p.goto(`http://localhost:${port}/?demo=late`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(400);

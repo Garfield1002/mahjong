@@ -34,6 +34,9 @@ export interface TableSnapshot {
   actionLog: Action[];
 }
 
+/** how long a dropped player's seat is kept from a same-name newcomer */
+const MOVE_GRACE_MS = Number(process.env.MOVE_GRACE_MS ?? 20_000);
+
 export class Table {
   readonly id: string;
   rules: RuleConfig;
@@ -161,23 +164,31 @@ export class Table {
   }
 
   /**
-   * A running game has room for a newcomer only in a seat no one is at: a
-   * player's seat whose socket is gone, when the newcomer gives the same name
-   * (that player on another device or browser), else a bot's seat (a friend
-   * arriving late). A name that's still connected gets nothing: no one holds
-   * two seats. Anything else stays full.
+   * A running game has room for a newcomer only in a seat no one is at:
+   * - a player's seat whose socket has been gone for a while (MOVE_GRACE_MS),
+   *   when the newcomer gives the same name: that player on another device;
+   * - else a bot's seat: a friend arriving late (or a player whose own seat was
+   *   moved away from them). A name already at the table gets a suffix there,
+   *   so no table shows two players with one name.
+   * A seat whose player only just dropped (a phone asleep, a tunnel) is never
+   * handed to someone else by name.
    */
   private takeOver(name: string, ws: WebSocket, token?: string): { seat: number; token: string; took: true; replaced: string } | null {
     const same = (a: string) => a.trim().toLowerCase() === name.trim().toLowerCase();
-    // that name is already playing here (on its own device): not a second seat for them
-    if (this.nameSeated(name)) return null;
-    // the same name, its old device gone: that player moving to this one
-    let seat = name ? this.seats.findIndex((s) => !!s && !s.isBot && !s.connected && same(s.name)) : -1;
-    if (seat < 0) seat = this.seats.findIndex((s) => !!s?.isBot);
-    if (seat < 0) return null;
+    const now = Date.now();
+    let seat = name
+      ? this.seats.findIndex((s, i) => !!s && !s.isBot && !s.connected && same(s.name) && now - (this.droppedAt[i] ?? now) >= MOVE_GRACE_MS)
+      : -1;
+    let newName = name;
+    if (seat < 0) {
+      seat = this.seats.findIndex((s) => !!s?.isBot);
+      if (seat < 0) return null;
+      const taken = new Set(this.seats.flatMap((s, i) => (s && i !== seat ? [s.name.trim().toLowerCase()] : [])));
+      for (let n = 2; newName && taken.has(newName.trim().toLowerCase()); n++) newName = `${name.slice(0, 13)} ${n}`;
+    }
     const old = this.seats[seat]!;
     const newToken = token ?? randomUUID();
-    this.seats[seat] = { token: newToken, name: name || old.name, ws, connected: true };
+    this.seats[seat] = { token: newToken, name: newName || old.name, ws, connected: true };
     this.away[seat] = false;
     this.timeouts[seat] = 0;
     this.droppedAt[seat] = null;

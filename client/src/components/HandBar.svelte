@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uiScale } from '../lib/ui';
   import { flip } from 'svelte/animate';
   import Tile from './Tile.svelte';
   import { haptic } from '../lib/fx';
@@ -202,7 +203,7 @@
   // as the hand count changes
   // a wide landscape screen (desktop, tablet) has room for the hand in one row
   let viewW = 390;
-  $: wide = viewW >= 900 && viewW > viewH * 1.2;
+  $: wide = viewW >= 900 && viewW >= viewH * 1.2; // same test as the CSS (min-aspect-ratio: 6/5)
   $: COLS = wide ? 14 : 7;
   let handW = 0;
   let viewH = 844;
@@ -212,7 +213,7 @@
   $: byHeight = Math.floor((viewH * 0.36 - 46 - 34 - 40) / (2 * (4 / 3)));
   $: handSize = handW
     ? wide
-      ? Math.max(28, Math.min(64, Math.floor((viewH * 0.13) / (4 / 3)), Math.floor((handW - (COLS - 1) * 4 - 40) / (COLS + 0.5))))
+      ? Math.max(28, Math.min(Math.round(44 * $uiScale), Math.floor((viewH * 0.13) / (4 / 3)), Math.floor((handW - (COLS - 1) * 4 - 40) / (COLS + 0.5))))
       : Math.max(28, Math.min(56, byHeight, Math.floor((handW - (COLS - 1) * 4 - 30) / COLS)))
     : 46;
 
@@ -465,7 +466,7 @@
     <!-- pick the exact meld to call -->
     <div class="calls" class:many={claimActions.length + (canPass ? 1 : 0) >= 4}>
       {#each claimActions as a, i}
-        <button class="call {a.type === 'ron' ? 'ron' : ''}" style="animation-delay:{60 + i * 60}ms" aria-label={callLabel(a.type)} on:click={() => doClaim(a)}>
+        <button class="call {a.type === 'ron' ? 'ron' : ''}" style="animation-delay:{60 + i * 60}ms" aria-label={callLabel(a.type) + ('red' in a && a.red ? ' with the red five' : '')} on:click={() => doClaim(a)}>
           <span class="kanji">{KANJI[a.type] ?? ''}</span>
           <span class="ctiles">
             {#each preview(a, groupOf) as p}

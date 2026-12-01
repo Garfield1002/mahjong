@@ -76,7 +76,8 @@
   // otherwise they move inside it
   // (decided from a nominal 200 px plate, so it can't feed back into the plate's own height)
   $: nominalScale = boardH ? Math.max(0.6, Math.min($uiScale, (boardW - 2 * HM - 24) / HUB_W, (boardH - 2 * HM - 24) / 200)) : 1;
-  $: sticksInside = boardH > 0 && (boardH - 200 * nominalScale) / 2 - HM - 10 < 34;
+  // (a plate with the late-hand countdown is ~215 px tall unscaled: size for that)
+  $: sticksInside = boardH > 0 && (boardH - 220 * nominalScale) / 2 - HM - BAR_INSET < 34;
   // the centre plate scales down to the space left between the four bars, using
   // its real (unscaled) height: with the sticks inside it is taller than 200
   let hubH = 200;
@@ -463,7 +464,7 @@
      hand in one row beneath it */
   @media (min-width: 900px) and (min-aspect-ratio: 6/5) {
     .wrap {
-      max-width: 1180px;
+      max-width: none;
     }
     .wrap .board {
       width: min(100%, calc(100vh - var(--tray-h, 160px) - 18px));

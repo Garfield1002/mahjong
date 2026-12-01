@@ -237,4 +237,19 @@ describe('arrange / sync / armed', () => {
     const v3 = claim(m(6), [{ type: 'chi', seat: 0, tiles: [m(5), m(7)] }]);
     expect(armedClaim(v3)).toBeUndefined();
   });
+  it('an armed group holding the red five calls with it (and a plain group keeps it)', () => {
+    // hand ids: 0 = red 5p, 1 = 5p, 2 = 5p; group [red, 5p] armed
+    tapTile(0); tapTile(1); closeGroup();
+    toggleArmed(get(groups)[0]!.id);
+    const v = viewWith([p(5), p(5), p(5)], {
+      sub: 'claim', claim: { tile: { kind: p(5), red: false, id: 99 }, from: 3, kinds: ['pon'] },
+      legal: [{ type: 'pon', seat: 0 }, { type: 'pon', seat: 0, red: true }, { type: 'pass', seat: 0 }],
+    });
+    v.seats[0]!.hand![0]!.red = true;
+    expect(armedClaim(v)).toEqual({ type: 'pon', seat: 0, red: true });
+    groups.set([]);
+    tapTile(1); tapTile(2); closeGroup();
+    toggleArmed(get(groups)[0]!.id);
+    expect(armedClaim(v)).toEqual({ type: 'pon', seat: 0 });
+  });
 });

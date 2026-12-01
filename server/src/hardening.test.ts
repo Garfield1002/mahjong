@@ -348,18 +348,39 @@ describe('a seat the server is playing can be taken over mid-game', () => {
     const { t, me } = started();
     t.join('B1', stub());
     t.join('B2', stub()); // both bots taken
-    // Jack's phone dies: the socket is gone (no need to wait for the bot to take over)
+    // Jack's phone died a while ago: the socket is gone
     t.seats[me.seat]!.connected = false;
+    t.droppedAt[me.seat] = Date.now() - 60_000;
     expect(t.join('Someone', stub())).toBeNull(); // a different name can't take it
     const back = t.join('jack', stub()); // new browser, no token, same name
     expect(back).toMatchObject({ seat: me.seat, took: true });
     expect(t.isHost(back!.token)).toBe(true); // the host stays host
   });
 
-  it('the same name while that player is still here gets no second seat', () => {
-    const { t } = started(); // bots still free
-    expect(t.join('JACK', stub())).toBeNull(); // Jack is connected: not a bot seat for a second Jack
-    expect(t.join('Kim', stub())?.took).toBe(true); // a different name still can
+  it('a second Jack takes a bot seat under a distinct name, never the first one', () => {
+    const { t, me } = started(); // bots still free
+    const b = t.join('JACK', stub())!;
+    expect(b.seat).not.toBe(me.seat);
+    expect(t.seats[b.seat]!.name).toBe('JACK 2');
+  });
+
+  it("a seat whose player just dropped can't be taken by name; its owner comes back to it", () => {
+    const { t, me } = started();
+    t.seats[me.seat]!.connected = false;
+    t.droppedAt[me.seat] = Date.now(); // a phone gone to sleep this moment
+    const imp = t.join('Jack', stub())!; // a tokenless "Jack"
+    expect(imp.seat).not.toBe(me.seat); // gets a bot seat instead
+    expect(t.join('Jack', stub(), me.token)).toMatchObject({ seat: me.seat }); // the real one, by token
+  });
+
+  it('an owner whose seat moved to another device still gets a free bot seat', () => {
+    const { t, me } = started();
+    t.seats[me.seat]!.connected = false;
+    t.droppedAt[me.seat] = Date.now() - 60_000;
+    expect(t.join('Jack', stub())).toMatchObject({ seat: me.seat }); // moved
+    const back = t.join('Jack', stub(), me.token)!; // the old device wakes up
+    expect(back.seat).not.toBe(me.seat);
+    expect(back.took).toBe(true);
   });
 
   it("a connected player's seat is never taken, even when away", () => {

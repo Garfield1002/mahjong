@@ -12,7 +12,7 @@
  */
 
 import { writable, get } from 'svelte/store';
-import type { PlayerView, TileView } from '@mahjong/engine';
+import type { Action, PlayerView, TileView } from '@mahjong/engine';
 
 export interface Group {
   id: number;
@@ -422,19 +422,24 @@ export function armedClaim(view: PlayerView) {
   if (view.sub !== 'claim' || !view.claim) return undefined;
   const self = view.seats.find((s) => s.seat === view.you);
   const kindOf = new Map((self?.hand ?? []).map((t) => [t.id, t.kind]));
+  const redIds = new Set((self?.hand ?? []).filter((t) => t.red).map((t) => t.id));
   const ck = view.claim.tile.kind;
   for (const g of get(groups)) {
     if (!g.armed) continue;
     const kinds = g.tiles.map((id) => kindOf.get(id)!).sort((a, b) => a - b);
     const it = intentOf(kinds);
     if (!it.wants.includes(ck)) continue;
+    // the group holds a red five: call with it (when that's a choice), so the
+    // meld uses exactly the grouped tiles
+    const wantsRed = g.tiles.some((id) => redIds.has(id));
+    const pickRed = (opts: Action[]) => opts.find((x) => !!(x as { red?: boolean }).red === wantsRed) ?? opts[0];
     if (it.call === 'pon') {
-      const a = view.legal.find((x) => x.type === 'pon');
+      const a = pickRed(view.legal.filter((x) => x.type === 'pon'));
       if (a) return a;
     } else if (it.call === 'chi') {
-      const a = view.legal.find(
+      const a = pickRed(view.legal.filter(
         (x) => x.type === 'chi' && [...(x as any).tiles].sort((p: number, q: number) => p - q).join() === kinds.join(),
-      );
+      ));
       if (a) return a;
     }
   }

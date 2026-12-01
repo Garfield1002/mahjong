@@ -49,13 +49,14 @@
   }
   .slip.left {
     top: calc(var(--board-top, 0px) + var(--board-h, 600px) * 0.7);
-    left: 10px;
+    /* by the seat's edge of the mat (centred on desktop), not the window's */
+    left: calc(var(--board-left, 0px) + 10px);
     --from: translate(-60px, 0);
     --at: translate(0, 0) rotate(-3deg);
   }
   .slip.right {
     top: calc(var(--board-top, 0px) + var(--board-h, 600px) * 0.8);
-    right: 10px;
+    right: calc(100vw - var(--board-left, 0px) - var(--board-w, 100vw) + 10px);
     --from: translate(60px, 0);
     --at: translate(0, 0) rotate(3deg);
   }

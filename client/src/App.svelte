@@ -165,7 +165,7 @@
       {:else if $closed === 'seated'}
         <!-- the same name is at this table on another device or tab -->
         <h1 class="serif">Already seated</h1>
-        <p>{name} is playing at this table on another device. Once that one is closed, the seat moves here.</p>
+        <p>{name} is playing at this table. If that was you on another device, the seat moves here once it has been gone for a moment.</p>
         <button class="btn primary" on:click={rejoin}>Try again</button>
       {:else}
         <h1 class="serif">Table full</h1>
