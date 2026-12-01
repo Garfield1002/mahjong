@@ -1,12 +1,10 @@
 <script lang="ts">
   /**
    * The four react stamps, drawn in the table's ink & paper: a paper disc in a
-   * brushed ink ring, sumi features, shu accents, and a small red seal with the
-   * stamp's kanji (拍 clap, 笑 laugh, 驚 shocked, 怒 angry).
+   * brushed ink ring, sumi features and shu accents (clap, laugh, shocked, angry).
    */
   export let r: number;
   export let size = 56;
-  const KANJI = ['拍', '笑', '驚', '怒'];
 </script>
 
 <svg class="face" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
@@ -71,19 +69,11 @@
     {/if}
   </g>
 
-  <!-- the seal: a small red square with the kanji, stamped crooked -->
-  <g transform="rotate(-8 53 53)">
-    <rect x="44.5" y="44.5" width="17" height="17" rx="2.5" fill="#c8402a" />
-    <text x="53" y="58.2" text-anchor="middle" font-size="13" fill="#fff6ea" class="k">{KANJI[r]}</text>
-  </g>
 </svg>
 
 <style>
   .face {
     display: block;
     overflow: visible;
-  }
-  .k {
-    font-family: var(--brush, serif);
   }
 </style>
