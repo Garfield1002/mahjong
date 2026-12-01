@@ -16,6 +16,7 @@ import {
 import type { ServerMsg, LobbyState, SeatClock, HandSummary, Bucket } from '@mahjong/shared';
 import { newBucket, takeReact } from '@mahjong/shared';
 import { matchLegal } from './validate.js';
+import { newMemory } from './botreact.js';
 
 export interface Seat {
   token: string;
@@ -76,6 +77,8 @@ export class Table {
   /** reacts: each seat's rate bucket, and reacts held back during a claim window */
   reactBuckets: Bucket[] = [0, 1, 2, 3].map(() => newBucket());
   heldReacts: { seat: number; r: number }[] = [];
+  /** what each bot last reacted to (one react a hand; a cooldown on answering people) */
+  botMemory = newMemory();
   /** games played at this table and each seat's running total (final points) */
   session = { games: 0, totals: [0, 0, 0, 0] };
 

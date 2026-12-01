@@ -15,12 +15,13 @@ import { gzipSync } from 'node:zlib';
 import { join, extname, normalize, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ClientMsg, Action, ServerMsg } from '@mahjong/shared';
+import type { ClientMsg, Action, ServerMsg, GameEvent } from '@mahjong/shared';
 import { WS_PATH, LIMITS } from '@mahjong/shared';
 import { chooseBotAction, toMjaiLog } from '@mahjong/engine';
 import { Table } from './table.js';
 import { Store } from './persist.js';
 import { parseClientMsg } from './validate.js';
+import { botStamps, type BotStamp } from './botreact.js';
 
 let store: Store | null = null;
 
@@ -53,10 +54,12 @@ const clockTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function afterChange(t: Table): void {
   store?.save(t);
+  const events = t.lastEvents;
   t.broadcastEvents();
   t.flushReacts();
   const phase = t.engine?.getState().phase;
   if (phase === 'hand_end' || phase === 'game_end') t.recordHand();
+  botsReact(t, events);
   if (phase === 'hand_end') {
     t.syncClock(Date.now(), baseMs(t)); // close out the clocks of the finished hand
     scheduleHandAdvance(t);
@@ -128,6 +131,36 @@ export function expireClaims(t: Table): void {
   if (!t.engine || t.engine.getState().hand.sub !== 'claim') return;
   t.autoPassClaims();
   afterChange(t);
+}
+
+// ---- bot reacts (see botreact.ts): public moments only, some of the time ----
+const handKey = (wind: number, kyoku: number, honba: number) => `${wind}-${kyoku}-${honba}`;
+
+function botsReact(t: Table, events: GameEvent[]): void {
+  const st = t.engine?.getState();
+  const bots = t.botSeats();
+  if (!st || !bots.length || !events.length) return;
+  if (events.some((e) => e.type === 'hand_end')) {
+    const hand = t.history.at(-1);
+    if (hand) stampLater(t, botStamps(bots, t.botMemory, { kind: 'hand', hand, handKey: handKey(hand.wind, hand.kyoku, hand.honba) }));
+  } else if (events.some((e) => e.type === 'riichi' || e.type === 'dora')) {
+    stampLater(t, botStamps(bots, t.botMemory, {
+      kind: 'play',
+      events,
+      handKey: handKey(st.roundWind, st.kyoku, st.honba),
+      doubleRiichi: st.hand.doubleRiichi,
+      doraCount: t.engine!.publicView(bots[0]!).doraIndicators.length,
+    }));
+  }
+}
+
+function stampLater(t: Table, stamps: BotStamp[]): void {
+  for (const s of stamps) {
+    setTimeout(() => {
+      // the table may be gone, or a person may have taken the seat meanwhile
+      if (tables.get(t.id) === t && t.seats[s.seat]?.isBot) t.react(s.seat, s.r);
+    }, s.delay).unref();
+  }
 }
 
 // ---- bots (empty seats, and seats whose player is away) ----
@@ -626,7 +659,10 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
     case 'react': {
       const b = bound(ws);
       if (!b) return;
-      b.t.react(b.ctx.seat, msg.r); // over the rate: dropped without a word
+      // over the rate: dropped without a word; otherwise a bot may answer
+      if (b.t.react(b.ctx.seat, msg.r) !== 'dropped') {
+        stampLater(b.t, botStamps(b.t.botSeats(), b.t.botMemory, { kind: 'reply', from: b.ctx.seat, r: msg.r, now: Date.now() }));
+      }
       return;
     }
 
