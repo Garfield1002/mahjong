@@ -91,7 +91,8 @@ function main(): void {
       }
       if (throughEngine) {
         try {
-          for (const h of replayThroughEngine(game, { ...inferRules(game), ...overrides })) {
+          const evs = game as unknown as Parameters<typeof replayThroughEngine>[0];
+          for (const h of replayThroughEngine(evs, { ...inferRules(evs), ...overrides })) {
             engHands++;
             if (h.ok) engOk++;
             else if (engBad.length < maxDetails) engBad.push(`${file} ${h.label}: ${h.notes.join('; ')}`);

@@ -49,9 +49,17 @@
   // Discard tile size — smaller than the hand so a full pond fits the frame.
   // On a short board (small phones) the side bars get short: shrink the tiles
   // so a line of 6 discards plus melds still fits instead of being cut off.
-  $: HM15 = Math.max(z(40), Math.min(Math.round(z(15) * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
-  $: fitLen = Math.min(boardW - 28, boardH - 2 * HM15 - z(40));
-  $: PT = boardH ? Math.max(10, Math.min(z(15), Math.floor((fitLen - 38) / 12))) : z(15);
+  // as big as the board allows, up to 19 px: the largest size whose bars (3 rows
+  // thick, a line of 6 + melds long) fit both across and down the board
+  const PT_CAP = 19;
+  // reactive ($:) so a new board size re-runs PT (see the note on seatOf below)
+  $: barThick = (pt: number) => Math.max(z(40), Math.min(Math.round(pt * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
+  $: fits = (pt: number) => Math.floor((Math.min(boardW - 28, boardH - 2 * barThick(pt) - z(40)) - 38) / 12) >= pt;
+  $: PT = (() => {
+    if (!boardH) return z(15);
+    for (let pt = z(PT_CAP); pt > 10; pt--) if (fits(pt)) return pt;
+    return 10;
+  })();
   // Thickness holds 3 rows of discards, but is CAPPED so the two side bars plus
   // the hub always fit the board width — the sides can never reach the centre.
   $: HM = Math.max(z(40), Math.min(Math.round(PT * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));

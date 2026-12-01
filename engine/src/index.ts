@@ -11,3 +11,4 @@ export { GameEngine } from './game/engine.js';
 export * from './game/types.js';
 export { chooseBotAction } from './bot.js';
 export { toMjaiLog, toMjaiTile, type MjaiEvent } from './mjai.js';
+export { replayThroughEngine, inferRules, type HandReplay } from './mjai-import.js';
