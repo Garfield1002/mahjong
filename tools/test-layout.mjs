@@ -129,7 +129,7 @@ const overlaps = (p) =>
     });
   });
 ok('live game 390x844: hub clear of every pond', (await overlaps(page)).length === 0, (await overlaps(page)).join(','));
-for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736]]) {
+for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736], [1024, 768], [1440, 900]]) {
   const p = await browser.newPage({ viewport: { width: w, height: h } });
   await p.goto(`http://localhost:${port}/?demo=late`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(400);
@@ -147,6 +147,15 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736]]) {
     }).length;
   });
   ok(`demo ${w}x${h}: waits slip covers no tile`, under === 0, String(under));
+  const fit = await p.evaluate(() => {
+    const w = document.querySelector('.waits').getBoundingClientRect();
+    const b = document.querySelector('.board').getBoundingClientRect();
+    const rows = new Set([...document.querySelectorAll('.hand .slot')].map((e) => Math.round(e.getBoundingClientRect().top))).size;
+    return { inside: w.left >= b.left && w.right <= b.right && w.top >= b.top && w.bottom <= b.bottom, rows };
+  });
+  ok(`demo ${w}x${h}: waits slip on the mat`, fit.inside);
+  // wide screens: the hand in one row; phones: two rows of 7
+  ok(`demo ${w}x${h}: hand rows`, fit.rows === (w >= 900 ? 1 : 2), String(fit.rows));
   await p.close();
 }
 

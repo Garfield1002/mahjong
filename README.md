@@ -33,7 +33,8 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
   ura dora, every seat's change, tenpai hands on a draw, the whole game hand by
   hand at the end, and the game log as **mjai** (for Mortal, mjai-reviewer, viewers).
 - Sound (synthesized, off by default), haptics, reduced-motion support, light and
-  dark themes, phones from 320 px wide.
+  dark themes, phones from 320 px wide; on a desktop or landscape tablet the mat fills
+  the height and the hand lies in one row.
 
 **Bots** (`engine/src/bot.ts`) see only a player's view: tile efficiency by
 shanten + live-tile ukeire, riichi on a live wait, calls only toward a yaku, and

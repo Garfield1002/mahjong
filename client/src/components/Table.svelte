@@ -40,10 +40,12 @@
   let boardH = 0;
   let boardEl: HTMLElement;
   // where the board is on screen, for overlays that float over it (call banners)
-  $: if (boardEl && boardH && typeof document !== 'undefined') {
+  $: if (boardEl && boardH && boardW && typeof document !== 'undefined') {
     const r = boardEl.getBoundingClientRect();
     document.documentElement.style.setProperty('--board-top', `${Math.round(r.top)}px`);
     document.documentElement.style.setProperty('--board-h', `${Math.round(r.height)}px`);
+    document.documentElement.style.setProperty('--board-left', `${Math.round(r.left)}px`);
+    document.documentElement.style.setProperty('--board-w', `${Math.round(r.width)}px`);
   }
   const HUB_W = 150; // keep in sync with .hub width
   // Discard tile size — smaller than the hand so a full pond fits the frame.
@@ -54,7 +56,11 @@
   const PT_CAP = 19;
   // reactive ($:) so a new board size re-runs PT (see the note on seatOf below)
   $: barThick = (pt: number) => Math.max(z(40), Math.min(Math.round(pt * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
-  $: fits = (pt: number) => Math.floor((Math.min(boardW - 28, boardH - 2 * barThick(pt) - z(40)) - 38) / 12) >= pt;
+  $: fits = (pt: number) =>
+    // three rows must fit the bar's thickness (which is capped by the board's width)…
+    Math.round(pt * (4 / 3)) * 3 + 14 <= Math.max(z(40), (boardW - HUB_W - 44) / 2) &&
+    // …and a line of 6 plus melds its length, across and down
+    Math.floor((Math.min(boardW - 28, boardH - 2 * barThick(pt) - z(40)) - 38) / 12) >= pt;
   $: PT = (() => {
     if (!boardH) return z(15);
     for (let pt = z(PT_CAP); pt > 10; pt--) if (fits(pt)) return pt;
@@ -69,14 +75,14 @@
   // the table sticks hang under the plate when there's room above your pond;
   // otherwise they move inside it
   // (decided from a nominal 200 px plate, so it can't feed back into the plate's own height)
-  $: nominalScale = boardH ? Math.max(0.6, Math.min(1, (boardW - 2 * HM - 24) / HUB_W, (boardH - 2 * HM - 24) / 200)) : 1;
+  $: nominalScale = boardH ? Math.max(0.6, Math.min($uiScale, (boardW - 2 * HM - 24) / HUB_W, (boardH - 2 * HM - 24) / 200)) : 1;
   $: sticksInside = boardH > 0 && (boardH - 200 * nominalScale) / 2 - HM - 10 < 34;
   // the centre plate scales down to the space left between the four bars, using
   // its real (unscaled) height: with the sticks inside it is taller than 200
   let hubH = 200;
   const BAR_INSET = 18; // a bar's outer edge from the board's edge
   $: hubScale = boardH
-    ? Math.max(0.55, Math.min(1, (boardW - 2 * (HM + BAR_INSET) - 8) / HUB_W, (boardH - 2 * (HM + BAR_INSET) - 8) / (hubH || 200)))
+    ? Math.max(0.55, Math.min($uiScale, (boardW - 2 * (HM + BAR_INSET) - 8) / HUB_W, (boardH - 2 * (HM + BAR_INSET) - 8) / (hubH || 200)))
     : 1;
   // the waits slip (HandBar) must not cover your pond: lift it into the gap
   // between your bar and the plate when there's room, else tuck it bottom-right
@@ -86,9 +92,9 @@
     const lift = gapBelowHub >= 40;
     // the slip's bottom edge, from the top of the board
     st.setProperty('--waits-y', `${lift ? boardH - (HM + BAR_INSET) - 6 : boardH - 8}px`);
-    st.setProperty('--waits-left', lift ? '50%' : 'auto');
-    st.setProperty('--waits-right', lift ? 'auto' : '8px');
-    st.setProperty('--waits-shift', lift ? '-50%' : '0px');
+    // horizontally: the mat's centre, or 8 px in from its right edge
+    st.setProperty('--waits-x', lift ? `${boardW / 2}px` : `${boardW - 8}px`);
+    st.setProperty('--waits-shift', lift ? '-50%' : '-100%');
   }
 
 
@@ -451,6 +457,17 @@
   @media (min-width: 1000px) {
     .wrap {
       max-width: 920px;
+    }
+  }
+  /* desktop / landscape tablet: a square mat as tall as the screen allows, the
+     hand in one row beneath it */
+  @media (min-width: 900px) and (min-aspect-ratio: 6/5) {
+    .wrap {
+      max-width: 1180px;
+    }
+    .wrap .board {
+      width: min(100%, calc(100vh - var(--tray-h, 160px) - 18px));
+      max-height: none;
     }
   }
   /* a tapped hand tile: every visible copy on the mat lights up, the rest steps back */

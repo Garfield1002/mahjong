@@ -65,7 +65,7 @@
   $: tileH = Math.round(handSize * (4 / 3));
   // under each row: the group brackets, then the group pills
   const ROW_GAP = 34;
-  $: handMinH = Math.max(rows.length, 2) * (tileH + ROW_GAP) - ROW_GAP + 30;
+  $: handMinH = Math.max(rows.length, wide ? 1 : 2) * (tileH + ROW_GAP) - ROW_GAP + 30;
 
   // the chips list groups in the order they appear in the hand
   $: kindOf = new Map(hand.map((t) => [t.id, t.kind]));
@@ -200,7 +200,10 @@
 
   // fixed tile size: scale to a constant 7-per-row grid so tiles never resize
   // as the hand count changes
-  const COLS = 7;
+  // a wide landscape screen (desktop, tablet) has room for the hand in one row
+  let viewW = 390;
+  $: wide = viewW >= 900 && viewW > viewH * 1.2;
+  $: COLS = wide ? 14 : 7;
   let handW = 0;
   let viewH = 844;
   // seven per row must always fit the width (else the browser wraps a row:
@@ -208,7 +211,9 @@
   // enough to leave the mat room: tiles take at most ~36% of the height
   $: byHeight = Math.floor((viewH * 0.36 - 46 - 34 - 40) / (2 * (4 / 3)));
   $: handSize = handW
-    ? Math.max(28, Math.min(56, byHeight, Math.floor((handW - (COLS - 1) * 4 - 30) / COLS)))
+    ? wide
+      ? Math.max(28, Math.min(64, Math.floor((viewH * 0.13) / (4 / 3)), Math.floor((handW - (COLS - 1) * 4 - 40) / (COLS + 0.5))))
+      : Math.max(28, Math.min(56, byHeight, Math.floor((handW - (COLS - 1) * 4 - 30) / COLS)))
     : 46;
 
   // drag a tile out onto the mat (any direction) to discard it; the tile follows
@@ -624,7 +629,7 @@
   </div>
 </div>
 
-<svelte:window on:pointerdown={outside} on:keydown={onKey} bind:innerHeight={viewH} />
+<svelte:window on:pointerdown={outside} on:keydown={onKey} bind:innerHeight={viewH} bind:innerWidth={viewW} />
 
 <style>
   /* the tray: everything under the mat. Every row in it has a fixed height, so
@@ -690,8 +695,7 @@
   .waits {
     /* placed by the table (--waits-*): above your pond when the plate leaves room, else bottom-right */
     position: fixed;
-    left: var(--waits-left, 8px);
-    right: var(--waits-right, auto);
+    left: calc(var(--board-left, 0px) + var(--waits-x, 8px));
     top: calc(var(--board-top, 0px) + var(--waits-y, 0px));
     transform: translate(var(--waits-shift, 0px), -100%);
     z-index: 39;
