@@ -90,7 +90,7 @@ await a.waitForTimeout(1600);
   await a.mouse.move(x, y);
   await a.mouse.down();
   await a.waitForTimeout(400);
-  const ring = await a.locator('.ring').count();
+  const ring = await a.locator('.ring .disc').count();
   await a.mouse.move(x - 50, y, { steps: 6 });
   await a.mouse.up();
   if (ring && (await waitStamp(b, 'angry'))) console.log('PASS hold + slide: ring opened, angry sent');
@@ -149,6 +149,108 @@ else fails.push(`tap / slow drag / edge swipe sent a react (Ben ${before}->${aft
     if (!dragged) await a.waitForTimeout(100);
   }
   if (!dragged) console.log('SKIP discard drag (no turn came up)');
+}
+
+// 6. on a hand's result card: stamps show above it, each after its sender's
+// name, never on a score; a flick on a card that fits sends one
+{
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  page.on('pageerror', (e) => errors.push(`demo: ${e.message}`));
+  await page.goto(`${base}/?demo=reactresult`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(700);
+  const placed = await page.evaluate(() => {
+    const out = [];
+    for (const st of document.querySelectorAll('.reacts .stamp')) {
+      const b = st.getBoundingClientRect();
+      const c = [b.left + b.width / 2, b.top + b.height / 2];
+      const rows = [...document.querySelectorAll('.overlay [data-seat]')].map((row) => {
+        // where the name's text ends (its box is the whole cell)
+        const range = document.createRange();
+        range.selectNodeContents(row.querySelector('.rname'));
+        const n = range.getBoundingClientRect();
+        return { seat: row.dataset.seat, d: Math.hypot(n.right - c[0], n.top + n.height / 2 - c[1]) };
+      });
+      const near = rows.sort((x, y) => x.d - y.d)[0];
+      const onScore = [...document.querySelectorAll('.overlay .dv')].some((v) => {
+        const r = v.getBoundingClientRect();
+        return c[0] > r.left && c[0] < r.right && c[1] > r.top && c[1] < r.bottom;
+      });
+      out.push({ near: near?.seat, d: Math.round(near?.d ?? 999), onScore });
+    }
+    const z = (sel) => Number(getComputedStyle(document.querySelector(sel)).zIndex);
+    return { out, above: z('.reacts') > z('.overlay') };
+  });
+  const seats = new Set(placed.out.map((p) => p.near));
+  if (placed.above && placed.out.length === 4 && seats.size === 4 && placed.out.every((p) => p.d < 40 && !p.onScore))
+    console.log('PASS result card: four stamps above it, each by its own name, none on a score');
+  else fails.push(`result card stamps: ${JSON.stringify(placed)}`);
+
+  const flickable = await page.locator('.overlay.flick').count();
+  const box = await page.locator('.overlay .panel').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height * 0.3;
+  await page.mouse.move(x, y); await page.mouse.down();
+  for (let s = 1; s <= 4; s++) await page.mouse.move(x - 22 * s, y);
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  const mine = await page.evaluate(() => {
+    const you = document.querySelector('.overlay .dseat.me').dataset.seat;
+    const name = document.querySelector(`.overlay [data-seat="${you}"] .rname`).getBoundingClientRect();
+    return [...document.querySelectorAll('.reacts .stamp[aria-label="angry"]')].some((st) => {
+      const b = st.getBoundingClientRect();
+      return Math.abs(b.top + b.height / 2 - (name.top + name.height / 2)) < 30;
+    });
+  });
+  if (flickable && mine) console.log('PASS a flick on the result card sends a react, shown by your name');
+  else fails.push(`flick on the result card: card flickable ${flickable}, angry by your name ${mine}`);
+  await page.close();
+}
+
+// 7. a result card that scrolls (small phone), real touch: a hold opens the
+// ring and slides to a stamp without scrolling the card; a sideways flick
+// reacts; an up/down swipe scrolls and sends nothing
+{
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+  page.on('pageerror', (e) => errors.push(`small: ${e.message}`));
+  await page.goto(`${base}/?demo=reactresult&still`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(900);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const scrollTop = () => page.evaluate(() => document.querySelector('.overlay').scrollTop);
+  const labels = () => page.evaluate(() => [...document.querySelectorAll('.reacts .stamp')].map((s) => s.getAttribute('aria-label')));
+  const scrolls = await page.evaluate(() => { const o = document.querySelector('.overlay'); return o.scrollHeight > o.clientHeight + 1; });
+  const x = 160, y = 330;
+  // hold, then slide up — a move that would scroll the card: love, and the card must not move
+  const top0 = await scrollTop();
+  await touch('touchStart', x, y);
+  await page.waitForTimeout(400);
+  const ring = await page.locator('.ring .disc').count();
+  for (let i = 1; i <= 6; i++) { await touch('touchMove', x - 2 * i, y - 12 * i); await page.waitForTimeout(16); }
+  await touch('touchEnd');
+  await page.waitForTimeout(150);
+  const afterHold = await labels();
+  const top1 = await scrollTop();
+  if (scrolls && ring && afterHold.includes('love') && top1 === top0) console.log('PASS scrolling card: hold opens the ring, slide sends, the card stays put');
+  else fails.push(`scrolling card hold: scrolls ${scrolls}, ring ${ring}, stamps ${afterHold}, scroll ${top0}->${top1}`);
+  await page.waitForTimeout(2500); // let it clear
+  // a quick sideways flick: laugh
+  await touch('touchStart', x - 60, y);
+  for (let i = 1; i <= 5; i++) { await touch('touchMove', x - 60 + 25 * i, y + i); await page.waitForTimeout(16); }
+  await touch('touchEnd');
+  await page.waitForTimeout(150);
+  const afterSide = await labels();
+  if (afterSide.includes('laugh')) console.log('PASS scrolling card: a sideways flick reacts');
+  else fails.push(`scrolling card sideways flick: stamps ${afterSide}`);
+  await page.waitForTimeout(2500);
+  // a vertical swipe: scrolls, no stamp
+  await touch('touchStart', x, y + 120);
+  for (let i = 1; i <= 8; i++) { await touch('touchMove', x, y + 120 - 22 * i); await page.waitForTimeout(16); }
+  await touch('touchEnd');
+  await page.waitForTimeout(500);
+  const afterSwipe = await labels();
+  const top2 = await scrollTop();
+  if (top2 > top1 && afterSwipe.length === 0) console.log('PASS scrolling card: an up swipe scrolls and sends nothing');
+  else fails.push(`scrolling card swipe: scroll ${top1}->${top2}, stamps ${afterSwipe}`);
+  await page.close();
 }
 
 if (errors.length) fails.push('pageerrors: ' + errors.slice(0, 3).join(' | '));

@@ -24,8 +24,9 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 - Reacts: flick on the mat to stamp love (heart eyes), laugh, shocked or angry by your name
   (up / right / down / left), or hold for the ring. Four hand-drawn ink stamps, no
   chat. Rate-limited, and held back during a claim window so they can't hint at
-  who may call. Bots react too, now and then, to what everyone can see: a big win,
-  a deal-in, a double riichi, someone's stamp.
+  who may call. Works on the result card too, where stamps land by each name.
+  Bots react too, rarely (under one stamp a game on average), to what everyone can
+  see: a big win, a deal-in, a yakuman, now and then someone's stamp.
 - Ponds you can read: tsumogiri tiles veiled, the newest discard marked.
 - While you're tenpai: your waits with live counts, and a 振 seal when furiten.
 - Turn clock (5 s free per decision + 20 s bank per hand, or a relaxed 3× for

@@ -19,11 +19,15 @@
     installScale();
     if (!isDemo) installAutoPlay();
     if (demoKind === 'riichi') showCutin('Mika', false);
-    if (demoKind === 'reacts') {
+    if (demoKind === 'reacts' || demoKind === 'reactresult') {
       // every seat stamps, over and over: one of each kind
-      const all = () => [0, 1, 2, 3].forEach((s) => showReact(s, (s + demoView.you) % 4));
-      all();
-      setInterval(all, 2400);
+      const you = demoKind === 'reacts' ? demoView.you : demoResult.you;
+      const all = () => [0, 1, 2, 3].forEach((s) => showReact(s, (s + you) % 4));
+      // ?still: no sample stamps (tests count their own)
+      if (!params.has('still')) {
+        all();
+        setInterval(all, 2400);
+      }
     }
     if (demoKind === 'standings') {
       const w = (seat: number, from: number, han: number, fu: number, points: number) => ({ seat, from, tsumo: seat === from, han, fu, points, limit: '', yakuman: 0 });
@@ -112,6 +116,8 @@
   <Table view={demoResult} onAct={() => {}} />
 {:else if isDemo && demoKind === 'reacts'}
   <Table view={demoView} onAct={() => {}} onReact={(r) => (showReact(demoView.you, r), true)} />
+{:else if isDemo && demoKind === 'reactresult'}
+  <Table view={demoResult} onAct={() => {}} onReact={(r) => (showReact(demoResult.you, r), true)} />
 {:else if isDemo && demoKind === 'waits'}
   <Table view={demoWaits} onAct={() => {}} />
 {:else if isDemo && demoKind === 'draw'}

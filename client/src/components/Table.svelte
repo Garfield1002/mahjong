@@ -183,6 +183,17 @@
     lastWall = view.wallRemaining;
   }
 
+  // does the result card fit without scrolling? (then a flick on it is a react)
+  let overlayFits = false;
+  function cardFits(node: HTMLElement) {
+    const check = () => (overlayFits = node.scrollHeight <= node.clientHeight + 1);
+    const ro = new ResizeObserver(check);
+    ro.observe(node);
+    if (node.firstElementChild) ro.observe(node.firstElementChild);
+    check();
+    return { destroy: () => ro.disconnect() };
+  }
+
   /** a newly revealed dora indicator flips face-up */
   function flipIn(_node: Element, { delay = 0 } = {}) {
     return { delay, duration: 520, css: (t: number) => `transform: perspective(200px) rotateY(${(1 - t) * 180}deg) scale(${1 + 0.25 * Math.sin(t * Math.PI)}); opacity:${t < 0.5 ? 0.3 : 1}` };
@@ -194,7 +205,7 @@
 <div class="wrap">
   <div class="board" class:late class:final class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH} bind:this={boardEl}>
     <MatArt />
-    {#if !review}<Reacts you={view.you} onSend={onReact} {boardW} {boardH} />{/if}
+    {#if !review}<Reacts you={view.you} names={view.seats.map((s) => s.name)} onSend={onReact} />{/if}
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
       <!-- an ensō brushed on the cloth around the hub (pre-baked image) -->
@@ -275,7 +286,8 @@
   </HandBar>
 
   {#if view.phase !== 'playing' && (view.lastResult || view.standings)}
-    <div class="overlay">
+    <!-- a card that fits takes flicks (reacts); one that scrolls keeps its scrolling -->
+    <div class="overlay" class:flick={overlayFits} use:cardFits>
       <div class="panel paper">
         {#if view.standings}
           <div class="endhead">
@@ -285,14 +297,14 @@
           <ol class="podium">
             {#each view.standings as st, i}
               {@const n = view.standings?.length ?? 4}
-              <li class="p{st.placement}" in:fly={{ y: 24, duration: 420, delay: 250 + (n - 1 - i) * 160, easing: backOut }}>
+              <li class="p{st.placement}" data-seat={st.seat} in:fly={{ y: 24, duration: 420, delay: 250 + (n - 1 - i) * 160, easing: backOut }}>
                 {#if st.placement === 1}
                   <Seal text="一位" tone="gold" size={54} slam delay={250 + (n - 1) * 160 + 200} />
                 {:else}
                   <span class="pk">{PLACE_KANJI[st.placement - 1]}</span>
                 {/if}
                 <span class="pn">
-                  <span class="nm">{seatOf(st.seat).name}</span>
+                  <span class="nm rname">{seatOf(st.seat).name}</span>
                   <span class="sc">{st.score.toLocaleString()}</span>
                 </span>
                 <span class="fp" class:neg={st.finalPoints < 0}>{st.finalPoints > 0 ? '+' : ''}{st.finalPoints}</span>
@@ -446,9 +458,9 @@
           <div class="deltas">
             {#each [you, right, top, left] as seat}
               {@const d = r.deltas[seat] ?? 0}
-              <div class="dseat" class:me={seat === you}>
+              <div class="dseat" class:me={seat === you} data-seat={seat}>
                 <span class="dw">{seatLetter(seat)}</span>
-                <span class="dn">{seatOf(seat).name}</span>
+                <span class="dn rname">{seatOf(seat).name}</span>
                 <span class="dv" class:pos={d > 0} class:neg={d < 0}>{d > 0 ? '+' : ''}{d === 0 ? '±0' : d.toLocaleString()}</span>
               </div>
             {/each}
@@ -983,6 +995,14 @@
   }
   .overlay > .panel {
     margin: auto;
+  }
+  /* reacts: a card that fits takes every flick; one that scrolls keeps
+     vertical panning (sideways flicks and the hold ring still react) */
+  .overlay {
+    touch-action: pan-y;
+  }
+  .overlay.flick {
+    touch-action: none;
   }
   @media (max-width: 360px) {
     .overlay {

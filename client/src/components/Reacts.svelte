@@ -1,28 +1,31 @@
 <script lang="ts">
   /**
-   * Reacts on the mat. Flick anywhere on the mat to send one at once (up love,
-   * right laugh, down shocked, left angry); press and hold to open the ring of
-   * stamps around your finger, slide to one and let go. Stamps others send land
-   * on the mat by their seat.
+   * Reacts. Flick anywhere on the mat to send one at once (up love, right
+   * laugh, down shocked, left angry); press and hold to open the ring of stamps
+   * around your finger, slide to one and let go. The same works on the result
+   * card; on one that scrolls, up and down flicks scroll it, so there it's
+   * sideways flicks or the ring.
    *
-   * Lives inside the board and listens on it (its parent element). Gestures
-   * that start on a button, or at the very edge of the screen (where phones
-   * keep their own back swipe), are left alone.
+   * Stamps land by the sender's name: by their plate on the centre panel, or
+   * by their row on the result card while it is up — above it, never under.
+   *
+   * Lives inside the board and listens on the table around it. Gestures that
+   * start on a button, or at the very edge of the screen (where phones keep
+   * their own back swipe), are left alone.
    */
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
+  import { get } from 'svelte/store';
   import ReactFace from './ReactFace.svelte';
   import { reacts } from '../lib/net';
   import { REACTS } from '@mahjong/shared';
   import { uiScale } from '../lib/ui';
   import { haptic } from '../lib/fx';
 
-  /** your seat (stamps are placed relative to it) */
+  /** your seat (stamps are placed relative to it), and everyone's names */
   export let you: number;
+  export let names: string[] = [];
   /** send a react; returns false when over the rate. Null: watch only */
   export let onSend: ((r: number) => boolean) | null = null;
-  /** the board's size (stamps stay inside it) */
-  export let boardW = 0;
-  export let boardH = 0;
 
   const EDGE = 24; // px at the screen's sides where gestures are the phone's
   const FLICK_PX = 40; // a flick travels at least this far…
@@ -37,6 +40,7 @@
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
 
   $: S = Math.round(46 * $uiScale);
+  $: SR = Math.round(34 * $uiScale); // on the result card, by a row
   $: R = Math.round(58 * $uiScale); // ring radius
   $: RS = Math.round(44 * $uiScale); // ring stamp size
 
@@ -69,13 +73,14 @@
 
   function down(e: PointerEvent) {
     if (!onSend || start || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    if ((e.target as Element).closest('button, a, input, .overlay')) return;
+    const el = e.target as Element;
+    if (el.closest('button, a, input') || !(el.closest('.board') || el.closest('.overlay'))) return;
     if (e.pointerType !== 'mouse' && (e.clientX < EDGE || e.clientX > innerWidth - EDGE)) return;
     start = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
     try {
-      root.parentElement?.setPointerCapture(e.pointerId);
+      scope?.setPointerCapture(e.pointerId);
     } catch {
-      /* not capturable: moves still arrive while over the board */
+      /* not capturable: moves still arrive while over the table */
     }
     clearHold();
     holdTimer = setTimeout(() => {
@@ -122,6 +127,17 @@
     }
   }
 
+  // A result card that scrolls lets the browser pan it up and down (touch-action
+  // pan-y): there, sideways flicks still react, and a hold opens the ring —
+  // from then on the finger moves the pick, not the card.
+  function touchMove(e: TouchEvent) {
+    if (ring && !ring.flash && e.cancelable) e.preventDefault();
+  }
+  // a long press must not open the phone's own menu over the ring
+  function contextMenu(e: Event) {
+    if (start || ring) e.preventDefault();
+  }
+
   function cancel(e: PointerEvent) {
     if (!start || e.pointerId !== start.id) return;
     clearHold();
@@ -129,52 +145,99 @@
     ring = null;
   }
 
+  // Stamps follow their anchor while they're up: the result card slides in and
+  // may scroll, a phone may turn. One frame tick while any stamp is shown.
+  let frame = 0;
+  let raf = 0;
+  $: if ($reacts.length && !raf && typeof requestAnimationFrame !== 'undefined') follow();
+  function follow() {
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      frame++;
+      if (get(reacts).length) follow();
+    });
+  }
+  onDestroy(() => {
+    if (raf) cancelAnimationFrame(raf);
+  });
+
+  // the table: the board (our parent) and the result card beside it
+  let scope: HTMLElement | null = null;
   onMount(() => {
-    const board = root.parentElement!;
-    board.addEventListener('pointerdown', down);
-    board.addEventListener('pointermove', move);
-    board.addEventListener('pointerup', up);
-    board.addEventListener('pointercancel', cancel);
+    const el = root.parentElement!.parentElement ?? root.parentElement!;
+    scope = el;
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', cancel);
+    el.addEventListener('touchmove', touchMove, { passive: false });
+    el.addEventListener('contextmenu', contextMenu);
     return () => {
       clearHold();
-      board.removeEventListener('pointerdown', down);
-      board.removeEventListener('pointermove', move);
-      board.removeEventListener('pointerup', up);
-      board.removeEventListener('pointercancel', cancel);
+      el.removeEventListener('touchmove', touchMove);
+      el.removeEventListener('contextmenu', contextMenu);
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', cancel);
     };
   });
 
-  // where a seat's stamp lands: just outside that seat's name plate on the
-  // centre panel (always on screen, and it says whose stamp it is), toward
-  // the plate's far end so the name itself stays readable
+  // where a seat's stamp lands (screen coordinates):
+  // - the result card is up: by the end of that seat's name on it;
+  // - otherwise just outside its plate on the centre panel (always on screen,
+  //   and it says whose stamp it is), toward the plate's far end so the name
+  //   stays readable
   const PLATE = ['b', 'r', 't', 'l'];
-  function spot(seat: number, W: number, H: number, s: number) {
+  function spot(seat: number, s: number, sr: number, _frame: number) {
     const side = (seat - you + 4) % 4;
-    const board = root?.parentElement?.getBoundingClientRect();
-    const plate = root?.parentElement?.querySelector(`.pseat.${PLATE[side]}`)?.getBoundingClientRect();
-    let x = W / 2;
-    let y = H / 2;
-    if (board && plate) {
-      const cx = plate.left + plate.width / 2 - board.left;
-      const cy = plate.top + plate.height / 2 - board.top;
-      const out = s / 2 - s * 0.2; // mostly outside the plate, overlapping its edge a little
-      if (side === 0) [x, y] = [cx + plate.width * 0.3, plate.bottom - board.top + out];
-      else if (side === 2) [x, y] = [cx - plate.width * 0.3, plate.top - board.top - out];
-      else if (side === 1) [x, y] = [plate.right - board.left + out, cy - plate.height * 0.3];
-      else [x, y] = [plate.left - board.left - out, cy + plate.height * 0.3];
+    const name = scope?.querySelector(`.overlay [data-seat="${seat}"] .rname`) as HTMLElement | null;
+    let x = innerWidth / 2;
+    let y = innerHeight / 2;
+    let size = s;
+    let caption = false;
+    if (name) {
+      // just past the end of the name's text (its box is wider: the cell)
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const r = range.getBoundingClientRect();
+      size = sr;
+      // the row scrolled out of sight (or under the sticky button): along the
+      // top of the screen instead, with the sender's name under the stamp
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || !name.contains(hit)) {
+        caption = true;
+        x = innerWidth * (0.2 + 0.2 * side);
+        y = 12 + sr / 2;
+      } else {
+        x = r.right + sr * 0.6;
+        y = r.top + r.height * 0.45;
+      }
+    } else {
+      const plate = scope?.querySelector(`.board .pseat.${PLATE[side]}`)?.getBoundingClientRect();
+      if (plate) {
+        const cx = plate.left + plate.width / 2;
+        const cy = plate.top + plate.height / 2;
+        const out = s / 2 - s * 0.2; // mostly outside the plate, overlapping its edge a little
+        if (side === 0) [x, y] = [cx + plate.width * 0.3, plate.bottom + out];
+        else if (side === 2) [x, y] = [cx - plate.width * 0.3, plate.top - out];
+        else if (side === 1) [x, y] = [plate.right + out, cy - plate.height * 0.3];
+        else [x, y] = [plate.left - out, cy + plate.height * 0.3];
+      }
     }
-    // never past the board's own edge
-    const m = s / 2 + 2;
-    return { x: Math.min(Math.max(x, m), W - m), y: Math.min(Math.max(y, m), H - m), side };
+    // never off the screen
+    const m = size / 2 + 2;
+    return { x: Math.min(Math.max(x, m), innerWidth - m), y: Math.min(Math.max(y, m), innerHeight - m), side, size, caption };
   }
   const TILT = [-7, 6, -4, 8];
 </script>
 
 <div class="reacts" bind:this={root} aria-live="polite">
   {#each $reacts as k (k.id)}
-    {@const p = spot(k.seat, boardW, boardH, S)}
+    {@const p = spot(k.seat, S, SR, frame)}
     <div class="stamp s{p.side}" style="left:{p.x}px;top:{p.y}px;--tilt:{TILT[(k.id + k.seat) % 4]}deg" role="img" aria-label={REACTS[k.r]}>
-      <ReactFace r={k.r} size={S} />
+      <ReactFace r={k.r} size={p.size} />
+      {#if p.caption}<span class="who">{names[k.seat] ?? ''}</span>{/if}
     </div>
   {/each}
 </div>
@@ -192,11 +255,12 @@
 {/if}
 
 <style>
+  /* over the whole table, the result card included (it is z-index 20) */
   .reacts {
-    position: absolute;
+    position: fixed;
     inset: 0;
     pointer-events: none;
-    z-index: 6;
+    z-index: 30;
   }
   .stamp {
     position: absolute;
@@ -206,6 +270,20 @@
     animation:
       stamp 0.34s cubic-bezier(0.25, 1.6, 0.45, 1) both,
       lift 0.32s 1.9s ease-in forwards;
+  }
+  .who {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    translate: -50% 2px;
+    max-width: 22vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 800;
+    color: #f2e8d4;
+    text-shadow: 0 1px 3px #000;
   }
   @keyframes stamp {
     0% { opacity: 0; transform: rotate(calc(var(--tilt) * 2.5)) scale(1.9); }

@@ -86,6 +86,7 @@ export class Table {
   rematch(): void {
     const st = this.engine?.getState();
     if (st?.phase !== 'game_end') return;
+    this.botMemory = newMemory(); // hand keys and the hand count start over
     for (const p of st.standings ?? []) this.session.totals[p.seat]! += p.finalPoints;
     this.session.games += 1;
     this.seed = randomUUID();

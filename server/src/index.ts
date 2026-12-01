@@ -142,12 +142,14 @@ function botsReact(t: Table, events: GameEvent[]): void {
   if (!st || !bots.length || !events.length) return;
   if (events.some((e) => e.type === 'hand_end')) {
     const hand = t.history.at(-1);
-    if (hand) stampLater(t, botStamps(bots, t.botMemory, { kind: 'hand', hand, handKey: handKey(hand.wind, hand.kyoku, hand.honba) }));
+    if (hand) stampLater(t, botStamps(bots, t.botMemory, { kind: 'hand', hand, handKey: handKey(hand.wind, hand.kyoku, hand.honba), hands: t.history.length, now: Date.now() }));
   } else if (events.some((e) => e.type === 'riichi' || e.type === 'dora')) {
     stampLater(t, botStamps(bots, t.botMemory, {
       kind: 'play',
       events,
       handKey: handKey(st.roundWind, st.kyoku, st.honba),
+      hands: t.history.length,
+      now: Date.now(),
       doubleRiichi: st.hand.doubleRiichi,
       doraCount: t.engine!.publicView(bots[0]!).doraIndicators.length,
     }));
@@ -659,8 +661,10 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
     case 'react': {
       const b = bound(ws);
       if (!b) return;
-      // over the rate: dropped without a word; otherwise a bot may answer
-      if (b.t.react(b.ctx.seat, msg.r) !== 'dropped') {
+      // over the rate: dropped without a word. A bot may answer one that went
+      // out now (not one held through a claim window: the answer would land
+      // at the same instant)
+      if (b.t.react(b.ctx.seat, msg.r) === 'sent') {
         stampLater(b.t, botStamps(b.t.botSeats(), b.t.botMemory, { kind: 'reply', from: b.ctx.seat, r: msg.r, now: Date.now() }));
       }
       return;
