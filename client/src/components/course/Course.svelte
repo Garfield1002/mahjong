@@ -10,7 +10,11 @@
   import { LESSONS } from '../../lib/course/lessons';
   import { finished, finish } from '../../lib/course/progress';
 
-  let open: string | null = null; // a lesson id, or 'practice'
+  // /?learn=app opens the app tour straight away (for players who know the game)
+  let open: string | null = new URLSearchParams(location.search).get('learn') || null; // a lesson id, or 'practice'
+
+  const GAME = LESSONS.filter((l) => !l.app);
+  const APP = LESSONS.filter((l) => l.app);
 
   $: lesson = LESSONS.find((l) => l.id === open) ?? null;
   $: nextUp = LESSONS.find((l) => !$finished.includes(l.id))?.id ?? 'practice';
@@ -39,11 +43,11 @@
         <Seal text="教" size={52} slam />
         <div>
           <h1 class="serif">Learn to play</h1>
-          <p class="sub">Ten short lessons, then a game with a coach.</p>
+          <p class="sub">Ten short lessons, a tour of the app, then a game with a coach.</p>
         </div>
       </header>
       <ol>
-        {#each LESSONS as l, i}
+        {#each GAME as l, i}
           {@const isDone = $finished.includes(l.id)}
           <li>
             <button class="row" class:done={isDone} class:next={nextUp === l.id} on:click={() => (open = l.id)}>
@@ -53,6 +57,18 @@
             </button>
           </li>
         {/each}
+        <li class="sect">This app</li>
+        {#each APP as l}
+          {@const isDone = $finished.includes(l.id)}
+          <li>
+            <button class="row app" class:done={isDone} class:next={nextUp === l.id} on:click={() => (open = l.id)}>
+              <span class="n">{isDone ? '✓' : '手'}</span>
+              <span class="t"><b>{l.title}</b><small>{l.blurb}</small></span>
+              {#if nextUp === l.id}<span class="go">▸</span>{/if}
+            </button>
+          </li>
+        {/each}
+        <li class="sect">Play</li>
         <li>
           <button class="row practice" class:next={nextUp === 'practice'} on:click={() => (open = 'practice')}>
             <span class="n">対</span>
@@ -136,6 +152,17 @@
   .done .n {
     background: var(--good);
     color: #10251c;
+  }
+  .sect {
+    margin: 8px 4px 0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .app:not(.done) .n {
+    font-family: var(--brush);
   }
   .practice .n {
     font-family: var(--brush);

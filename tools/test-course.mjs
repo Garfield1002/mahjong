@@ -25,7 +25,7 @@ await page.goto(`${base}/?learn`, { waitUntil: 'networkidle' });
 await page.waitForSelector('text=Learn to play');
 await page.evaluate(() => document.fonts.ready);
 await shot('menu');
-ok('the menu lists ten lessons and the practice game', (await page.locator('ol .row').count()) === 11);
+ok('the menu lists ten lessons, the app tour and the practice game', (await page.locator('ol .row').count()) === 12);
 
 // lesson 2: A winning hand
 await page.locator('ol .row', { hasText: 'A winning hand' }).click();
@@ -137,9 +137,12 @@ await page.waitForSelector('text=Learn to play');
   const text = (sel) => page.locator(sel).first().innerText({ timeout: 50 }).catch(() => '');
   const tap2h = async (loc) => { const el = await loc.elementHandle(); await el.click(); await page.waitForTimeout(90); await el.click(); };
   let last = '', same = 0, offerUnderBanner = 0, done = false;
+  const tour = {};
   for (let i = 0; i < 400 && !done; i++) {
     await page.waitForTimeout(300);
     const coach = await text('.coach p');
+    if (/queued 9 went out/.test(coach)) tour.premove = true;
+    if (/armed group called pon/.test(coach)) tour.pon = true;
     const st = `${coach}|${await text('h2')}|${await page.locator('.area.you .slot').count()}`;
     if (st === last) same++; else { same = 0; last = st; }
     if (same > 25) { fails.push(`the course stalls at: ${st.slice(0, 120)}`); break; }
@@ -149,7 +152,33 @@ await page.waitForSelector('text=Learn to play');
     if (await page.locator('.overlay button.next').count()) { await page.click('.overlay button.next'); continue; }
     if (await page.locator('button.next').count()) { await page.click('button.next'); continue; }
     if (await page.locator('.coach button', { hasText: 'Next' }).count()) { await page.locator('.coach button', { hasText: 'Next' }).click(); continue; }
-    if (/press Pass/.test(coach) && await page.locator('button.call.pass').count()) { await page.click('button.call.pass'); continue; }
+    if (/(press|tap) Pass/.test(coach) && await page.locator('button.call.pass').count()) { await page.click('button.call.pass'); continue; }
+    // the app tour: it waits for each gesture
+    if (/Tap one of your 9s of circles/.test(coach)) { await page.locator('.hand .slot .tile[aria-label="9筒"]').first().click(); tour.tap = true; continue; }
+    if (/hold one of your green dragons/i.test(coach)) {
+      const dragons = page.locator('.hand .slot .tile[aria-label="發"]');
+      const b = await dragons.first().boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
+      await page.waitForTimeout(150);
+      await dragons.nth(1).click();
+      tour.group = true;
+      continue;
+    }
+    if (/tap 碰 to arm it/.test(coach) && (await page.locator('button.arm').count())) { await page.locator('button.arm').first().click(); tour.arm = true; continue; }
+    if (/flick up on the table/.test(coach)) {
+      const box = await page.locator('.board').boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height * 0.45;
+      await page.mouse.move(x, y); await page.mouse.down();
+      for (let k = 1; k <= 4; k++) await page.mouse.move(x, y - 25 * k);
+      await page.mouse.up();
+      tour.react = true;
+      await page.waitForTimeout(1500);
+      tour.reply = (await page.locator('.stamp[aria-label="laugh"]').count()) >= 1;
+      continue;
+    }
+    if (/Turn on win/.test(coach)) { await page.locator('.achip', { hasText: 'win' }).click(); tour.chip = true; continue; }
+
     if (await page.locator('button.call:not(.pass):not(.btn)').count()) { await page.locator('button.call:not(.pass):not(.btn)').first().click(); continue; }
     if (await page.locator('button.btn.win').count()) { await page.click('button.btn.win'); continue; }
     if (/Riichi/.test(coach) && (await page.locator('button.btn.rii:not(.armed)').count())) { await page.click('button.btn.rii'); continue; }
@@ -160,7 +189,9 @@ await page.waitForSelector('text=Learn to play');
     if (n && same > 2) await tap2h(page.locator('.hand .slot').nth((same - 3) % n));
   }
   ok('the whole course plays through, lesson after lesson, back to the menu', done);
-  ok('all ten lessons are ticked', (await page.locator('.row.done').count()) === 10, String(await page.locator('.row.done').count()));
+  ok('all eleven lessons are ticked', (await page.locator('.row.done').count()) === 11, String(await page.locator('.row.done').count()));
+  for (const k of ['tap', 'premove', 'group', 'arm', 'pon', 'react', 'reply', 'chip'])
+    ok(`the app tour: ${k}`, tour[k] === true);
   ok('no call offer appears under the riichi banner', offerUnderBanner === 0, String(offerUnderBanner));
 }
 

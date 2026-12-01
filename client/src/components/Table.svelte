@@ -32,6 +32,8 @@
   export let review = false;
   /** the course: coach mode for the hand bar, and a counter it bumps on a refused move */
   export let coach = false;
+  /** …and its mahjong lessons: no premoves or auto chips */
+  export let simple = false;
   export let refusals = 0;
   /** send a react stamp (flick on the mat); null: no reacts (replays, demos) */
   export let onReact: ((r: number) => boolean) | null = null;
@@ -284,7 +286,7 @@
     </div>
   </div>
 
-  <HandBar {view} {onAct} {review} {coach} {refusals}>
+  <HandBar {view} {onAct} {review} {coach} {simple} {refusals}>
     <svelte:fragment slot="controls"><slot name="controls" /></svelte:fragment>
   </HandBar>
 

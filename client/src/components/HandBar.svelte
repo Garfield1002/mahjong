@@ -22,6 +22,8 @@
   export let review = false;
   /** the course: no auto-play chips or premoves (they work only online) */
   export let coach = false;
+  /** the course's mahjong lessons: no premoves, no auto chips (a lesson's moves are its own) */
+  export let simple = false;
   /** the course refused a move: bumped so a call you pressed comes back */
   export let refusals = 0;
 
@@ -137,7 +139,7 @@
     }
     if (isMyTurn) {
       if (tileEnabled(id) && !undiscardable.has(id)) discardTile(id);
-    } else if (!coach) togglePremove(id);
+    } else if (!simple) togglePremove(id);
   }
 
   // keyboard: ←/→ walk the hand, Enter/Space discards the selected tile, Esc clears
@@ -296,7 +298,7 @@
       if (!dragMoved) tap(id);
       else if (groupOf.has(id) && dy < -6) refuse(id);
       else if (overMat && isMyTurn) discardTile(id);
-      else if (overMat && !coach) togglePremove(id);
+      else if (overMat && !simple) togglePremove(id);
     }
     dragId = null;
     dragMoved = false;
@@ -577,7 +579,7 @@
       <slot name="controls" />
     {:else}
     <div class="autos">
-      {#if !coach}
+      {#if !simple}
       <button class="achip" class:on={$auto.win} on:click={() => auto.update((a) => ({ ...a, win: !a.win }))}>win</button>
       <button class="achip" class:on={$auto.passCalls} on:click={() => auto.update((a) => ({ ...a, passCalls: !a.passCalls }))}>pass</button>
       <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>auto</button>

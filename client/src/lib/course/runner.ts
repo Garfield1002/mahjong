@@ -32,7 +32,25 @@ export type Beat =
       after?: string;
     }
   /** at the table: stop when something happens, explain, then go on */
-  | { kind: 'watch'; say: string; when: (v: PlayerView, events: GameEvent[]) => boolean; spot?: Spot };
+  | { kind: 'watch'; say: string; when: (v: PlayerView, events: GameEvent[]) => boolean; spot?: Spot }
+  /**
+   * at the table (the app tour): do something with the app itself — light a
+   * tile, queue a discard, group tiles, react, flip a chip. The table waits
+   * until `done` says so (a string: the coach's correction).
+   */
+  | { kind: 'try'; say: string; spot?: Spot; done: (ui: Ui, v: PlayerView) => boolean | string };
+
+/** what the app tour can see of the app (not the game): read from its stores */
+export interface Ui {
+  /** the lit tile kind */
+  lit: number | null;
+  groups: { tiles: number[]; armed: boolean }[];
+  /** queued discards (premoves), tile ids */
+  queued: number[];
+  auto: { win: boolean; passCalls: boolean; tsumogiri: boolean };
+  /** reacts you've sent */
+  reacts: number;
+}
 
 /** a tile kind to light, or a function of the table that picks one */
 export type Spot = number | ((v: PlayerView) => number | undefined);
@@ -57,6 +75,8 @@ export interface Lesson {
   blurb: string;
   beats: Beat[];
   deal?: Deal;
+  /** the app tour: premoves, groups' calls and the auto chips play for you */
+  app?: boolean;
 }
 
 export const NAMES = ['You', 'Mika', 'Ken', 'Aya'];
@@ -113,6 +133,9 @@ export function buildWall(d: Deal): Wall {
   return Wall.fromScript({ hands: hands.map((h) => h.map(t)), draws: draws.map(t), dora, ura }, { akaPerSuit: 0 });
 }
 
+/** a beat played at the table (not a card or a quiz) */
+export const atTable = (b: Beat): boolean => b.kind === 'play' || b.kind === 'watch' || b.kind === 'try';
+
 /** one lesson being played: the table part */
 export class LessonRun {
   readonly eng: GameEngine;
@@ -132,7 +155,7 @@ export class LessonRun {
     const wall = buildWall(lesson.deal);
     this.eng = GameEngine.withWalls(COURSE_RULES, () => wall);
     // the opening cards are shown before the table: start at the first table beat
-    this.beat = lesson.beats.findIndex((b) => b.kind === 'play' || b.kind === 'watch');
+    this.beat = lesson.beats.findIndex(atTable);
     this.checkWatch();
   }
 
@@ -174,6 +197,7 @@ export class LessonRun {
     if (this.paused || this.eng.getState().phase !== 'playing') return 'wait';
     const v = this.view();
     const mine = v.legal.filter((a) => a.type !== 'pass');
+    if (this.current?.kind === 'try') return 'wait';
     if (mine.length) return this.current?.kind === 'play' ? 'you' : 'wait';
     return 'puppet';
   }
@@ -223,6 +247,18 @@ export class LessonRun {
     this.beat++;
     this.checkWatch();
     return true;
+  }
+
+  /** a move the app made for you (a premove, an armed call, a chip): no lesson check */
+  auto(a: Action): void {
+    this.apply(a);
+  }
+
+  /** the app tour: you did what a `try` beat asked */
+  tryDone(): void {
+    if (this.current?.kind !== 'try') return;
+    this.beat++;
+    this.checkWatch();
   }
 
   /** "Next" on a watch beat whose moment came */

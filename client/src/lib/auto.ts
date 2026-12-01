@@ -8,8 +8,8 @@
 
 import { writable, get } from 'svelte/store';
 import { view, sendAction } from './net';
-import type { PlayerView } from '@mahjong/shared';
-import { armedClaim, groupOfTile, syncGroups, groups, drawImpact, type Impact } from './groups';
+import type { Action, PlayerView } from '@mahjong/shared';
+import { armedClaim, groupOfTile, syncGroups, groups, activeGroup, drawImpact, type Impact } from './groups';
 
 export interface AutoSettings {
   win: boolean; // auto-declare tsumo/ron when available
@@ -51,7 +51,27 @@ export function installAutoPlay(): void {
   groups.subscribe(again);
 }
 
-function react(v: PlayerView): void {
+
+/**
+ * The same layer for a game played in the browser (the course's app tour): run
+ * it on each new view, and it plays premoves, armed calls and auto-modes
+ * through `send`.
+ */
+export function autoPlayLocal(v: PlayerView, send: (a: Action) => void): void {
+  react(v, send);
+}
+
+/** everything off and empty: no toggle or queue carries from one game to the next */
+export function resetAutoPlay(): void {
+  lastKey = '';
+  auto.set({ win: false, passCalls: false, tsumogiri: false });
+  queuedDiscard.set([]);
+  premoveCanceled.set(null);
+  groups.set([]);
+  activeGroup.set(null);
+}
+
+function react(v: PlayerView, send: (a: Action) => void = sendAction): void {
   if (v.phase !== 'playing') {
     if (get(queuedDiscard).length) queuedDiscard.set([]);
     // after a result, hand control back to the player: the win/draw screen stays
@@ -73,15 +93,15 @@ function react(v: PlayerView): void {
     const armed = armedClaim(v);
     if (hasRon && a.win) {
       lastKey = key;
-      sendAction({ type: 'ron', seat: v.you });
+      send({ type: 'ron', seat: v.you });
     } else if (armed && !hasRon) {
       // a group the player armed: pon/chi it the instant it's discarded. (If a
       // ron is on offer and auto-win is off, leave the choice to the player.)
       lastKey = key;
-      sendAction(armed);
+      send(armed);
     } else if (!hasRon && a.passCalls) {
       lastKey = key;
-      sendAction({ type: 'pass', seat: v.you });
+      send({ type: 'pass', seat: v.you });
     }
     return;
   }
@@ -91,7 +111,7 @@ function react(v: PlayerView): void {
       const tsumo = v.legal.find((x) => x.type === 'tsumo');
       if (tsumo) {
         lastKey = key;
-        sendAction(tsumo);
+        send(tsumo);
         return;
       }
     }
@@ -118,7 +138,7 @@ function react(v: PlayerView): void {
     if (next != null) {
       lastKey = key;
       queuedDiscard.set(q.filter((id) => id !== next));
-      sendAction({ type: 'discard', seat: v.you, tileId: next });
+      send({ type: 'discard', seat: v.you, tileId: next });
       return;
     }
     if (q.length !== get(queuedDiscard).length) queuedDiscard.set(q);
@@ -133,7 +153,7 @@ function react(v: PlayerView): void {
       // a drawn tile that slid into a group is being kept: never auto-discard it
       if (self?.drawnId != null && !groupOfTile(self.drawnId)) {
         lastKey = key;
-        sendAction({ type: 'discard', seat: v.you, tileId: self.drawnId });
+        send({ type: 'discard', seat: v.you, tileId: self.drawnId });
       }
     }
   }

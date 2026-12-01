@@ -8,8 +8,10 @@
   import Table from '../Table.svelte';
   import ReadCard from './ReadCard.svelte';
   import Coach from './Coach.svelte';
-  import { LessonRun, spotOf, type Lesson } from '../../lib/course/runner';
-  import { spotKind } from '../../lib/groups';
+  import { LessonRun, spotOf, atTable as isTableBeat, type Lesson, type Ui } from '../../lib/course/runner';
+  import { spotKind, groups } from '../../lib/groups';
+  import { auto, queuedDiscard, autoPlayLocal, resetAutoPlay } from '../../lib/auto';
+  import { showReact } from '../../lib/net';
   import { showTableEvents, paceAfter } from '../../lib/course/feel';
   import type { Action, PlayerView } from '@mahjong/engine';
 
@@ -19,7 +21,7 @@
 
   const PUPPET_MS = 650;
 
-  const firstTable = lesson.beats.findIndex((b) => b.kind === 'play' || b.kind === 'watch');
+  const firstTable = lesson.beats.findIndex(isTableBeat);
   /** the beat being shown when reading (before or after the table) */
   let idx = 0;
   let run: LessonRun | null = null;
@@ -31,6 +33,9 @@
   /** run.paused, copied out on every move (Svelte can't see a field change inside the run) */
   let paused = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** the app tour: reacts you've sent */
+  let reactsSent = 0;
+  let pumping = false;
 
   $: beat = lesson.beats[idx];
   $: reading = !atTable && beat && (beat.kind === 'card' || beat.kind === 'quiz') ? beat : null;
@@ -57,8 +62,23 @@
     timer = null;
     view = run.view();
     paused = run.paused;
+    // the app tour: what the app does for you (a premove, an armed call, a
+    // chip) happens first, as it would online
+    if (lesson.app && view.phase === 'playing' && !paused) {
+      let fired: Action | null = null;
+      autoPlayLocal(view, (a) => (fired = a));
+      const a = fired as Action | null;
+      if (a) {
+        run.auto(a);
+        showTableEvents(run.lastEvents);
+        return pump();
+      }
+    }
     const b = run.current;
-    spotKind.set(b && (b.kind === 'play' || b.kind === 'watch') && (run.paused || run.next() === 'you') ? spotOf(b.spot, view) : null);
+    const lit = b && (b.kind === 'try' || ((b.kind === 'play' || b.kind === 'watch') && (run.paused || run.next() === 'you'))) ? spotOf(b.spot, view) : null;
+    pumping = true;
+    spotKind.set(lit);
+    pumping = false;
     if (run.over) {
       // the hand ended: the result card shows; its Next goes on. A lesson that
       // stops mid-hand moves on after a moment
@@ -86,7 +106,7 @@
       refusals++;
       // the taps cleared the lit tile: light it again
       const b = run.current;
-      const k = b?.kind === 'play' && view ? spotOf(b.spot, view) : null;
+      const k = (b?.kind === 'play' || b?.kind === 'try') && view ? spotOf(b.spot, view) : null;
       if (k != null) setTimeout(() => spotKind.set(k), 0);
       return;
     }
@@ -107,7 +127,9 @@
     if (!run) return;
     atTable = false;
     spotKind.set(null);
+    // on to the next card (a table beat the hand's end made moot is skipped)
     idx = run.beat;
+    while (idx < lesson.beats.length && isTableBeat(lesson.beats[idx]!)) idx++;
     run = null;
     if (idx >= lesson.beats.length) finish();
   }
@@ -117,9 +139,37 @@
     onDone();
   }
 
+  // ---- the app tour: a `try` beat waits for you to use the app ----
+  function ui(): Ui {
+    return { lit: $spotKind, groups: $groups, queued: $queuedDiscard, auto: $auto, reacts: reactsSent };
+  }
+  function checkTry() {
+    if (!run || !view || pumping) return;
+    const b = run.current;
+    if (b?.kind !== 'try') return;
+    const r = b.done(ui(), view);
+    if (r === true) {
+      nope = '';
+      run.tryDone();
+      pump();
+    } else if (typeof r === 'string') nope = r;
+  }
+  $: if (lesson.app) ($spotKind, $groups, $queuedDiscard, $auto, reactsSent), checkTry();
+
+  function onReact(r: number): boolean {
+    if (!run) return false;
+    showReact(0, r);
+    reactsSent++;
+    // somebody answers the first one
+    if (reactsSent === 1) setTimeout(() => showReact(1, 1), 1200);
+    return true;
+  }
+
+  if (lesson.app) resetAutoPlay();
   onDestroy(() => {
     if (timer) clearTimeout(timer);
     spotKind.set(null);
+    if (lesson.app) resetAutoPlay();
   });
 
   $: coachText = (() => {
@@ -127,6 +177,7 @@
     if (nope) return nope;
     const b = run.current;
     if (paused && b?.kind === 'watch') return b.say;
+    if (b?.kind === 'try') return b.say;
     if (b?.kind === 'play' && run.next() === 'you') return b.say;
     return after;
   })();
@@ -135,7 +186,7 @@
 {#if reading}
   <ReadCard beat={reading} lesson={lesson.title} step={readIdx} steps={readable} onNext={nextCard} {onClose} />
 {:else if atTable && view}
-  <Table {view} onAct={act} onNext={leaveTable} onNewGame={leaveTable} coach {refusals} />
+  <Table {view} onAct={act} onNext={leaveTable} onNewGame={leaveTable} coach simple={!lesson.app} {refusals} onReact={lesson.app ? onReact : null} />
   {#if coachText}
     <Coach
       text={coachText}

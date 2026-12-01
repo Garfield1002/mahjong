@@ -11,6 +11,7 @@ import { type Lesson, kind, discardOf, isDiscardOf } from './runner';
 
 const legal = (v: PlayerView, type: Action['type']) => v.legal.find((a) => a.type === type)!;
 const must = (type: Action['type'], nope: string) => (a: Action) => (a.type === type ? true : nope);
+const kindOf = (v: PlayerView, id: number): number | undefined => v.seats[0]!.hand?.find((t) => t.id === id)?.kind;
 /** lesson 5: the first lonely tile still in your hand (winds first) */
 const lonely = (v: PlayerView): number | undefined => [kind('4z'), kind('1z'), kind('9m')].find((k) => (v.seats[0]!.hand ?? []).some((t) => t.kind === k));
 
@@ -600,10 +601,132 @@ export const LESSONS: Lesson[] = [
         title: 'The end',
         body: [
           'After the last hand, places decide a bonus: the winner gains, last place loses. The final card shows it all.',
-          'That’s everything you need. Try a practice game: the coach will help along the way.',
+          'That’s the game. Next, a quick hands-on tour of this app’s own shortcuts — then a practice game, with the coach along.',
         ],
       },
     ],
+  },
+
+  // ---------------------------------------------------------------- the app
+  {
+    id: 'app',
+    title: 'Using the app',
+    blurb: 'Light tiles, premoves, groups, reacts, the chips',
+    app: true,
+    beats: [
+      {
+        kind: 'card',
+        title: 'The table, hands-on',
+        body: [
+          'A short hand to try what this app adds to the game: lighting tiles, quick discards, queuing a discard, grouping tiles, reacts and the auto chips.',
+          'Already know mahjong? This is the one lesson to take.',
+        ],
+      },
+      {
+        kind: 'try',
+        say: 'Tap one of your 9s of circles: every copy you can see lights up — here, the dora indicator too. Handy to count what’s left.',
+        done: (ui) => ui.lit === kind('9p'),
+      },
+      {
+        kind: 'play',
+        say: 'To discard, double-tap a tile or drag it up onto the table. Throw the North wind.',
+        spot: kind('4z'),
+        expect: (a, v) => (isDiscardOf(a, v, [kind('4z')]) ? true : 'Keep that one for now: throw the lit North wind.'),
+        ideal: (v) => discardOf(v, kind('4z')),
+        after: 'The others play in turn.',
+      },
+      {
+        kind: 'play',
+        say: 'Mika threw a 9 of circles. A call shows as the very set you’d make, on a slip by your hand; the bar is your time to decide. You don’t need it: tap Pass.',
+        spot: kind('9p'),
+        expect: must('pass', 'Not this time: tap Pass.'),
+        ideal: (v) => legal(v, 'pass'),
+      },
+      {
+        kind: 'try',
+        say: 'While the others play, queue your next discard: double-tap the lit 9 of characters now. (Double-tap it again to take it back.)',
+        spot: kind('9m'),
+        done: (ui, v) => {
+          const ks = ui.queued.map((id) => kindOf(v, id));
+          if (ks.includes(kind('9m'))) return true;
+          return ks.length ? 'Queue the lit 9 of characters instead: double-tap the queued tile to take it back.' : false;
+        },
+      },
+      {
+        kind: 'watch',
+        say: 'Your turn came and the queued 9 went out at once. If your draw had made a set with it, the queue would have been cancelled for you to decide.',
+        when: (_v, evs) => evs.some((e) => e.type === 'discard' && e.seat === 0),
+      },
+      {
+        kind: 'try',
+        say: 'Groups: hold one of your green dragons until it lifts, then tap the other. The pair becomes a group, and grouped tiles can’t be thrown by mistake.',
+        spot: kind('6z'),
+        done: (ui, v) => ui.groups.some((g) => g.tiles.filter((id) => kindOf(v, id) === kind('6z')).length === 2),
+      },
+      {
+        kind: 'try',
+        say: 'The tag under a group shows the tile that completes it, how many are left and your odds of drawing one. 碰 means it can pon: tap 碰 to arm it.',
+        done: (ui) => ui.groups.some((g) => g.armed),
+      },
+      {
+        kind: 'watch',
+        say: 'Mika threw a green dragon, and your armed group called pon at once — no chance to miss it. Called sets lie face up.',
+        when: (_v, evs) => evs.some((e) => e.type === 'call' && e.seat === 0),
+      },
+      {
+        kind: 'play',
+        say: 'Now discard the lonely 1 of bamboo.',
+        spot: kind('1s'),
+        expect: (a, v) => (isDiscardOf(a, v, [kind('1s')]) ? true : 'Keep your sets: throw the lit 1 of bamboo.'),
+        ideal: (v) => discardOf(v, kind('1s')),
+      },
+      {
+        kind: 'try',
+        say: 'You’re tenpai: the slip by your hand shows your waits and how many are left. Now a react: flick up on the table for heart eyes. Right laughs, down is shocked, left is angry — or hold for all four.',
+        done: (ui) => ui.reacts > 0,
+      },
+      {
+        kind: 'try',
+        say: 'Last, the chips by your hand: win declares any win for you, pass skips call offers, auto throws each tile you draw. They switch off after each hand. Turn on win.',
+        done: (ui) => ui.auto.win,
+      },
+      {
+        // the win chip takes the ron when it comes; the hand's end closes the table
+        kind: 'watch',
+        say: '',
+        when: () => false,
+      },
+      {
+        kind: 'card',
+        title: 'The result card',
+        body: [
+          'It stays until you tap Next, so take your time. You can react there too: your stamp lands by your name.',
+          'After the last hand: your place, every hand of the game, a replay, and the game’s log.',
+        ],
+      },
+      {
+        kind: 'card',
+        title: 'Your clock',
+        body: [
+          'Each decision has a few free seconds, then dips into a bank for the hand; the bar by each name shows it running.',
+          'Run out too often, or lose your connection, and a bot plays your seat until you tap I’m back. Reloading drops you straight back into your seat.',
+        ],
+      },
+      {
+        kind: 'card',
+        title: 'A few more',
+        body: [
+          'Drag a tile sideways to rearrange your hand; ↕ sort puts it back in order.',
+          'Sound is off to start: the speaker by your hand turns it on.',
+          'On a keyboard: ←/→ and Enter to discard, T tsumo, R riichi (or ron), Esc to pass.',
+        ],
+      },
+    ],
+    deal: {
+      hands: ['234m 678p 45s 99p 66z 4z'],
+      draws: '9m 9p 1z 2z 1s 6z 3z 3s',
+      dora: '9p',
+    },
   },
 ];
 

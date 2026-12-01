@@ -75,7 +75,7 @@
   $: yourMove = view.phase === 'playing' && view.legal.length > 0;
 </script>
 
-<Table {view} onAct={act} onNext={next} onNewGame={again} coach />
+<Table {view} onAct={act} onNext={next} onNewGame={again} coach simple />
 {#if view.phase === 'playing'}
   {#if tip}
     <Coach text={tip} tone={tipTone} onHint={yourMove && tipTone === 'tip' ? hint : null} onClose={() => (tip = '')} />

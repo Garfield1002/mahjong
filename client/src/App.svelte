@@ -168,6 +168,7 @@
       <button class="btn primary" on:click={join} disabled={!nameInput.trim()}>Join</button>
       <!-- a new tab: an invite link stays open in this one -->
       <a class="learn" href="/?learn" target="_blank" rel="noopener">New to mahjong? <b>Learn to play</b></a>
+      <a class="learn tour" href="/?learn=app" target="_blank" rel="noopener">Know the game? <b>Tour the app</b></a>
     </div>
   </div>
 {:else if $closed}
@@ -289,6 +290,9 @@
   }
   .learn b {
     color: var(--text);
+  }
+  .learn.tour {
+    margin-top: 6px;
   }
   .ended p {
     color: var(--muted);

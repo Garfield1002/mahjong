@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { LESSONS } from './lessons';
-import { LessonRun, kinds, buildWall } from './runner';
+import { LessonRun, kinds, buildWall, discardOf } from './runner';
 import type { Action } from '@mahjong/engine';
 
 /** play a lesson's table part with the lesson's own ideal moves; returns what happened */
 function playThrough(id: string) {
-  const lesson = LESSONS.find((l) => l.id === id)!;
-  const run = new LessonRun(lesson);
+  const l = LESSONS.find((x) => x.id === id)!;
+  const run = new LessonRun(l);
   const said: string[] = [];
   for (let guard = 0; guard < 400; guard++) {
     if (run.over) break;
@@ -21,6 +21,18 @@ function playThrough(id: string) {
     } else if (run.paused) {
       said.push((run.current as { say: string }).say);
       run.resume();
+    } else if (run.current?.kind === 'try') {
+      // the app tour: you did what it asked
+      said.push(run.current.say);
+      run.tryDone();
+    } else if (l.app && run.view().legal.some((a) => a.type !== 'pass')) {
+      // ...and the app moves for you: the win chip, the armed pon, the queued 9m
+      const v = run.view();
+      const a =
+        v.legal.find((x) => x.type === 'ron') ??
+        v.legal.find((x) => x.type === 'pon') ??
+        discardOf(v, kinds('9m')[0]!);
+      run.auto(a);
     } else throw new Error(`lesson ${id} is stuck at beat ${run.beat} (${run.current?.kind})`);
   }
   return { run, said, state: run.eng.getState() };
@@ -43,7 +55,8 @@ describe('course: every lesson plays through on its ideal moves', () => {
     it(l.id, () => {
       const { run } = playThrough(l.id);
       // every table beat used, and the next beat (if any) is a closing card
-      const left = l.beats.slice(run.beat);
+      // (a silent watch that waits for the hand's end counts as used)
+      const left = l.beats.slice(run.beat).filter((b) => !(b.kind === 'watch' && !b.say));
       expect(left.every((b) => b.kind === 'card' || b.kind === 'quiz')).toBe(true);
     });
   }
@@ -58,6 +71,9 @@ describe('course: every lesson plays through on its ideal moves', () => {
     expect(win('riichi')?.wins[0]!.score.yaku.map((y) => y.name)).toEqual(['Riichi', 'Ura dora']);
     expect(win('furiten')?.wins[0]!.score.yaku.map((y) => y.name)).toEqual(expect.arrayContaining(['Riichi', 'Menzen tsumo']));
     expect(win('furiten')?.wins[0]).toMatchObject({ seat: 0, tsumo: true });
+    // the app tour: the win chip rons Ken's 3 of bamboo, on a green dragon pon
+    expect(win('app')?.wins[0]).toMatchObject({ seat: 0, from: 2, tsumo: false });
+    expect(win('app')?.wins[0]!.score.yaku.map((y) => y.name).join()).toMatch(/Hatsu|green/i);
   });
 
   it('the defense lesson: Aya is in riichi and never dealt into', () => {

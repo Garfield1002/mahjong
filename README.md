@@ -16,7 +16,10 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 someone who has never played — tiles, a winning hand, discards, yaku, calls, riichi,
 dora, furiten, playing safe, a whole game — each a fixed deal on the real table
 with a coach, then a practice game against bots with tips and a Hint button. Runs
-entirely in the browser; progress is kept on the device.
+entirely in the browser; progress is kept on the device. **Using the app**
+(`/?learn=app`, "Tour the app" on the name screen, for players who know the game):
+one hand that waits for you to try each of the app's own tools — lighting tiles,
+quick discards, a premove, a group armed to pon, a react, the auto chips.
 
 **At the table**
 - Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or
