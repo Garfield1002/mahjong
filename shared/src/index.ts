@@ -72,7 +72,13 @@ export interface KickMsg {
   seat: number;
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg;
+/** a react stamp sent to the table (an index into REACTS) */
+export interface ReactMsg {
+  t: 'react';
+  r: number;
+}
+
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg | ReactMsg;
 
 // ---- server -> client ----
 
@@ -150,7 +156,39 @@ export interface ClosedMsg {
   reason: 'update' | 'kicked' | 'full' | 'seated';
 }
 
-export type ServerMsg = JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg | ClosedMsg;
+/** another player's react (never echoed to the sender, who shows their own at once) */
+export interface ReactedMsg {
+  t: 'react';
+  seat: number;
+  r: number;
+}
+
+export type ServerMsg = JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg | ClosedMsg | ReactedMsg;
+
+/** the react stamps, in flick order: up, right, down, left */
+export const REACTS = ['clap', 'laugh', 'shocked', 'angry'] as const;
+export type React = (typeof REACTS)[number];
+
+/**
+ * How often a seat may react: a bucket of REACT_BURST that refills one every
+ * REACT_EVERY_MS. The server enforces it and the client mirrors it, so a react
+ * you see go out is one the others get.
+ */
+export const REACT_BURST = 3;
+export const REACT_EVERY_MS = 1500;
+export interface Bucket {
+  tokens: number;
+  at: number;
+}
+export const newBucket = (now = 0): Bucket => ({ tokens: REACT_BURST, at: now });
+/** take one react from the bucket if there is one (mutates it) */
+export function takeReact(b: Bucket, now: number): boolean {
+  b.tokens = Math.min(REACT_BURST, b.tokens + Math.max(0, now - b.at) / REACT_EVERY_MS);
+  b.at = now;
+  if (b.tokens < 1) return false;
+  b.tokens -= 1;
+  return true;
+}
 
 /** limits enforced by the server (the client mirrors them) */
 export const LIMITS = {

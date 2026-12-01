@@ -8,7 +8,7 @@
  */
 
 import type { ClientMsg, Action, RuleConfig } from '@mahjong/shared';
-import { LIMITS } from '@mahjong/shared';
+import { LIMITS, REACTS } from '@mahjong/shared';
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -145,6 +145,8 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
       return isInt(x.seat, 0, 3) ? ok({ t: 'kick', seat: x.seat }) : bad('bad seat');
     case 'clock':
       return x.preset === 'normal' || x.preset === 'relaxed' ? ok({ t: 'clock', preset: x.preset }) : bad('bad clock');
+    case 'react':
+      return isInt(x.r, 0, REACTS.length - 1) ? ok({ t: 'react', r: x.r }) : bad('bad react');
     case 'action': {
       const a = parseAction(x.action);
       return a.ok ? ok({ t: 'action', action: a.value }) : a;

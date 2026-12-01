@@ -2,6 +2,7 @@
 
 import { get, writable } from 'svelte/store';
 import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, ClosedMsg } from '@mahjong/shared';
+import { newBucket, takeReact } from '@mahjong/shared';
 import { recordGame } from './stats';
 import { showCutin } from './fx';
 import { play } from './sound';
@@ -68,6 +69,35 @@ export function pushToast(t: Omit<Toast, 'id'>, ms = 2300): void {
   const toast = { ...t, id: ++toastId };
   toasts.update((list) => [...list, toast].slice(-4));
   setTimeout(() => toasts.update((list) => list.filter((x) => x.id !== toast.id)), ms);
+}
+
+/** react stamps on the mat right now: one per seat at most (a new one replaces it) */
+export interface Reacted {
+  id: number;
+  seat: number;
+  r: number;
+}
+export const reacts = writable<Reacted[]>([]);
+let reactId = 0;
+const REACT_SHOW_MS = 2300;
+
+export function showReact(seat: number, r: number): void {
+  const k = { id: ++reactId, seat, r };
+  reacts.update((list) => [...list.filter((x) => x.seat !== seat), k]);
+  setTimeout(() => reacts.update((list) => list.filter((x) => x.id !== k.id)), REACT_SHOW_MS);
+}
+
+// the server's rate, mirrored: a react you see go out is one the others get
+const myReacts = newBucket();
+
+/** send a react: shown on your side at once; false when over the rate */
+export function sendReact(r: number): boolean {
+  const seat = get(mySeat);
+  if (seat === null || !ws || ws.readyState !== WebSocket.OPEN) return false;
+  if (!takeReact(myReacts, Date.now())) return false;
+  ws.send(JSON.stringify({ t: 'react', r }));
+  showReact(seat, r);
+  return true;
 }
 
 /** sounds from what changed between two views: a discard landed, my turn began */
@@ -212,6 +242,10 @@ function handle(m: ServerMsg): void {
     }
     case 'event':
       pushEvent(m.event);
+      break;
+    case 'react':
+      showReact(m.seat, m.r);
+      play('react');
       break;
     case 'error':
       {

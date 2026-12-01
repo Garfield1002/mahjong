@@ -68,7 +68,7 @@ function tone(c: AudioContext, at: number, f0: number, f1: number, dur: number, 
   o.stop(at + dur + 0.02);
 }
 
-export type Sound = 'discard' | 'call' | 'riichi' | 'win' | 'tick' | 'dora' | 'beat' | 'offer' | 'hurry';
+export type Sound = 'discard' | 'call' | 'riichi' | 'win' | 'tick' | 'dora' | 'beat' | 'offer' | 'hurry' | 'react';
 
 export function play(s: Sound): void {
   const c = audio();
@@ -110,6 +110,10 @@ export function play(s: Sound): void {
       break;
     case 'hurry': // the last seconds of your clock: a sharp woodblock
       tone(c, t, 2000, 1700, 0.04, 0.3, 'square');
+      break;
+    case 'react': // a stamp pressed onto paper: a soft, muffled pat
+      noise(c, t, 0.06, 700 * v, 1.5, 0.35);
+      tone(c, t, 260 * v, 180 * v, 0.08, 0.18);
       break;
     case 'beat': // the last tiles: a low heartbeat thump
       tone(c, t, 70, 45, 0.25, 0.7);

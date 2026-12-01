@@ -8,7 +8,7 @@
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock } from './lib/net';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts, history } from './lib/net';
@@ -19,6 +19,12 @@
     installScale();
     if (!isDemo) installAutoPlay();
     if (demoKind === 'riichi') showCutin('Mika', false);
+    if (demoKind === 'reacts') {
+      // every seat stamps, over and over: one of each kind
+      const all = () => [0, 1, 2, 3].forEach((s) => showReact(s, (s + demoView.you) % 4));
+      all();
+      setInterval(all, 2400);
+    }
     if (demoKind === 'standings') {
       const w = (seat: number, from: number, han: number, fu: number, points: number) => ({ seat, from, tsumo: seat === from, han, fu, points, limit: '', yakuman: 0 });
       history.set([
@@ -104,6 +110,8 @@
   />
 {:else if isDemo && demoKind === 'result'}
   <Table view={demoResult} onAct={() => {}} />
+{:else if isDemo && demoKind === 'reacts'}
+  <Table view={demoView} onAct={() => {}} onReact={(r) => (showReact(demoView.you, r), true)} />
 {:else if isDemo && demoKind === 'waits'}
   <Table view={demoWaits} onAct={() => {}} />
 {:else if isDemo && demoKind === 'draw'}
@@ -177,7 +185,7 @@
 {:else if $view && ReplayView && $view.phase === 'game_end'}
   <svelte:component this={ReplayView} {tableId} startSeat={$view.you} onClose={() => (ReplayView = null)} />
 {:else if $view}
-  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} />
+  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} />
 {:else}
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} />
 {/if}

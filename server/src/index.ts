@@ -54,6 +54,7 @@ const clockTimers = new Map<string, ReturnType<typeof setTimeout>>();
 function afterChange(t: Table): void {
   store?.save(t);
   t.broadcastEvents();
+  t.flushReacts();
   const phase = t.engine?.getState().phase;
   if (phase === 'hand_end' || phase === 'game_end') t.recordHand();
   if (phase === 'hand_end') {
@@ -619,6 +620,13 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       t.timeouts[ctx.seat] = 0; // a real move: they're here
       t.setAway(ctx.seat, false);
       afterChange(t); // the move may hand the turn to a bot
+      return;
+    }
+
+    case 'react': {
+      const b = bound(ws);
+      if (!b) return;
+      b.t.react(b.ctx.seat, msg.r); // over the rate: dropped without a word
       return;
     }
 

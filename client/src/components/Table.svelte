@@ -12,6 +12,7 @@
   import Seal from './Seal.svelte';
   import MatArt from './MatArt.svelte';
   import SeatClock from './SeatClock.svelte';
+  import Reacts from './Reacts.svelte';
   import { clocks, away, history, lobby } from '../lib/net';
   import { stats, summary } from '../lib/stats';
   import { shake, haptic, countUp } from '../lib/fx';
@@ -29,6 +30,8 @@
   export let onReplay: (() => void) | null = null;
   /** reviewing a finished game: no live controls, the `controls` slot instead */
   export let review = false;
+  /** send a react stamp (flick on the mat); null: no reacts (replays, demos) */
+  export let onReact: ((r: number) => boolean) | null = null;
 
   $: z = (n: number) => Math.round(n * $uiScale);
   const ROUND_KANJI: Record<number, string> = { 27: '東', 28: '南', 29: '西', 30: '北' };
@@ -191,6 +194,7 @@
 <div class="wrap">
   <div class="board" class:late class:final class:droptarget={$discardArmed} class:spotting={$spotKind != null} bind:clientWidth={boardW} bind:clientHeight={boardH} bind:this={boardEl}>
     <MatArt />
+    {#if !review}<Reacts you={view.you} onSend={onReact} {boardW} {boardH} />{/if}
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
       <!-- an ensō brushed on the cloth around the hub (pre-baked image) -->
@@ -515,6 +519,8 @@
   }
   .board {
     position: relative;
+    /* the mat takes its own touches: flicks there are reacts, not scrolls */
+    touch-action: none;
     flex: 1 1 auto;
     align-self: center;
     /* fill the height between the top of the screen and the hand: the four ponds

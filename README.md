@@ -21,6 +21,10 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 - Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed,
   in a slip docked on the tray: it covers only the foot of your own pond, never the
   other ponds or the centre.
+- Reacts: flick on the mat to stamp clap, laugh, shocked or angry by your name
+  (up / right / down / left), or hold for the ring. Four hand-drawn ink stamps, no
+  chat. Rate-limited, and held back during a claim window so they can't hint at
+  who may call.
 - Ponds you can read: tsumogiri tiles veiled, the newest discard marked.
 - While you're tenpai: your waits with live counts, and a 振 seal when furiten.
 - Turn clock (5 s free per decision + 20 s bank per hand, or a relaxed 3× for
@@ -139,6 +143,7 @@ npm run test:away         # turn clock and bot takeover in the browser
 npm run test:quick        # double-tap and keyboard discards, reload-rejoin
 npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
 npm run test:replay       # the replay viewer on a finished game
+npm run test:react        # flick / hold reacts between two players; edge swipes and drags send none
 ```
 
 Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),

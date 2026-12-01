@@ -13,7 +13,8 @@ import {
   type Action,
   type GameEvent,
 } from '@mahjong/engine';
-import type { ServerMsg, LobbyState, SeatClock, HandSummary } from '@mahjong/shared';
+import type { ServerMsg, LobbyState, SeatClock, HandSummary, Bucket } from '@mahjong/shared';
+import { newBucket, takeReact } from '@mahjong/shared';
 import { matchLegal } from './validate.js';
 
 export interface Seat {
@@ -72,6 +73,9 @@ export class Table {
   history: HandSummary[] = [];
   /** turn clock preset chosen in the lobby */
   clockPreset: 'normal' | 'relaxed' = 'normal';
+  /** reacts: each seat's rate bucket, and reacts held back during a claim window */
+  reactBuckets: Bucket[] = [0, 1, 2, 3].map(() => newBucket());
+  heldReacts: { seat: number; r: number }[] = [];
   /** games played at this table and each seat's running total (final points) */
   session = { games: 0, totals: [0, 0, 0, 0] };
 
@@ -474,6 +478,39 @@ export class Table {
       }
     }
     this.lastEvents = evs;
+  }
+
+  /**
+   * A seat reacts. Over its rate it is dropped. During a claim window it is
+   * held until the window closes: reacting (or not) while others decide would
+   * show who can call the tile. Otherwise it goes to everyone else at once.
+   */
+  react(seat: number, r: number, now = Date.now()): 'sent' | 'held' | 'dropped' {
+    if (!this.started || !this.engine) return 'dropped';
+    if (!takeReact(this.reactBuckets[seat]!, now)) return 'dropped';
+    if (this.inClaim()) {
+      this.heldReacts.push({ seat, r });
+      return 'held';
+    }
+    this.sendReact(seat, r);
+    return 'sent';
+  }
+
+  /** after a change: release the reacts held through a claim window that has closed */
+  flushReacts(): void {
+    if (!this.heldReacts.length || this.inClaim()) return;
+    const held = this.heldReacts;
+    this.heldReacts = [];
+    for (const h of held) this.sendReact(h.seat, h.r);
+  }
+
+  private inClaim(): boolean {
+    const st = this.engine?.getState();
+    return st?.phase === 'playing' && st.hand.sub === 'claim';
+  }
+
+  private sendReact(seat: number, r: number): void {
+    for (let i = 0; i < 4; i++) if (i !== seat) this.send(i, { t: 'react', seat, r });
   }
 
   lobby(): LobbyState {
