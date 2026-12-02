@@ -4,7 +4,8 @@
   import HandBar from './HandBar.svelte';
   import Tile from './Tile.svelte';
   import { windName, doraFromIndicator, yakuEnglish } from '../lib/tiles';
-  import { uiScale } from '../lib/ui';
+  import { uiScale, yakuCard, coachTally } from '../lib/ui';
+  import { YAKU_CARDS } from '../lib/course/yakuCards';
   import { discardArmed } from '../lib/hand';
   import { spotKind } from '../lib/groups';
   import { doraKinds } from '../lib/tiles';
@@ -472,7 +473,10 @@
                 <div class="ledger">
                   {#each w.score.yaku as y, i}
                     <div class="lrow" style="animation-delay:{550 + i * 90}ms">
-                      <span class="ly">
+                      <!-- a yaku with a card opens it: what it is, an example hand -->
+                      <span class="ly" class:card={!!YAKU_CARDS[y.name]} role="button" tabindex="0" data-tap aria-disabled={!YAKU_CARDS[y.name]}
+                        on:click={() => YAKU_CARDS[y.name] && yakuCard.set(y.name)}
+                        on:keydown={(e) => e.key === 'Enter' && YAKU_CARDS[y.name] && yakuCard.set(y.name)}>
                         <span class="yn">{y.name}</span>
                         {#if yakuEnglish(y.name)}<span class="yen">{yakuEnglish(y.name)}</span>{/if}
                       </span>
@@ -537,6 +541,13 @@
               </div>
             {/each}
           </div>
+          {#if $coachTally}
+            <!-- the coach's notes on this hand (practice game, learning table) -->
+            <details class="ctally">
+              <summary>師 <b>{$coachTally.off.length}</b> off plan{#if $coachTally.good} · <b>{$coachTally.good}</b> ✓{/if}</summary>
+              {#if $coachTally.off.length}<ul>{#each $coachTally.off as t}<li>{t}</li>{/each}</ul>{/if}
+            </details>
+          {/if}
           <button class="btn primary next" on:click={onNext}>Next hand ▸</button>
         {/if}
       </div>
@@ -1441,6 +1452,12 @@
     padding-top: 12px;
     border-top: 1px solid var(--line);
   }
+  .ly.card { cursor: pointer; }
+  .ly.card .yn { text-decoration: underline dotted color-mix(in srgb, var(--text) 40%, transparent); text-underline-offset: 3px; }
+  .ctally { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .ctally summary { cursor: pointer; }
+  .ctally summary b { color: var(--text); }
+  .ctally ul { margin: 6px 0 0; padding-left: 18px; color: var(--text); font-size: 12.5px; line-height: 1.35; }
   .dseat { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
   .dw { font-family: var(--brush); font-size: 15px; color: var(--muted); }
   .dn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }

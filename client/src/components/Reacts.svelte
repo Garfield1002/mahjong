@@ -71,11 +71,15 @@
     if (onSend?.(r)) haptic(12);
   }
 
+  /** the [data-tap] control a press began on */
+  let tapEl: Element | null = null;
   function down(e: PointerEvent) {
     if (!onSend || start || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const el = e.target as Element;
-    // a control on the table (a button, the host's tappable name plates) keeps its click
-    if (el.closest('button, a, input, [role="button"]:not([aria-disabled="true"])') || !(el.closest('.board') || el.closest('.overlay'))) return;
+    // a control on the table (a button, the host's tappable name plates) keeps its click;
+    // a [data-tap] one (a yaku line on the result card) still holds and flicks, and gets a plain tap
+    if (el.closest('button, a, input, [role="button"]:not([aria-disabled="true"]):not([data-tap])') || !(el.closest('.board') || el.closest('.overlay'))) return;
+    tapEl = el.closest('[data-tap]');
     if (e.pointerType !== 'mouse' && (e.clientX < EDGE || e.clientX > innerWidth - EDGE)) return;
     start = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
     try {
@@ -112,6 +116,10 @@
     const dy = e.clientY - start.y;
     const quick = performance.now() - start.t <= FLICK_MS;
     start = null;
+    const tap = tapEl;
+    tapEl = null;
+    // the pointer was captured, so the tapped control never saw its click: hand it one
+    if (tap && !ring && quick && Math.hypot(dx, dy) < STILL_PX) tap.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     if (ring) {
       const pick = ring.pick;
       ring = null;

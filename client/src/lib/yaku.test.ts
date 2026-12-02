@@ -20,3 +20,20 @@ describe('yaku glosses', () => {
     expect(names.filter((n) => !YAKU_EN[n])).toEqual([]);
   });
 });
+
+import { parseHand, shanten } from '@mahjong/engine';
+import { YAKU_CARDS } from './course/yakuCards';
+
+describe('yaku cards', () => {
+  it('every example hand is a complete 14-tile hand', () => {
+    for (const [name, c] of Object.entries(YAKU_CARDS)) {
+      if (!c.hand) continue;
+      const p = parseHand(c.hand);
+      expect([name, p.tiles.length]).toEqual([name, 14]);
+      expect([name, shanten(p.counts, 0)]).toEqual([name, -1]);
+    }
+  });
+  it('every card is for a yaku the win card can show', () => {
+    expect(Object.keys(YAKU_CARDS).filter((n) => !YAKU_EN[n])).toEqual([]);
+  });
+});

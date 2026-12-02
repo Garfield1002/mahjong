@@ -15,9 +15,8 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 **Learn to play** (`/?learn`, linked from the name screen): ten short lessons for
 someone who has never played — tiles, a winning hand, discards, yaku, calls, riichi,
 dora, furiten, playing safe, a whole game — each a fixed deal on the real table
-with a coach, then a practice game against bots with tips and a Hint button that
-says why (and, with a tile picked out, why not that one). Tiles are labelled
-throughout. Runs
+with a coach, then a practice game against bots with the coach's panel. Tiles are
+labelled throughout. Runs
 entirely in the browser; progress is kept on the device. **Using the app**
 (`/?learn=app`, "Tour the app" on the name screen, for players who know the game):
 one hand that waits for you to try each of the app's own tools — lighting tiles,
@@ -64,8 +63,16 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
   A removed player is barred by token and, behind the proxy, by address. Names are
   cleaned (look-alikes folded; bidi, zero-width and zalgo marks stripped) and unique
   at a table. A second tab takes the seat; the first says so and stays quiet.
-- **Learning table** (lobby): tile labels, the practice game's Hint at the real table
-  (why this tile, and why not the one you picked; H), and the relaxed clock.
+- **Learning table** (lobby): tile labels, the relaxed clock, and the coach (as in the
+  practice game). The coach's panel shows the **strategy**: a posture (Push, Careful,
+  Fold, weighed on closeness, the hand's worth, dealer and the wall) and a route (the
+  yaku the hand goes for: flushes, seven pairs, toitoi, the straights, chanta/junchan,
+  little three dragons, value honors, tanyao, riichi), steady within a hand, each
+  change announced with its reason. **+ Tactics** adds the move in one line, led by
+  the route (why? for the long reason; tap another tile for why not that one). After
+  each move a ✗ when it went against the plan (✓ on the moments that matter), tallied
+  on the result card. A route's yaku, and each yaku on the win card, opens a card
+  with an example hand. ⚙ picks Off / Strategy / + Tactics (H cycles), per device.
 - On stream: the newest discard framed in vermilion, the player to act outlined, and a
   win played on the table (和了, winner, who dealt in) before its card.
 - **Replay** any finished game in the app: move by move or hand by hand, from
@@ -177,10 +184,11 @@ npm run test:away         # turn clock and bot takeover in the browser
 npm run test:quick        # double-tap and keyboard discards, reload-rejoin
 npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
 npm run test:replay       # the replay viewer on a finished game
-npm run test:course       # the course: cards, quiz, a lesson to its win, practice + Hint
+npm run test:course       # the course: cards, quiz, a lesson to its win, practice + the coach
 npm run test:react        # flick / hold reacts between two players; edge swipes and drags send none
 npm run test:keys         # the keyboard: per-tile keys, groups, calls, a no-clock table
 npm run test:lock         # table lock, hand a seat to a bot, name rules, two tabs, a learning table
+npm run test:coach-sim    # following the coach plays no worse than the bot; steady plans; every route comes up
 ```
 
 Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),
