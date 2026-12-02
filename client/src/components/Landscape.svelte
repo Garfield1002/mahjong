@@ -1,22 +1,49 @@
-<script lang="ts"></script>
+<script lang="ts">
+  /**
+   * Ridges for the horizon, drawn once: a few sines for the mountain shapes and
+   * a little seeded jitter for the brush, across a wide canvas (1 200 × 260) so
+   * a wide screen sees the whole range and a phone its middle. Plain paths, no
+   * live SVG filter: a filter stretched across a big screen renders blocky.
+   */
+  const W = 1200;
+  const H = 260;
 
-<!-- A sumi-e horizon behind the lobby: ridges washed in ink, mist between them,
-     and a vermilion sun low in the sky. Pure SVG, scales with the screen. -->
+  function rng(seed: number) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** one ridge line: peaks around `base`, up to `amp` high */
+  function ridge(base: number, amp: number, seed: number): string {
+    const r = rng(seed);
+    const waves = [0, 1, 2].map((i) => ({ f: (0.004 + r() * 0.004) * (i + 1) * 1.7, p: r() * 6.28, w: 1 / (i + 1) }));
+    const pts: string[] = [];
+    for (let x = 0; x <= W; x += 6) {
+      let h = 0;
+      for (const w of waves) h += w.w * Math.sin(x * w.f + w.p);
+      // sharpen the crests (mountains, not hills), and a touch of brush
+      const crest = Math.pow(Math.max(0, (h + 1.6) / 3.2), 1.6);
+      const y = base - amp * crest + (r() - 0.5) * 2.2;
+      pts.push(`${x} ${y.toFixed(1)}`);
+    }
+    return `M0 ${H} L${pts.join(' L')} L${W} ${H} Z`;
+  }
+
+  const ridges = [ridge(150, 70, 11), ridge(186, 52, 23), ridge(216, 34, 37)];
+</script>
+
+<!-- A sumi-e horizon behind the lobby: ridges washed in ink, and a vermilion
+     sun low in the sky. -->
 <div class="land" aria-hidden="true">
-  <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">
-    <defs>
-      <filter id="wash" x="-10%" y="-10%" width="120%" height="120%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.02 0.05" numOctaves="3" seed="11" />
-        <feDisplacementMap in="SourceGraphic" scale="10" xChannelSelector="R" yChannelSelector="G" />
-        <feGaussianBlur stdDeviation="0.6" />
-      </filter>
-    </defs>
-    <circle class="sun" cx="262" cy="122" r="19" />
-    <g filter="url(#wash)">
-      <path class="r1" d="M0 150 L30 128 L52 138 L84 104 L108 122 L136 96 L170 132 L196 120 L230 146 L262 118 L300 140 L330 112 L364 134 L400 120 L400 260 L0 260 Z" />
-      <path class="r2" d="M0 182 L40 160 L72 172 L110 140 L146 168 L182 150 L222 178 L256 156 L290 172 L326 146 L364 168 L400 156 L400 260 L0 260 Z" />
-      <path class="r3" d="M0 214 L36 196 L80 206 L120 186 L168 208 L214 194 L252 212 L300 192 L344 210 L400 198 L400 260 L0 260 Z" />
-    </g>
+  <svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice">
+    <circle class="sun" cx="660" cy="130" r="19" />
+    {#each ridges as d, i}<path class="r{i + 1}" {d} />{/each}
   </svg>
 </div>
 

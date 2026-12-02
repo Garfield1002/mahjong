@@ -150,7 +150,8 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin: 12px auto 0;
+    /* room between it and Start game below */
+    margin: 12px auto 16px;
     padding: 6px 12px;
     border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
     border-radius: 999px;
