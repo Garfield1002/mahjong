@@ -30,6 +30,42 @@ tileLabels.subscribe((on) => {
   if (typeof localStorage !== 'undefined') localStorage.setItem(LABELS_KEY, on ? '1' : '0');
 });
 export const toggleLabels = (): void => tileLabels.update((v) => !v);
+/**
+ * The coach (practice game, learning tables), per device: off, the plan for
+ * the hand (strategy), or the plan and the move (strategy + tactics).
+ */
+export type CoachMode = 'off' | 'strategy' | 'tactics';
+const COACH_KEY = 'mahjong.coach';
+const savedCoach = typeof localStorage !== 'undefined' ? localStorage.getItem(COACH_KEY) : null;
+export const coachMode = writable<CoachMode>(savedCoach === 'off' || savedCoach === 'tactics' ? savedCoach : 'strategy');
+coachMode.subscribe((m) => {
+  if (typeof localStorage !== 'undefined') localStorage.setItem(COACH_KEY, m);
+});
+export const cycleCoach = (): void => coachMode.update((m) => (m === 'off' ? 'strategy' : m === 'strategy' ? 'tactics' : 'off'));
+/** the yaku card open (by the yaku's name on the win card), if any */
+export const yakuCard = writable<string | null>(null);
+/** the coach's notes on the hand just played, for the result card */
+export const coachTally = writable<{ off: string[]; good: number } | null>(null);
+const YAKU_SEEN_KEY = 'mahjong.yakuSeen';
+/** has this device been introduced to this yaku? (the coach introduces each once) */
+export function yakuSeen(name: string): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    return (JSON.parse(localStorage.getItem(YAKU_SEEN_KEY) ?? '[]') as string[]).includes(name);
+  } catch {
+    return false;
+  }
+}
+export function markYakuSeen(name: string): void {
+  if (typeof localStorage === 'undefined') return;
+  let seen: string[] = [];
+  try {
+    seen = JSON.parse(localStorage.getItem(YAKU_SEEN_KEY) ?? '[]');
+  } catch {
+    /* start over */
+  }
+  if (!seen.includes(name)) localStorage.setItem(YAKU_SEEN_KEY, JSON.stringify([...seen, name]));
+}
 /** the course always labels its tiles (beginners are reading them), whatever the setting */
 export const courseLabels = writable(false);
 

@@ -21,11 +21,6 @@ const suit = (k: number) => SUITS[Math.floor(k / 9)]!;
 const sameSuit = (a: number, b: number) => a < 27 && b >= 0 && b < 27 && Math.floor(a / 9) === Math.floor(b / 9);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "tenpai", "one tile from tenpai", "3 tiles from tenpai" */
-function away(n: number): string {
-  return n <= 0 ? 'tenpai' : n === 1 ? 'one tile from tenpai' : `${n} tiles from tenpai`;
-}
-
 function list(ks: number[]): string {
   const names = ks.map(tileName);
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
@@ -106,7 +101,8 @@ function waitsText(r: DiscardRating, x: RatedDiscard): string {
 function threatIntro(v: PlayerView, r: DiscardRating): string {
   const riichi = r.threats.filter((t) => v.seats[t.seat]!.riichi || v.seats[t.seat]!.discards.some((d) => d.riichi)).map((t) => t.seat);
   const what = riichi.length ? `${list1(v, riichi)} declared riichi` : `${list1(v, r.threats.map((t) => t.seat))} looks close to winning`;
-  return `${what}, and your hand is ${away(Math.min(...r.rated.map((y) => y.shanten)))}: too far to race. Play safe. `;
+  const near = Math.min(...r.rated.map((y) => y.shanten));
+  return `${what}, and your hand is ${near <= 1 ? 'not ready yet' : 'far from ready'}: too far behind to race. Play safe. `;
 }
 
 /** why the hint throws `x` */
@@ -122,10 +118,10 @@ function whyPick(v: PlayerView, r: DiscardRating, x: RatedDiscard, riichi: boole
   const role = roleOf(counts, k);
   const peers = r.rated.filter((y) => y.shanten === x.shanten);
   const most = peers.every((y) => y.ukeire <= x.ukeire) && peers.length > 1;
-  const after = `After it you're ${away(x.shanten)}, and ${Math.round(x.ukeire)} tiles can still improve your hand${most ? ' — the most of any discard' : ''}.`;
+  const after = most ? 'Without it, the most draws still help your hand.' : '';
   const why = role ? `${cap(the(k))} is the weakest piece: it's ${role}, but you lose the least without it.` : lonelyWhy(r, counts, k);
   const danger = r.threats.length && x.danger === Math.min(...peers.map((y) => y.danger)) && peers.length > 1 ? ' It is also the safest of your good options.' : '';
-  return `${why} ${after}${danger}`;
+  return `${why} ${after}${danger}`.replace(/\s+/g, ' ').trim();
 }
 
 /** why not throw `y` (the tile you picked) rather than `x` (the hint) */
@@ -137,7 +133,7 @@ function whyNot(v: PlayerView, r: DiscardRating, x: RatedDiscard, y: RatedDiscar
   if (r.fold && y.danger > x.danger) return `${cap(the(k))} is risky: ${riskWhy(v, r, k)} ${safeWhy(v, r, x.kind).replace(/\.$/, '')} — throw that instead.`;
   if (y.shanten > x.shanten) {
     const role = roleOf(counts, k);
-    const back = x.shanten === 0 ? 'you would no longer be tenpai' : `you'd be ${y.shanten} tiles from tenpai instead of ${x.shanten === 1 ? 'one' : x.shanten}`;
+    const back = x.shanten === 0 ? 'you would no longer be tenpai' : 'your hand gets slower';
     return `${cap(the(k))} is ${role ?? 'doing work in your hand'}: throwing it sets you back — ${back}. ${pick}`;
   }
   if (y.furiten && !x.furiten) return `Throwing ${the(k)} leaves you waiting on a tile you already threw: furiten, so you could only win by drawing it yourself. ${pick}`;
@@ -146,7 +142,7 @@ function whyNot(v: PlayerView, r: DiscardRating, x: RatedDiscard, y: RatedDiscar
   }
   if (Math.round(y.ukeire) < Math.round(x.ukeire)) {
     const role = roleOf(counts, k);
-    return `Both leave you ${away(x.shanten)}, but after ${the(k)} only ${Math.round(y.ukeire)} tiles improve your hand; after ${the(x.kind)}, ${Math.round(x.ukeire)}.${role ? ` The ${tileName(k)} is ${role}.` : ''} ${pick}`;
+    return `After ${the(k)}, fewer draws help your hand than after ${the(x.kind)}.${role ? ` The ${tileName(k)} is ${role}.` : ''} ${pick}`;
   }
   if (r.threats.length && y.danger > x.danger) return `They're about as useful, but ${the(k)} is riskier: ${riskWhy(v, r, k)} ${pick}`;
   if (r.dora.includes(k)) return `${cap(the(k))} is a dora: each one in your winning hand is worth an extra han. Keep it. ${pick}`;
@@ -160,10 +156,11 @@ function whyNot(v: PlayerView, r: DiscardRating, x: RatedDiscard, y: RatedDiscar
  * `chosen` (a kind you have picked out), why not that one. Null when it isn't
  * your turn to discard.
  */
-export function explainDiscard(v: PlayerView, riichi: boolean, chosen?: number | null): { kind: number; text: string } | null {
+export function explainDiscard(v: PlayerView, riichi: boolean, chosen?: number | null, pick?: number | null): { kind: number; text: string } | null {
   const r = rateDiscards(v);
   if (!r) return null;
-  const x = r.rated[0]!;
+  // `pick`: the coach's own choice (a plan can prefer a near-equal tile to the bot's)
+  const x = (pick != null && r.rated.find((z) => z.kind === pick)) || r.rated[0]!;
   const y = chosen == null ? undefined : r.rated.find((z) => z.kind === chosen);
   const text = y && y.kind !== x.kind ? whyNot(v, r, x, y) : whyPick(v, r, x, riichi);
   return { kind: x.kind, text };

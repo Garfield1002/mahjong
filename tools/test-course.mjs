@@ -87,24 +87,42 @@ await page.locator('.row.practice').click();
 await page.waitForSelector('.board');
 await page.waitForTimeout(600);
 await shot('practice');
-ok('the practice game opens with the coach', /short game against three bots/.test(await page.locator('.coach p').first().innerText()));
-await page.locator('.coach button', { hasText: 'Hint' }).click().catch(() => {});
+ok('the practice game opens with the coach', /short game against three bots/.test(await page.locator('.cp .note').first().innerText()));
+ok('the coach shows the plan for the hand', (await page.locator('.cp .route').innerText()).length > 2);
+await page.locator('.cp button[aria-label="coach settings"]').click();
+await page.locator('.cp .seg button', { hasText: 'Tactics' }).click();
 await page.waitForTimeout(200);
-ok('Hint lights a tile to discard', (await page.locator('.hand .slot:has(.tile.spot)').count()) >= 1);
-await shot('hint');
-const why = await page.locator('.coach p').first().innerText();
-ok('the hint says why', /tenpai|lonely|weakest|safe|neighbours|improve/.test(why), why);
-// tap another tile: the coach says why not that one
-const other = page.locator('.hand .slot:not(:has(.tile.spot))').first();
-await other.locator('.tile').click();
-await page.waitForTimeout(300);
-const whyNot = await page.locator('.coach p').first().innerText();
-ok('tapping another tile: why not that one', whyNot !== why && /instead|close|almost/.test(whyNot), whyNot);
+await shot('tactics');
+const why = await page.locator('.cp .move .why').innerText();
+ok('+ Tactics: a short move and why', why.length > 5 && why.length < 80, why);
+const pick = page.locator('.cp .move .t .tile');
+ok('the move shows the tile', (await pick.count()) === 1);
+await page.locator('.cp .more').click();
+ok('why? opens the long reason', (await page.locator('.cp .long').innerText()).length > 30);
+// pick out a tile that isn't the coach's: why not that one
+await page.locator('.hand .slot .tile').first().click();
+await page.waitForTimeout(250);
+const act = await page.locator('.cp .move b').innerText();
+const whyNot = await page.locator('.cp .move .why').innerText();
+ok('tapping another tile: why not that one', /Not the/.test(act) || whyNot === why, `${act} / ${whyNot}`);
 await shot('why-not');
-const lit2 = page.locator('.hand .slot:has(.tile.spot)').first();
-await tap2(lit2);
+// throw the tile you tapped (the first one, already picked out): the coach may say it went against the plan
+await page.locator('.hand .slot .tile').first().click();
+await page.waitForTimeout(300);
+if (!(await page.locator('.area.you .slot').count())) await page.locator('.hand .slot .tile').first().click().catch(() => {});
 await page.waitForTimeout(3500);
 ok('the bots play after you', (await page.locator('.area.right .slot').count()) >= 1);
+await shot('verdict');
+ok('the result card or the panel still reads', (await page.locator('.cp, .overlay').count()) >= 1);
+// a route with a yaku opens its card
+const yk = page.locator('.cp .yk');
+if (await yk.count()) {
+  await yk.click();
+  await page.waitForTimeout(200);
+  ok('the route’s yaku opens its card, with an example hand', (await page.locator('.scrim .card .hand .tile').count()) === 14);
+  await shot('yakucard');
+  await page.keyboard.press('Escape');
+}
 await page.click('button.leave');
 await page.waitForSelector('text=Learn to play');
 

@@ -76,7 +76,7 @@ ok('a second tab takes the seat; the first says it plays elsewhere', (await host
 await host.waitForTimeout(3000);
 ok('and stays put (no tug of war)', (await tab2.locator('.board').count()) === 1 && (await host.locator('h1').innerText().catch(() => '')) === 'Playing elsewhere');
 
-// a learning table: labels on every tile, and a Hint that says why
+// a learning table: labels on every tile, and the coach's plan and move
 {
   const { p } = await open('Learner');
   await p.goto(base + '/', { waitUntil: 'networkidle' });
@@ -90,10 +90,12 @@ ok('and stays put (no tug of war)', (await tab2.locator('.board').count()) === 1
   await p.waitForSelector('.hand .slot');
   ok('its tiles are labelled', (await p.locator('.hand .lbl').count()) > 0);
   await p.waitForSelector('.handbar.myturn', { timeout: 20000 });
-  await p.locator('button.hint').click();
+  ok('the coach shows a plan', (await p.locator('.cp .route').innerText().catch(() => '')).length > 2);
+  await p.locator('.cp button[aria-label="coach settings"]').click();
+  await p.locator('.cp .seg button', { hasText: 'Tactics' }).click();
   await p.waitForTimeout(200);
-  const why = await p.locator('.coach p').first().innerText().catch(() => '');
-  ok('Hint says why', why.length > 30, why);
+  const move = await p.locator('.cp .move').innerText().catch(() => '');
+  ok('+ Tactics names the move and why', /\w/.test(move) && move.length > 12, move);
 }
 
 ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));

@@ -5,7 +5,8 @@
   import CutIn from './components/CutIn.svelte';
   import Seal from './components/Seal.svelte';
   import Landscape from './components/Landscape.svelte';
-  import LiveCoach from './components/LiveCoach.svelte';
+  import CoachPanel from './components/CoachPanel.svelte';
+  import YakuCard from './components/YakuCard.svelte';
   import { courseLabels } from './lib/ui';
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
@@ -63,6 +64,8 @@
     }
   });
 
+  /** a learning table's coach: told about each move you make */
+  let liveCoach: CoachPanel | undefined;
   const params = new URLSearchParams(location.search);
   // /?learn: the course, which runs on this device (loaded only when opened)
   const isLearn = params.has('learn');
@@ -211,8 +214,8 @@
 {:else if $view && ReplayView && $view.phase === 'game_end'}
   <svelte:component this={ReplayView} {tableId} startSeat={$view.you} onClose={() => (ReplayView = null)} />
 {:else if $view}
-  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} onKick={kick} onLock={setLock} />
-  {#if $lobby?.coach}<LiveCoach view={$view} />{/if}
+  <Table view={$view} onAct={(a) => (liveCoach?.judgeAct(a), sendAction(a))} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} onKick={kick} onLock={setLock} />
+  {#if $lobby?.coach}<CoachPanel bind:this={liveCoach} view={$view} />{/if}
 {:else}
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} onCoach={setCoach} />
 {/if}
@@ -233,6 +236,7 @@
 
 <GameToasts />
 <CutIn />
+<YakuCard />
 
 {#if $conn === 'closed' && !$closed}
   <div class="conn" class:down={$unavailable}>{$unavailable ? 'server unavailable — retrying' : 'reconnecting…'}</div>
