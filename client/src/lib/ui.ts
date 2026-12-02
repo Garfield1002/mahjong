@@ -18,3 +18,24 @@ export function installScale(): void {
   set();
   window.addEventListener('resize', set, { passive: true });
 }
+
+/**
+ * Tile labels (per device, off by default): a small 1–9 or E/S/W/N in each
+ * tile's corner, for players still learning the characters (and their
+ * audience, on a stream).
+ */
+const LABELS_KEY = 'mahjong.labels';
+export const tileLabels = writable(typeof localStorage !== 'undefined' && localStorage.getItem(LABELS_KEY) === '1');
+tileLabels.subscribe((on) => {
+  if (typeof localStorage !== 'undefined') localStorage.setItem(LABELS_KEY, on ? '1' : '0');
+});
+export const toggleLabels = (): void => tileLabels.update((v) => !v);
+
+/** the corner label for a tile kind: '1'–'9', a wind letter, none for dragons */
+export function labelOf(kind: number): string {
+  if (kind < 27) return String((kind % 9) + 1);
+  return kind < 31 ? 'ESWN'[kind - 27]! : '';
+}
+
+/** the keyboard card (? or the keys chip) */
+export const keyHelp = writable(false);

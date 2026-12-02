@@ -1,5 +1,7 @@
 <script lang="ts">
-  import type { LobbyState } from '@mahjong/shared';
+  import type { LobbyState, ClockPreset } from '@mahjong/shared';
+  import { tileLabels, toggleLabels } from '../lib/ui';
+  import Tile from './Tile.svelte';
   import Seal from './Seal.svelte';
   import Landscape from './Landscape.svelte';
   const WINDS = ['東', '南', '西', '北'];
@@ -11,7 +13,7 @@
   export let onRules: (r: Record<string, unknown>) => void = () => {};
   export let onAddBot: () => void = () => {};
   export let onKick: (seat: number) => void = () => {};
-  export let onClock: (preset: 'normal' | 'relaxed') => void = () => {};
+  export let onClock: (preset: ClockPreset) => void = () => {};
 
   let copied = false;
   function copy() {
@@ -87,6 +89,7 @@
             <div class="seg">
               <button class="segbtn" class:on={(lobby?.clock ?? 'normal') === 'normal'} on:click={() => onClock('normal')}>Normal</button>
               <button class="segbtn" class:on={lobby?.clock === 'relaxed'} on:click={() => onClock('relaxed')}>Relaxed</button>
+              <button class="segbtn" class:on={lobby?.clock === 'off'} on:click={() => onClock('off')}>Off</button>
             </div>
           </div>
           <div class="rrow">
@@ -104,9 +107,16 @@
           <span class="chip">{rules.kuitan ? 'kuitan' : 'no kuitan'}</span>
           <span class="chip">start {rules.startPoints.toLocaleString()}</span>
           {#if lobby?.clock === 'relaxed'}<span class="chip">relaxed clock</span>{/if}
+          {#if lobby?.clock === 'off'}<span class="chip">no clock</span>{/if}
         </div>
       {/if}
     {/if}
+
+    <!-- this device only: a small 1–9 / E S W N on each tile -->
+    <button class="labels" class:on={$tileLabels} aria-pressed={$tileLabels} on:click={toggleLabels}>
+      <Tile kind={1} size={20} /><Tile kind={28} size={20} />
+      <span>Tile labels <b>{$tileLabels ? 'on' : 'off'}</b></span>
+    </button>
 
     <button class="btn primary big" class:pin={canStart} disabled={!canStart} on:click={onStart}>
       {#if lobby?.started}In progress…{:else if isHost}Start game{:else}Waiting for host…{/if}
@@ -118,6 +128,27 @@
 </div>
 
 <style>
+  .labels {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 12px auto 0;
+    padding: 6px 12px;
+    border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .labels span {
+    margin-left: 6px;
+  }
+  .labels.on {
+    border-color: var(--shu);
+    color: var(--text);
+  }
   .lobby {
     position: relative;
     z-index: 1;

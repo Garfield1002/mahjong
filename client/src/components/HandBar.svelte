@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { uiScale } from '../lib/ui';
+  import { uiScale, toggleLabels, keyHelp } from '../lib/ui';
   import { flip } from 'svelte/animate';
   import Tile from './Tile.svelte';
   import { haptic } from '../lib/fx';
@@ -142,35 +142,58 @@
     } else if (!simple) togglePremove(id);
   }
 
-  // keyboard: ←/→ walk the hand, Enter/Space discards the selected tile, Esc clears
+  // keyboard (the full list: KeyHelp.svelte, opened with ?):
+  //  ←/→ pick a tile (Home/End: first/last), ↑ / Enter / Space throw it, D throws
+  //  the drawn tile; T tsumo, R riichi; K kan. On a call: 1–9 the options in
+  //  order, P pon, C chi, K kan, R ron, Esc / X pass. W / A the win and auto
+  //  chips, S sort, M sound, L tile labels. (Shift+arrows react: Table.)
   let kbSel: number | null = null;
   function onKey(e: KeyboardEvent) {
     if (!playing || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const k = e.key.toLowerCase();
-    // a call on offer: 1–9 pick the options in the order shown, R rons, Esc passes
+    const done = () => e.preventDefault();
+    // anytime
+    if (k === 'l') return toggleLabels(), done();
+    if (k === 'm') return toggleSound(), done();
+    if (k === 's' && $handOrder) return resetOrder(), done();
+    if (k === 'w' && !simple) return auto.update((a) => ({ ...a, win: !a.win })), done();
+    if (k === 'a' && !simple) return auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri })), done();
+    // a call on offer
     if (showCalls) {
       const n = Number(e.key);
-      const pick = n >= 1 && n <= claimActions.length ? claimActions[n - 1] : k === 'r' ? claimActions.find((a) => a.type === 'ron') : undefined;
-      if (pick) { doClaim(pick); e.preventDefault(); return; }
-      if (e.key === 'Escape' && canPass) { doClaim({ type: 'pass', seat: view.you }); e.preventDefault(); return; }
+      const byKey: Record<string, Action['type'][]> = { r: ['ron'], p: ['pon'], c: ['chi'], k: ['daiminkan'] };
+      const pick =
+        n >= 1 && n <= claimActions.length ? claimActions[n - 1] : byKey[k] ? claimActions.find((a) => byKey[k]!.includes(a.type)) : undefined;
+      if (pick) return doClaim(pick), done();
+      if ((e.key === 'Escape' || k === 'x') && canPass) return doClaim({ type: 'pass', seat: view.you }), done();
     }
-    // your turn: T tsumo, R arms riichi (then pick the tile as usual)
-    if (isMyTurn && k === 't' && canTsumo) { onAct({ type: 'tsumo', seat: view.you }); e.preventDefault(); return; }
-    if (isMyTurn && k === 'r' && canRiichi && !inRiichi) { riichiArmed = !riichiArmed; e.preventDefault(); return; }
+    // your turn
+    if (isMyTurn && k === 't' && canTsumo) return onAct({ type: 'tsumo', seat: view.you }), done();
+    if (isMyTurn && k === 'r' && canRiichi && !inRiichi) return (riichiArmed = !riichiArmed), done();
+    if (isMyTurn && k === 'k' && (ankanKinds.length || kakanKinds.length)) {
+      const ak = ankanKinds[0];
+      return onAct(ak != null ? { type: 'ankan', seat: view.you, kind: ak } : { type: 'kakan', seat: view.you, kind: kakanKinds[0]! }), done();
+    }
+    if (isMyTurn && k === 'd' && drawnId != null) return quickDiscard(drawnId), (kbSel = null), spotKind.set(null), done();
     const ids = rows.flat().map((t) => t.id);
     if (!ids.length) return;
+    const pickTile = (id: number) => {
+      kbSel = id;
+      spotKind.set(kindOf.get(id) ?? null);
+      done();
+    };
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       const i = kbSel == null ? -1 : ids.indexOf(kbSel);
       const next = e.key === 'ArrowRight' ? (i + 1) % ids.length : (i - 1 + ids.length) % ids.length;
-      kbSel = ids[i < 0 ? (e.key === 'ArrowRight' ? 0 : ids.length - 1) : next]!;
-      spotKind.set(kindOf.get(kbSel) ?? null);
-      e.preventDefault();
-    } else if ((e.key === 'Enter' || e.key === ' ') && kbSel != null && ids.includes(kbSel)) {
+      pickTile(ids[i < 0 ? (e.key === 'ArrowRight' ? 0 : ids.length - 1) : next]!);
+    } else if (e.key === 'Home') pickTile(ids[0]!);
+    else if (e.key === 'End') pickTile(ids[ids.length - 1]!);
+    else if ((e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowUp') && kbSel != null && ids.includes(kbSel)) {
       quickDiscard(kbSel);
       kbSel = null;
       spotKind.set(null);
-      e.preventDefault();
+      done();
     } else if (e.key === 'Escape') {
       kbSel = null;
       spotKind.set(null);
@@ -505,7 +528,7 @@
       {#if canPass}
         <button class="call pass" style="animation-delay:{60 + claimActions.length * 60}ms" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
           <span class="plabel">Pass</span>
-          {#key myClock?.id}<span class="ptimer" style="--dur:{passMs}ms;--hurry:{Math.max(0, passMs - 2000)}ms;--start:{pass.start}"></span>{/key}
+          {#if myClock}{#key myClock.id}<span class="ptimer" style="--dur:{passMs}ms;--hurry:{Math.max(0, passMs - 2000)}ms;--start:{pass.start}"></span>{/key}{/if}
         </button>
       {/if}
     </div>
@@ -547,7 +570,8 @@
     {/if}
   </div>
 
-  <div class="controls">
+  <!-- a big screen: the buttons and chips a size up with the tiles -->
+  <div class="controls" style={wide && $uiScale > 1 ? `zoom:${$uiScale}` : undefined}>
     {#if canTsumo}
       <button class="btn win" on:click={() => onAct({ type: 'tsumo', seat: view.you })}>Tsumo</button>
     {/if}
@@ -585,6 +609,7 @@
       <button class="achip" class:on={$auto.tsumogiri} on:click={() => auto.update((a) => ({ ...a, tsumogiri: !a.tsumogiri }))}>auto</button>
       {/if}
       {#if $handOrder}<button class="achip act" on:click={resetOrder}>↕ sort</button>{/if}
+      {#if wide}<button class="achip act" on:click={() => keyHelp.update((v) => !v)} aria-label="keyboard">⌨ keys</button>{/if}
       <button class="achip snd" class:on={$soundOn} on:click={toggleSound} aria-label={$soundOn ? 'sound on' : 'sound off'} aria-pressed={$soundOn}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6h3l4-3v10l-4-3H2z" />{#if $soundOn}<path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{:else}<path d="M11.5 6l3 4m0-4l-3 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />{/if}</svg>
       </button>

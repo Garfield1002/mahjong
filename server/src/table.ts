@@ -13,7 +13,7 @@ import {
   type Action,
   type GameEvent,
 } from '@mahjong/engine';
-import type { ServerMsg, LobbyState, SeatClock, HandSummary, Bucket } from '@mahjong/shared';
+import type { ServerMsg, LobbyState, SeatClock, HandSummary, Bucket, ClockPreset } from '@mahjong/shared';
 import { newBucket, takeReact } from '@mahjong/shared';
 import { matchLegal } from './validate.js';
 import { newMemory } from './botreact.js';
@@ -73,7 +73,7 @@ export class Table {
   /** every finished hand, in order */
   history: HandSummary[] = [];
   /** turn clock preset chosen in the lobby */
-  clockPreset: 'normal' | 'relaxed' = 'normal';
+  clockPreset: ClockPreset = 'normal';
   /** reacts: each seat's rate bucket, and reacts held back during a claim window */
   reactBuckets: Bucket[] = [0, 1, 2, 3].map(() => newBucket());
   heldReacts: { seat: number; r: number }[] = [];
@@ -592,7 +592,8 @@ export class Table {
     return {
       t: 'view',
       view: this.engine!.publicView(seat, this.names()),
-      clocks: claim ? all.filter((c) => c.seat === seat) : all,
+      // no timer: no clocks to show
+      clocks: this.clockPreset === 'off' ? [] : claim ? all.filter((c) => c.seat === seat) : all,
       away: this.away.flatMap((a, i) => (a ? [i] : [])),
       ...(this.engine!.getState().phase !== 'playing' ? { history: this.history } : {}),
     };

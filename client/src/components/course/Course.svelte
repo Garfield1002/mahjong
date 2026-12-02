@@ -9,6 +9,8 @@
   import PracticeView from './PracticeView.svelte';
   import { LESSONS } from '../../lib/course/lessons';
   import { finished, finish } from '../../lib/course/progress';
+  import { tileLabels, toggleLabels } from '../../lib/ui';
+  import Tile from '../Tile.svelte';
 
   // /?learn=app opens the app tour straight away (for players who know the game)
   let open: string | null = new URLSearchParams(location.search).get('learn') || null; // a lesson id, or 'practice'
@@ -77,6 +79,10 @@
           </button>
         </li>
       </ol>
+      <button class="labels" class:on={$tileLabels} aria-pressed={$tileLabels} on:click={toggleLabels}>
+        <Tile kind={1} size={20} /><Tile kind={28} size={20} />
+        <span>Tile labels <b>{$tileLabels ? 'on' : 'off'}</b></span>
+      </button>
       <a class="home" href="/">Play with friends ▸</a>
     </div>
   </div>
@@ -182,6 +188,27 @@
   .go {
     color: var(--shu);
     font-weight: 800;
+  }
+  .labels {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 14px auto 0;
+    padding: 6px 12px;
+    border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .labels span {
+    margin-left: 6px;
+  }
+  .labels.on {
+    border-color: var(--shu);
+    color: var(--text);
   }
   .home {
     display: block;

@@ -2,6 +2,8 @@
 
 import type { Action, PlayerView, GameEvent, RuleConfig } from '@mahjong/engine';
 
+/** the turn clock: normal, relaxed (3x), or off (no timer: a table of friends, a stream) */
+export type ClockPreset = 'normal' | 'relaxed' | 'off';
 export type { Action, PlayerView, GameEvent, RuleConfig };
 
 export interface LobbyPlayer {
@@ -18,7 +20,7 @@ export interface LobbyState {
   started: boolean;
   rules: RuleConfig;
   /** turn clock preset */
-  clock?: 'normal' | 'relaxed';
+  clock?: ClockPreset;
   /** finished games at this table and each seat's running total */
   session?: { games: number; totals: number[] };
 }
@@ -60,7 +62,7 @@ export interface BackMsg {
 /** host-only, before start: the turn clock preset */
 export interface ClockMsg {
   t: 'clock';
-  preset: 'normal' | 'relaxed';
+  preset: ClockPreset;
 }
 /** after the final standings: play again at this table, same seats */
 export interface RematchMsg {

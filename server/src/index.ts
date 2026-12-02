@@ -44,7 +44,7 @@ const readyNext = new Map<string, Set<number>>();
 // until its player comes back.
 const CLOCK_BASE_MS = Number(process.env.CLOCK_BASE_MS ?? 5000);
 const CLOCK_BANK_MS = Number(process.env.CLOCK_BANK_MS ?? 20_000);
-/** a table's clock: the host can pick "relaxed" (3x) for a teaching game */
+/** a table's clock: the host can pick "relaxed" (3x) for a teaching game, or "off" */
 const clockMul = (t: Table) => (t.clockPreset === 'relaxed' ? 3 : 1);
 const baseMs = (t: Table) => CLOCK_BASE_MS * clockMul(t);
 const bankMs = (t: Table) => CLOCK_BANK_MS * clockMul(t);
@@ -93,8 +93,12 @@ function checkAdvance(t: Table): void {
 }
 
 function scheduleHandAdvance(t: Table): void {
-  if (handEndTimers.has(t.id)) return;
+  if (handEndTimers.has(t.id) || readyNext.has(t.id)) return;
   readyNext.set(t.id, new Set()); // only explicit Next presses count
+  // no timer: the result waits for everyone who's here (a table with nobody
+  // present still moves on, as a bots' table does)
+  const present = t.seats.some((s, i) => s && !s.isBot && s.connected && !t.away[i]);
+  if (t.clockPreset === 'off' && present) return;
   const ms = t.hasConnectedHuman() ? RESULT_MS : HAND_END_MS;
   handEndTimers.set(t.id, setTimeout(() => doAdvance(t), ms));
 }
@@ -106,6 +110,8 @@ function scheduleClock(t: Table): void {
   clockTimers.delete(t.id);
   const now = Date.now();
   t.syncClock(now, baseMs(t));
+  // no timer: nobody is ever timed out (a dropped player still gets a bot, by the disconnect rule)
+  if (t.clockPreset === 'off') return;
   const next = t.nextDeadline(baseMs(t));
   if (next === null) return;
   clockTimers.set(t.id, setTimeout(() => onClock(t), Math.max(0, next - now) + 5));

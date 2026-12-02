@@ -144,7 +144,7 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
     case 'kick':
       return isInt(x.seat, 0, 3) ? ok({ t: 'kick', seat: x.seat }) : bad('bad seat');
     case 'clock':
-      return x.preset === 'normal' || x.preset === 'relaxed' ? ok({ t: 'clock', preset: x.preset }) : bad('bad clock');
+      return x.preset === 'normal' || x.preset === 'relaxed' || x.preset === 'off' ? ok({ t: 'clock', preset: x.preset }) : bad('bad clock');
     case 'react':
       return isInt(x.r, 0, REACTS.length - 1) ? ok({ t: 'react', r: x.r }) : bad('bad react');
     case 'action': {

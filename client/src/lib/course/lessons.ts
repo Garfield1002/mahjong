@@ -657,7 +657,7 @@ export const LESSONS: Lesson[] = [
       },
       {
         kind: 'play',
-        say: 'Mika threw a 9 of circles. A call shows as the very set you’d make, by your hand, with a bar for your time. You don’t need it: tap Pass.',
+        say: 'Mika threw a 9 of circles. A call shows as the very set you’d make, by your hand; in a real game a bar shows your time. You don’t need it: tap Pass.',
         spot: kind('9p'),
         expect: must('pass', 'Not this time: tap Pass.'),
         ideal: (v) => legal(v, 'pass'),
@@ -825,7 +825,7 @@ export const LESSONS: Lesson[] = [
         body: [
           'The chips switch off after each hand, so nothing plays itself into the next one.',
           'Sound is off to start: the speaker by your hand turns it on.',
-          'On a keyboard: ←/→ and Enter to discard, T tsumo, R riichi (or ron), Esc to pass.',
+          'On a keyboard: ←/→ and Enter to discard, T tsumo, R riichi (or ron), Esc to pass — and ? shows every key.',
         ],
       },
     ],

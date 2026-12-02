@@ -16,6 +16,7 @@
   import { face } from '../lib/tiles';
   import { spotKind } from '../lib/groups';
   import { doraKinds } from '../lib/tiles';
+  import { tileLabels, labelOf } from '../lib/ui';
 
   export let kind = 0;
   export let red = false;
@@ -53,6 +54,9 @@
   aria-label={back ? 'hidden tile' : f.main + f.sub}
 >
   <img {src} alt="" draggable="false" />
+  {#if $tileLabels && !back && labelOf(kind)}
+    <span class="lbl" aria-hidden="true" style="font-size:{Math.max(8, Math.round(size * 0.27))}px">{labelOf(kind)}</span>
+  {/if}
   {#if holo}
     <span class="foil" aria-hidden="true"><i></i></span>
     <span class="shine" aria-hidden="true"><i></i></span>
@@ -99,6 +103,25 @@
     cursor: default;
   }
 
+  /* tile labels: a small index in the top-left corner, ink on the tile's own
+     ivory, above the foil */
+  .lbl {
+    position: absolute;
+    z-index: 3;
+    top: 4%;
+    left: 6%;
+    font-family: var(--sans, system-ui), sans-serif;
+    font-weight: 800;
+    line-height: 1;
+    color: #17130f;
+    background: #fbf6ea;
+    border-radius: 3px;
+    padding: 0.08em 0.18em;
+    pointer-events: none;
+  }
+  .tile {
+    position: relative;
+  }
   /* holographic foil, clipped to the tile's own silhouette.
      Performance: each layer is a STILL masked box (.foil / .shine) holding an
      oversized child that only moves by transform — the compositor slides it,

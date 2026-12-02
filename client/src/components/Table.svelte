@@ -14,6 +14,8 @@
   import MatArt from './MatArt.svelte';
   import SeatClock from './SeatClock.svelte';
   import Reacts from './Reacts.svelte';
+  import KeyHelp from './KeyHelp.svelte';
+  import { keyHelp } from '../lib/ui';
   import { clocks, away, history, lobby } from '../lib/net';
   import { stats, summary } from '../lib/stats';
   import { shake, haptic, countUp } from '../lib/fx';
@@ -40,6 +42,20 @@
   export let onReact: ((r: number) => boolean) | null = null;
 
   $: z = (n: number) => Math.round(n * $uiScale);
+
+  // keys for the whole table (the hand's own keys are in HandBar): ? the key
+  // card, Shift+arrows react (the flick directions), Enter / Space Next
+  const REACT_KEYS: Record<string, number> = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
+  function tableKey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement)?.closest?.('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '?') return keyHelp.update((v) => !v), e.preventDefault();
+    if ($keyHelp && e.key === 'Escape') return keyHelp.set(false), e.preventDefault();
+    if (e.shiftKey && e.key in REACT_KEYS && onReact && !review) return onReact(REACT_KEYS[e.key]!), e.preventDefault();
+    if (view.phase === 'hand_end' && !review && (e.key === 'Enter' || e.key === ' ')) return onNext(), e.preventDefault();
+  }
+  // a big screen: the result card a size up, as far as the height allows (it's ~820 px tall at most)
+  let viewH = 800;
+  $: cardZoom = $uiScale > 1 ? Math.max(1, Math.min($uiScale * 0.85, (viewH - 60) / 820)) : 1;
   const ROUND_KANJI: Record<number, string> = { 27: '東', 28: '南', 29: '西', 30: '北' };
 
   // The four play areas are ONE rectangle (--wm long × --hm thick), rotated per
@@ -63,7 +79,8 @@
   // so a line of 6 discards plus melds still fits instead of being cut off.
   // as big as the board allows, up to 24 px: the largest size whose bars (3 rows
   // thick, a line of 6 + melds long) fit both across and down the board
-  const PT_CAP = 24;
+  // (a big screen — desktop, a stream at 1080p — allows a size more: the mat has room)
+  $: PT_CAP = $uiScale > 1 ? 28 : 24;
   // reactive ($:) so a new board size re-runs PT (see the note on seatOf below)
   $: barThick = (pt: number) => Math.max(z(40), Math.min(Math.round(pt * (4 / 3)) * 3 + 14, (boardW - HUB_W - 44) / 2));
   $: fits = (pt: number) =>
@@ -306,7 +323,7 @@
   {#if view.phase !== 'playing' && (view.lastResult || view.standings)}
     <!-- a card that fits takes flicks (reacts); one that scrolls keeps its scrolling -->
     <div class="overlay" class:flick={overlayFits} use:cardFits>
-      <div class="panel paper">
+      <div class="panel paper" style={cardZoom > 1 ? `zoom:${cardZoom}` : undefined}>
         {#if view.standings}
           <div class="endhead">
             <Seal text="終局" tone="sumi" size={58} slam />
@@ -489,6 +506,9 @@
     </div>
   {/if}
 </div>
+
+<svelte:window bind:innerHeight={viewH} on:keydown={tableKey} />
+<KeyHelp />
 
 <style>
   .wrap {
@@ -1046,7 +1066,7 @@
     border-radius: 18px;
     padding: 22px 24px;
     min-width: 284px;
-    width: min(100%, 440px);
+    width: min(100%, 460px);
     animation: rise 0.45s 0.25s cubic-bezier(0.2, 1, 0.3, 1) both;
   }
   @keyframes rise {

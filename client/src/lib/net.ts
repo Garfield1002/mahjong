@@ -1,7 +1,7 @@
 /** WebSocket client: connection + stores for lobby/view, and action senders. */
 
 import { get, writable } from 'svelte/store';
-import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, ClosedMsg } from '@mahjong/shared';
+import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, ClosedMsg, ClockPreset } from '@mahjong/shared';
 import { newBucket, takeReact } from '@mahjong/shared';
 import { recordGame } from './stats';
 import { showCutin } from './fx';
@@ -289,7 +289,7 @@ export function sendRematch(): void {
 }
 
 /** host, before start: the turn clock preset */
-export function setClock(preset: 'normal' | 'relaxed'): void {
+export function setClock(preset: ClockPreset): void {
   ws?.send(JSON.stringify({ t: 'clock', preset }));
 }
 

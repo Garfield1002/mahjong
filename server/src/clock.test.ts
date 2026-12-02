@@ -3,6 +3,7 @@
 // and the result screen never waits forever.
 import { describe, it, expect, afterAll } from 'vitest';
 import { WebSocket } from 'ws';
+import { chooseBotAction } from '@mahjong/engine';
 
 process.env.CLOCK_BASE_MS = '60';
 process.env.CLOCK_BANK_MS = '90';
@@ -38,12 +39,13 @@ const until = async (cond: () => boolean, ms = 4000) => {
 };
 
 /** one human (who never acts) + 3 bots, game started */
-async function idleTable() {
+async function idleTable(clock?: 'off') {
   const tid = Math.random().toString(36).slice(2, 10);
   const c = client();
   await c.open;
   c.send({ t: 'join', table: tid, name: 'Idle' });
   await until(() => c.msgs.some((m) => m.t === 'joined'));
+  if (clock) c.send({ t: 'clock', preset: clock });
   for (let i = 0; i < 3; i++) c.send({ t: 'addbot' });
   await until(() => tables.get(tid)?.filledCount() === 4);
   c.send({ t: 'start' });
@@ -189,5 +191,41 @@ describe('review: reconnects and the result screen', () => {
     expect(v.clocks).toBeDefined();
     expect(v.away).toBeDefined();
     c2.ws.close();
+  });
+});
+
+describe('no clock', () => {
+  it('never times a player out and shows no clocks', async () => {
+    const { c, t } = await idleTable('off');
+    expect(t.clockPreset).toBe('off');
+    // many clock lengths pass: the idle human is neither played for nor sent away
+    await sleep(800);
+    expect(t.timeouts[0]).toBe(0);
+    expect(t.away[0]).toBe(false);
+    expect(c.lastView()!.clocks).toEqual([]);
+    c.ws.close();
+  });
+
+  it('the result waits past the usual time for Next', async () => {
+    const { c, t } = await idleTable('off');
+    // the human plays (the bot's choice) until the hand ends
+    let sent = '';
+    await until(() => {
+      const v = c.lastView()?.view;
+      if (t.engine!.getState().phase !== 'playing') return true;
+      if (v?.legal?.length) {
+        const key = JSON.stringify(v.legal);
+        if (key !== sent) {
+          sent = key;
+          c.send({ t: 'action', action: chooseBotAction(v) });
+        }
+      }
+      return false;
+    }, 20000);
+    await sleep(600); // RESULT_MS is 250 here
+    expect(t.engine!.getState().phase).toBe('hand_end');
+    c.send({ t: 'next' });
+    await until(() => t.engine!.getState().phase === 'playing');
+    c.ws.close();
   });
 });

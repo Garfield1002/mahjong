@@ -25,8 +25,14 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
 
 **At the table**
 - Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or
-  double-tap, to discard; or ←/→ and Enter on a keyboard (calls: 1–9 pick, R rons,
-  Esc passes; on your turn T tsumo, R riichi). Queue discards ahead of
+  double-tap, to discard. A full keyboard for desktop (**?** shows the card): ←/→
+  and ↑/Enter, D throws the drawn tile, T/R/K tsumo, riichi, kan; on a call 1–9,
+  P/C/K, R ron, Esc pass; Shift+arrows react; W/A chips, S sort, M sound, L labels,
+  Enter for Next.
+- **Tile labels** (per device; lobby, course menu, or L): a small 1–9 / E S W N in
+  each tile's corner, for players still learning the characters, and their audience.
+- **Clock**: normal (5 s + 20 s bank), relaxed (3×), or **off** — no timer and the
+  result waits for everyone's Next (a dropped player still gets a bot after a minute). Queue discards ahead of
   your turn (premoves) — the draw cancels any it would make a set with.
 - A claim window shows only to the players who can call; everyone else just waits.
 - Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed,
@@ -40,8 +46,8 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
   see: a big win, a deal-in, a yakuman, now and then someone's stamp.
 - Ponds you can read: tsumogiri tiles veiled, the newest discard marked.
 - While you're tenpai: your waits with live counts, and a 振 seal when furiten.
-- Turn clock (5 s free per decision + 20 s bank per hand, or a relaxed 3× for
-  teaching); a seat that keeps timing out or drops is played by a bot until its
+- Turn clock (5 s free per decision + 20 s bank per hand, a relaxed 3× for
+  teaching, or off); a seat that keeps timing out or drops is played by a bot until its
   player taps *I'm back*. Reloading drops you straight back into your seat.
 - *Play again* keeps the table and seats and shows a running session total; your own
   record (games, average place, win and deal-in rates, best hand) is kept on your device.
