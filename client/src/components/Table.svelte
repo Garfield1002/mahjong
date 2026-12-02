@@ -1337,10 +1337,11 @@
     animation: heropop 0.45s 0.8s cubic-bezier(0.2, 1.2, 0.3, 1) both;
   }
   .num { min-width: 0; }
-  /* short phones: the whole result fits above the pinned Next button — the
-     yaku glosses go (the names stay), the hand and the big number shrink */
+  /* short phones: the whole result fits above the pinned Next button — each
+     yaku's gloss moves up beside its name, the hand and the big number shrink */
   @media (max-height: 700px) {
-    .yen { display: none; }
+    .ly { flex-direction: row; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; }
+    .yen { margin-top: 0; overflow: hidden; text-overflow: ellipsis; }
     .lrow { padding: 2px 0; }
     .hero { font-size: 40px; }
     .panel { padding-top: 16px; padding-bottom: 14px; }
