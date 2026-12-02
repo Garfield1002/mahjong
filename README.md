@@ -36,8 +36,9 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
   Enter for Next.
 - **Tile labels** (per device; lobby or L; always on in the course): a small 1–9 / E S W N in
   each tile's corner, for players still learning the characters, and their audience.
-- **Clock**: normal (5 s + 20 s bank), relaxed (3×), or **off** — no timer and the
-  result waits for everyone's Next (a dropped player still gets a bot after a minute). Queue discards ahead of
+- **Clock**: normal (5 s + 20 s bank), relaxed (3×), or **off** — no clock on screen,
+  but a decision left 90 s is played safe and a result moves on after 2 min, so one idle
+  seat can't freeze the table (a dropped player still gets a bot after a minute). Queue discards ahead of
   your turn (premoves) — the draw cancels any it would make a set with.
 - A claim window shows only to the players who can call; everyone else just waits.
 - Calls offered as the actual melds (碰 / 吃 / 槓 / 栄和), with the called tile framed,
@@ -49,15 +50,24 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
   who may call. Works on the result card too, where stamps land by each name.
   Bots react too, rarely (under one stamp a game on average), to what everyone can
   see: a big win, a deal-in, a yakuman, now and then someone's stamp.
-- Ponds you can read: tsumogiri tiles veiled, the newest discard marked.
+- Ponds you can read: tsumogiri tiles veiled, the newest discard framed.
 - While you're tenpai: your waits with live counts, and a 振 seal when furiten.
 - Turn clock (5 s free per decision + 20 s bank per hand, a relaxed 3× for
   teaching, or off); a seat that keeps timing out or drops is played by a bot until its
   player taps *I'm back*. Reloading drops you straight back into your seat.
 - *Play again* keeps the table and seats and shows a running session total; your own
   record (games, average place, win and deal-in rates, best hand) is kept on your device.
-- Lost your phone mid-game? Open the link anywhere with the same name and take your
-  seat back from the bot; a friend arriving late can take over a bot's seat.
+- A seat goes back only to the browser that held it (reload, reconnect), never to a
+  name: a viewer typing the streamer's name gets "Name taken". A friend arriving late
+  can take over a bot's seat — unless the host **locks** the table (lobby, or the menu
+  on a player's name plate in a game, which can also hand that player's seat to a bot).
+  A removed player is barred by token and, behind the proxy, by address. Names are
+  cleaned (look-alikes folded; bidi, zero-width and zalgo marks stripped) and unique
+  at a table. A second tab takes the seat; the first says so and stays quiet.
+- **Learning table** (lobby): tile labels, the practice game's Hint at the real table
+  (why this tile, and why not the one you picked; H), and the relaxed clock.
+- On stream: the newest discard framed in vermilion, the player to act outlined, and a
+  win played on the table (和了, winner, who dealt in) before its card.
 - **Replay** any finished game in the app: move by move or hand by hand, from
   every player's side (←/→, ↑/↓ on a keyboard).
 - Results that explain themselves: yaku with han, hand + honba + riichi sticks,
@@ -76,7 +86,7 @@ hanchan/s, ~0.5 M shanten/s (random hands).
 
 **Server** — one Node process, authoritative. Every frame is shape-checked, every
 action matched against the engine's legal list; heartbeat, seat recovery by token,
-lobby seat release, host kick, idle-table eviction, a "table closed" notice and
+lobby seat release, host kick (and hand-to-bot mid-game), table lock, idle-table eviction, a "table closed" notice and
 same-link rejoin across deploys, build-id reload for stale clients.
 
 ## Rules (Tenhou)
@@ -169,6 +179,8 @@ npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
 npm run test:replay       # the replay viewer on a finished game
 npm run test:course       # the course: cards, quiz, a lesson to its win, practice + Hint
 npm run test:react        # flick / hold reacts between two players; edge swipes and drags send none
+npm run test:keys         # the keyboard: per-tile keys, groups, calls, a no-clock table
+npm run test:lock         # table lock, hand a seat to a bot, name rules, two tabs, a learning table
 ```
 
 Benchmarks: `npx tsx tools/bench-bots.ts 40 all-smart` (bot strength and speed),
