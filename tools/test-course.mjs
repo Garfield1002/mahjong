@@ -89,8 +89,8 @@ await page.waitForTimeout(600);
 await shot('practice');
 ok('the practice game opens with the coach', /short game against three bots/.test(await page.locator('.cp .note').first().innerText()));
 ok('the coach shows the plan for the hand', (await page.locator('.cp .route').innerText()).length > 2);
-await page.locator('.cp button[aria-label="coach settings"]').click();
-await page.locator('.cp .seg button', { hasText: 'Tactics' }).click();
+ok('a new hand opens with the plan’s sentence', (await page.locator('.cp .reason, .cp .intro').count()) >= 1);
+await page.locator('.cp .head .k').click();
 await page.waitForTimeout(200);
 await shot('tactics');
 const why = await page.locator('.cp .move .why').innerText();
@@ -123,6 +123,13 @@ if (await yk.count()) {
   await shot('yakucard');
   await page.keyboard.press('Escape');
 }
+// the seal cycles: tactics → the seal alone → strategy
+await page.locator('.cp .head .k').click();
+await page.waitForTimeout(150);
+ok('the seal folds the coach to the corner', (await page.locator('button.seal').count()) === 1 && (await page.locator('.cp .head').count()) === 0);
+await page.locator('button.seal').click();
+await page.waitForTimeout(150);
+ok('and a tap brings the strategy back', (await page.locator('.cp .route').count()) === 1 && (await page.locator('.cp .move').count()) === 0);
 await page.click('button.leave');
 await page.waitForSelector('text=Learn to play');
 

@@ -74,7 +74,8 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
   the long reason; tap another tile for why not that one). After
   each move a ✗ when it went against the plan (✓ on the moments that matter), tallied
   on the result card. A route's yaku, and each yaku on the win card, opens a card
-  with an example hand. ⚙ picks Off / Strategy / + Tactics (H cycles), per device.
+  with an example hand. Tapping its 師 seal cycles: the seal alone, Strategy, Strategy + Tactics (H too), per
+  device.
 - On stream: the newest discard framed in vermilion, the player to act outlined, and a
   win played on the table (和了, winner, who dealt in) before its card.
 - **Replay** any finished game in the app: move by move or hand by hand, from

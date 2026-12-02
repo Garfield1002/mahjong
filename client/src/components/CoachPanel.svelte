@@ -8,12 +8,13 @@
    *     another tile to ask why not that one
    *  3. a plan change, the word on your last move (✗ / ✓), a new yaku, or a
    *     rule tip
-   * ⚙ picks how much (Off / Strategy / + Tactics; H cycles), ▴ folds it to
-   * the plan line.
+   * The 師 seal cycles how much: the seal alone in the corner, Strategy,
+   * Strategy + Tactics (H too). Until your first move in a hand, the plan's
+   * sentence shows, so a new hand opens with the coach saying what it's for.
    */
   import { onDestroy } from 'svelte';
   import Tile from './Tile.svelte';
-  import { coachMode, coachTally, cycleCoach, markYakuSeen, yakuCard, yakuSeen, type CoachMode } from '../lib/ui';
+  import { coachMode, coachTally, cycleCoach, markYakuSeen, yakuCard, yakuSeen } from '../lib/ui';
   import { spotKind } from '../lib/groups';
   import { YAKU_CARDS } from '../lib/course/yakuCards';
   import { Coach, type Move, type Plan, type Verdict } from '../lib/course/strategy';
@@ -23,12 +24,6 @@
   /** a rule tip from the practice game (shown even with the coach off) */
   export let note = '';
   export let onNote: (() => void) | null = null;
-
-  const MODES: [CoachMode, string][] = [
-    ['off', 'Off'],
-    ['strategy', 'Strategy'],
-    ['tactics', '+ Tactics'],
-  ];
 
   const coach = new Coach();
   let plan: Plan | null = null;
@@ -60,9 +55,11 @@
   onDestroy(() => coachTally.set(null));
 
   let details = false;
-  let small = false;
-  let menu = false;
   let open = false;
+  /** the hand you've made a move in: before that, the plan's sentence shows */
+  let movedIn = '';
+  $: handNow = `${view.roundWind}|${view.kyoku}|${view.honba}`;
+  $: opening = movedIn !== handNow;
   $: decision = `${view.turn}|${view.sub}|${view.wallRemaining}|${view.legal.length}`;
   $: decision, (open = false);
 
@@ -70,6 +67,7 @@
   export function judgeAct(a: Action): void {
     if (!on) return;
     coach.judge(view, a);
+    movedIn = handNow;
     intro = '';
     refresh();
   }
@@ -78,14 +76,13 @@
     if ((e.target as HTMLElement)?.closest?.('input, textarea') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if (e.key.toLowerCase() === 'h') cycleCoach(), e.preventDefault();
   }
-  const pick = (m: CoachMode) => (coachMode.set(m), (menu = false));
 </script>
 
 <svelte:window on:keydown={key} />
 {#if view.phase === 'playing' && (on || note)}
   <div class="cp" class:off={!on} role="status">
-    <div class="head">
-      <span class="k" aria-hidden="true">師</span>
+    {#if on}<div class="head">
+      <button class="k" aria-label="coach: {$coachMode === 'tactics' ? 'strategy and tactics' : 'strategy'}; tap for {$coachMode === 'tactics' ? 'the seal only' : 'tactics too'}" on:click={cycleCoach}>師</button>
       {#if plan}
         <button class="title" aria-expanded={details} on:click={() => (details = !details)}>
           {#if plan.label}<span class="pos {plan.posture}">{plan.label}</span>{/if}
@@ -97,22 +94,11 @@
         {#if plan.route.extras.length && plan.posture !== 'fold'}<span class="ex">+ {plan.route.extras.map((e) => e.replace(/^Yakuhai.*/, 'Yakuhai')).join(' + ')}</span>{/if}
         {#if plan.dora}<span class="dora">{plan.dora} dora</span>{/if}
       {/if}
-      <span class="tools">
-        {#if on}<button class="ic" aria-label={small ? 'show more' : 'fold'} on:click={() => (small = !small)}>{small ? '▾' : '▴'}</button>{/if}
-        <button class="ic" aria-label="coach settings" aria-expanded={menu} on:click={() => (menu = !menu)}>⚙</button>
-      </span>
-    </div>
-    {#if menu}
-      <div class="seg" role="radiogroup" aria-label="coach">
-        {#each MODES as [m, label]}
-          <button role="radio" aria-checked={$coachMode === m} class:on={$coachMode === m} on:click={() => pick(m)}>{label}</button>
-        {/each}
-      </div>
-    {/if}
-    {#if plan && details}
+    </div>{/if}
+    {#if plan && (details || (opening && !change && !intro))}
       <p class="reason">{plan.why ? `${plan.why} ` : ''}{plan.posture === 'fold' ? '' : plan.route.line}</p>
     {/if}
-    {#if !small}
+    {#if on}
       {#if move}
         <div class="move">
           <b>{move.act}</b>
@@ -130,8 +116,10 @@
       <p class="note">{note}{#if onNote}<button class="x" aria-label="dismiss" on:click={onNote}>×</button>{/if}</p>
     {/if}
   </div>
-{:else if view.phase === 'playing'}
-  <button class="cp pill" aria-label="coach settings" on:click={() => coachMode.set('strategy')}>師 <span>Coach</span></button>
+{/if}
+{#if view.phase === 'playing' && !on}
+  <!-- the coach, folded to its seal: a tap brings the strategy back -->
+  <button class="seal" aria-label="coach: off; tap for strategy" on:click={cycleCoach}>師</button>
 {/if}
 
 <style>
@@ -152,22 +140,27 @@
     line-height: 1.3;
   }
   .cp.off {
+    /* a rule tip with the coach off: beside the seal */
+    left: calc(var(--board-left, 0px) + 50px);
+    width: min(calc(var(--board-w, 100vw) - 100px), 400px);
     border-left-color: #a77b2c;
   }
-  .pill {
-    width: auto;
+  .seal {
+    position: fixed;
+    z-index: 35;
+    top: calc(var(--board-top, 0px) + 6px);
+    left: calc(var(--board-left, 0px) + 6px);
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
     border: 0;
-    font: inherit;
+    background: #f2e8d4;
+    box-shadow: inset 0 0 0 1.5px #2f6b5a, 0 6px 16px #0008;
     font-family: var(--brush);
-    font-size: 15px;
+    font-size: 20px;
+    line-height: 1;
     color: #2f6b5a;
     cursor: pointer;
-    padding: 4px 10px;
-  }
-  .pill span {
-    font-family: system-ui, sans-serif;
-    font-size: 11px;
-    font-weight: 700;
   }
   .head {
     display: flex;
@@ -177,10 +170,14 @@
   }
   .k {
     font-family: var(--brush);
-    font-size: 16px;
+    font-size: 17px;
     line-height: 1;
     color: #2f6b5a;
     flex: none;
+    border: 0;
+    border-radius: 5px;
+    background: #2f6b5a1a;
+    padding: 2px 4px;
   }
   button {
     font: inherit;
@@ -252,40 +249,6 @@
     font-size: 11px;
     font-weight: 700;
     color: var(--shu);
-  }
-  .tools {
-    margin-left: auto;
-    display: flex;
-    gap: 2px;
-    flex: none;
-  }
-  .ic {
-    border: 0;
-    background: none;
-    color: #6b6151;
-    font-size: 13px;
-    padding: 0 4px;
-    line-height: 1;
-  }
-  .seg {
-    display: inline-flex;
-    margin-top: 5px;
-    border-radius: 6px;
-    box-shadow: inset 0 0 0 1px #2f6b5a66;
-    overflow: hidden;
-  }
-  .seg button {
-    border: 0;
-    background: none;
-    padding: 3px 9px;
-    font-size: 11px;
-    font-weight: 700;
-    color: #2f6b5a;
-    white-space: nowrap;
-  }
-  .seg button.on {
-    background: #2f6b5a;
-    color: #fff6ea;
   }
   p {
     margin: 4px 0 0;

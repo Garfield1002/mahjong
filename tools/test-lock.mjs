@@ -91,8 +91,7 @@ ok('and stays put (no tug of war)', (await tab2.locator('.board').count()) === 1
   ok('its tiles are labelled', (await p.locator('.hand .lbl').count()) > 0);
   await p.waitForSelector('.handbar.myturn', { timeout: 20000 });
   ok('the coach shows a plan', (await p.locator('.cp .route').innerText().catch(() => '')).length > 2);
-  await p.locator('.cp button[aria-label="coach settings"]').click();
-  await p.locator('.cp .seg button', { hasText: 'Tactics' }).click();
+  await p.locator('.cp .head .k').click();
   await p.waitForTimeout(200);
   const move = await p.locator('.cp .move').innerText().catch(() => '');
   ok('+ Tactics names the move and why', /\w/.test(move) && move.length > 12, move);

@@ -31,7 +31,7 @@
       ['S', 'sort your hand'],
       ['M', 'sound'],
       ['L', 'tile labels'],
-      ['H', 'the coach: off, strategy, + tactics'],
+      ['H', 'the coach: seal, strategy, + tactics'],
       ['Enter', 'Next, on the result'],
       ['?', 'this card'],
     ]],
