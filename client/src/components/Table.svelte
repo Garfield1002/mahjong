@@ -8,6 +8,7 @@
   import { discardArmed } from '../lib/hand';
   import { spotKind } from '../lib/groups';
   import { doraKinds } from '../lib/tiles';
+  import { waitsOf } from '../lib/waits';
   import type { PlayerView, Action } from '@mahjong/shared';
   import Seal from './Seal.svelte';
   import MatArt from './MatArt.svelte';
@@ -122,6 +123,18 @@
   $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
   $: seatOf = (i: number) => view.seats[i]!; // seats is always length 4
 
+  // furiten: the discards that cause it get a red sheen — your own discards of a
+  // tile you wait on, and the winning tile you let go by (in whichever pond)
+  $: myWaits = view.phase === 'playing' ? waitsOf(view) : null;
+  $: furiTiles = ((): Set<number>[] => {
+    const out = [0, 1, 2, 3].map(() => new Set<number>());
+    if (!myWaits?.furiten) return out;
+    const ks = new Set(myWaits.waits.map((w) => w.kind));
+    seatOf(view.you).discards.forEach((d, i) => ks.has(d.kind) && out[view.you]!.add(i));
+    if (view.furitenBy) out[view.furitenBy.seat]!.add(view.furitenBy.index);
+    return out;
+  })();
+
   // who made the newest discard: the seat whose pond just grew (a new hand,
   // where every pond empties, clears it)
   let pondSizes = [0, 0, 0, 0];
@@ -217,10 +230,10 @@
       <img class="enso" src="/art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
-      <div class="area you" role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area top" role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} latest={latestSeat === top} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area left" role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} latest={latestSeat === left} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area you" role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} furi={furiTiles[you]} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area top" role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} latest={latestSeat === top} furi={furiTiles[top]} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area left" role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} latest={latestSeat === left} furi={furiTiles[left]} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} furi={furiTiles[right]} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
 
       <div class="hub" class:compact={sticksInside} style="scale:{hubScale}" bind:offsetHeight={hubH}>
         <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>

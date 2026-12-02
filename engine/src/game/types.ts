@@ -72,6 +72,8 @@ export interface HandState {
   pendingKanDora: boolean;
   /** seats that are furiten-locked (passed a ron / riichi furiten) */
   furitenLock: boolean[];
+  /** the winning tile each locked seat let go: its place in a pond (null: none there, e.g. a robbed kan) */
+  furitenBy: ({ seat: number; index: number } | null)[];
   /** an abortive draw armed by a 4th kan (different players), triggered after the ensuing discard */
   pendingAbort: string | null;
   /** kinds the caller may not discard right after a pon/chi (kuikae / swap-calling) */
@@ -246,6 +248,8 @@ export interface PlayerView {
   blockedWin?: BlockedWin;
   /** you can't ron for now: you let a winning tile go by (until your next draw; in riichi, for the hand) */
   furitenLock?: boolean;
+  /** …and the tile that did it, where it lies (a pond and its index) */
+  furitenBy?: { seat: number; index: number };
   lastResult?: HandResult;
   standings?: Standing[];
 }

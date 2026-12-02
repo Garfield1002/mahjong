@@ -25,6 +25,8 @@
   export let selected = false;
   export let rotate = 0; // degrees
   export let clickable = false;
+  /** a tile that keeps you furiten: a red sheen, like the dora foil */
+  export let furi = false;
 
   const dispatch = createEventDispatcher();
   $: f = face(kind);
@@ -33,7 +35,7 @@
   // easter egg: red fives and the current dora catch the light
   // each holo tile glints on its own beat, not in lockstep
   const glintDelay = new URLSearchParams(location.search).has('glint0') ? '0' : (Math.random() * 4).toFixed(2);
-  $: holo = !back && ((red && kind < 27 && kind % 9 === 4) || $doraKinds.has(kind));
+  $: holo = !back && !furi && ((red && kind < 27 && kind % 9 === 4) || $doraKinds.has(kind));
 </script>
 
 <button
@@ -44,6 +46,7 @@
   class:back
   class:spot={!back && $spotKind === kind}
   class:holo
+  class:furi
   style="--mask:url({src});--gd:{glintDelay}s;width:{size}px;height:{h}px;transform:rotate({rotate}deg) translateY({selected ? -10 : 0}px);"
   disabled={!clickable}
   on:click={() => dispatch('click')}
@@ -52,6 +55,9 @@
   <img {src} alt="" draggable="false" />
   {#if holo}
     <span class="foil" aria-hidden="true"><i></i></span>
+    <span class="shine" aria-hidden="true"><i></i></span>
+  {:else if furi && !back}
+    <span class="foil red" aria-hidden="true"><i></i></span>
     <span class="shine" aria-hidden="true"><i></i></span>
   {/if}
 </button>
@@ -162,6 +168,29 @@
     transform: translateX(-120%) rotate(25deg);
     animation: glint 4s var(--gd, 0s) ease-in-out infinite;
   }
+  /* furiten: the same foil in vermilion, breathing, so the tile that blocks
+     your ron reads at a glance */
+  .tile.furi {
+    position: relative;
+  }
+  .foil.red {
+    opacity: 0.6;
+    animation: furibreath 1.6s ease-in-out infinite alternate;
+  }
+  .foil.red i {
+    background: repeating-linear-gradient(
+      115deg,
+      #ff8a73 0px,
+      #e8402a 10px,
+      #ffb3a1 20px,
+      #d62f1f 30px,
+      #ff8a73 40px
+    );
+  }
+  @keyframes furibreath {
+    from { opacity: 0.45; }
+    to { opacity: 0.75; }
+  }
   @keyframes foil {
     from { transform: translate(-12%, -12%); }
     to { transform: translate(12%, 12%); }
@@ -173,6 +202,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .foil i { animation: none; }
+    .foil.red { animation: none; }
     .shine { display: none; }
   }
 </style>

@@ -149,6 +149,7 @@ export class GameEngine {
       rinshan: false,
       pendingKanDora: false,
       furitenLock: [false, false, false, false],
+      furitenBy: [null, null, null, null],
       pendingAbort: null,
     };
     s.phase = 'playing';
@@ -188,7 +189,7 @@ export class GameEngine {
     h.sub = 'action';
     h.rinshan = false;
     // ippatsu window for other seats is unaffected by a plain draw
-    if (!h.riichi[seat]) h.furitenLock[seat] = false; // temporary furiten clears on own draw
+    if (!h.riichi[seat]) (h.furitenLock[seat] = false), (h.furitenBy[seat] = null); // temporary furiten clears on own draw
     return [{ type: 'draw', seat, tile: t }];
   }
 
@@ -321,6 +322,7 @@ export class GameEngine {
         return bw ? { blockedWin: bw } : {};
       })(),
       ...(h.furitenLock[seat] ? { furitenLock: true } : {}),
+      ...(h.furitenLock[seat] && h.furitenBy[seat] ? { furitenBy: { ...h.furitenBy[seat]! } } : {}),
       ...(s.lastResult ? { lastResult: structuredClone(s.lastResult) } : {}),
       ...(s.standings ? { standings: structuredClone(s.standings) } : {}),
     };
@@ -495,7 +497,7 @@ export class GameEngine {
     if (h.ippatsu[seat]) h.ippatsu[seat] = false;
     // temporary furiten (from passing a ron) ends with your own discard;
     // riichi furiten never does
-    if (!h.riichi[seat]) h.furitenLock[seat] = false;
+    if (!h.riichi[seat]) (h.furitenLock[seat] = false), (h.furitenBy[seat] = null);
 
     hand.splice(idx, 1);
     h.drawn = null;
@@ -521,7 +523,7 @@ export class GameEngine {
 
     // open claims
     const eligible = this.claimants(seat, tile.kind);
-    this.lockMissedWins(seat, tile.kind);
+    this.lockMissedWins(seat, tile.kind, h.discards[seat]!.length - 1);
     if (eligible.size > 0) {
       h.sub = 'claim';
       h.claims = { eligible, responses: new Map(), tile, from: seat };
@@ -598,6 +600,7 @@ export class GameEngine {
     // passing a possible ron sets furiten
     if (resp.type === 'pass' && claims.eligible.get(seat)!.includes('ron')) {
       h.furitenLock[seat] = true;
+      h.furitenBy[seat] ??= { seat: claims.from, index: h.discards[claims.from]!.length - 1 };
     }
     claims.responses.set(seat, resp);
 
@@ -854,7 +857,7 @@ export class GameEngine {
 
     // chankan: others may ron this tile
     const robbers = SEATS.filter((o) => o !== seat && this.canWin(o, kind, false, true));
-    this.lockMissedWins(seat, kind);
+    this.lockMissedWins(seat, kind, null);
     if (robbers.length > 0) {
       const added = hand[idx]!;
       // open a chankan ron window
@@ -1338,7 +1341,7 @@ export class GameEngine {
    * lock is set as soon as the tile is out; the claim window already decided
    * who may ron it.
    */
-  private lockMissedWins(from: number, kind: number): void {
+  private lockMissedWins(from: number, kind: number, index: number | null): void {
     const h = this.state.hand;
     this.lockedByTile.clear();
     for (const o of SEATS) {
@@ -1347,6 +1350,7 @@ export class GameEngine {
       c[kind]!++;
       if (isAgari(c, h.melds[o]!.length)) {
         h.furitenLock[o] = true;
+        h.furitenBy[o] = index == null ? null : { seat: from, index };
         this.lockedByTile.add(o);
       }
     }

@@ -7,6 +7,8 @@
   export let cols = 6; // tiles per row before wrapping
   /** this seat made the latest discard on the table: mark its last tile */
   export let latest = false;
+  /** indices of discards that keep you furiten (a red sheen) */
+  export let furi: Set<number> = new Set();
 
   $: tw = size;
   $: th = Math.round(size * (4 / 3));
@@ -26,11 +28,11 @@
         {@const last = latest && r * cols + i === discards.length - 1 && d.calledBy === undefined}
         {#if d.riichi}
           <div class="slot side" class:tg={d.tsumogiri} class:last>
-            <Tile kind={d.kind} red={d.red} {size} rotate={90} dim={d.calledBy !== undefined} />
+            <Tile kind={d.kind} red={d.red} {size} rotate={90} dim={d.calledBy !== undefined} furi={furi.has(r * cols + i)} />
           </div>
         {:else}
           <div class="slot" class:tg={d.tsumogiri} class:last>
-            <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} />
+            <Tile kind={d.kind} red={d.red} {size} dim={d.calledBy !== undefined} furi={furi.has(r * cols + i)} />
           </div>
         {/if}
       {/each}

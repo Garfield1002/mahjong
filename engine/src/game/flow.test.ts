@@ -126,6 +126,10 @@ run('temporary furiten from a no-yaku pass (Tenhou: yes)', () => {
   const r2 = has(e, 2, 'ron');
   check('no-yaku pass of a winning tile then tanyao tile same go-around: ron NOT offered (Tenhou)', !r1 && !r2, `ron on 1m:${r1} ron on 4m:${r2}`);
   check('the view says so', e.publicView(2).furitenLock === true);
+  // the 1m seat 0 threw (its first discard) is the tile that did it
+  const by = e.publicView(2).furitenBy;
+  check('…and names the tile that did it', by?.seat === 0 && by.index === 0, JSON.stringify(by));
+  check('…only to that seat', e.publicView(1).furitenBy === undefined);
 });
 
 // --- G: kuikae suji ---
