@@ -107,7 +107,7 @@ describe('tactics', () => {
   });
   it('why not the tile you picked, with no counts', () => {
     const m = move(turn('14m 456p 78s 55m 123p 9s 3z'), k('2p'));
-    expect(m.why).toMatch(/shape you need/);
+    expect(m.why).toMatch(/set you’re building/);
     expect(m.why).not.toMatch(/\d+ tiles/);
   });
 });
@@ -148,5 +148,41 @@ describe('after your move', () => {
     const v = turn('19m 28p 37s 1234z 5m 5p 6s 9s', RIICHI);
     c.judge(v, throwKind(v, k('5p')));
     expect(c.tally.off).toHaveLength(1);
+  });
+});
+
+describe('calls', () => {
+  /** Aya (seat 3, on your left) throws `tile`; you hold 13 tiles and may chi it */
+  function offered(hand: string, tile: string, chi: string): PlayerView {
+    const v = turn(hand + ' 9p', { wall: 50 });
+    v.seats[0]!.hand = v.seats[0]!.hand!.slice(0, 13);
+    delete (v.seats[0] as { drawnId?: number }).drawnId;
+    const kind = k(tile);
+    v.seats[3]!.discards = [{ kind, red: false, tsumogiri: false, riichi: false }] as never;
+    v.turn = 3;
+    v.sub = 'claim' as never;
+    v.claim = { tile: { kind, red: false, id: 99 }, from: 3, kinds: ['chi'] } as never;
+    v.legal = [{ type: 'pass', seat: 0 }, { type: 'chi', seat: 0, tiles: parseHand(chi).tiles }] as Action[];
+    return v;
+  }
+  it('takes a call that gets closer when a value pair can still fill', () => {
+    // East round, East seat: the East pair is a yaku once a third comes
+    const v = offered('2m 3m 5p 6p 7p 3s 4s 5s 7s 8s 1z 1z 9m', '4m', '2m 3m');
+    expect(new Coach().action(v)?.type).toBe('chi');
+  });
+  it('passes when both other copies of the pair are gone', () => {
+    const v = offered('2m 3m 5p 6p 7p 3s 4s 5s 7s 8s 1z 1z 9m', '4m', '2m 3m');
+    v.seats[1]!.discards = parseHand('1z 1z').tiles.map((kind) => ({ kind, red: false, tsumogiri: false, riichi: false })) as never;
+    expect(new Coach().action(v)?.type).toBe('pass');
+  });
+});
+
+describe('the reason knows what is out', () => {
+  it('a lone value honor with one already thrown says so', () => {
+    // a solid hand and a lone East (East round, East seat); Ken has thrown an East
+    const v = turn('2m 3m 4m 5p 6p 7p 3s 4s 6s 7s 9s 9p 9p 1z', { theirs: '1z', dora: '1m' });
+    const m = new Coach().move(v);
+    expect(m?.kind).toBe(k('1z'));
+    expect(m?.why).toMatch(/one is already out/);
   });
 });

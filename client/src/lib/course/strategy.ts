@@ -320,7 +320,7 @@ function routeFor(f: Facts, prev: Route | null, dropped: Set<RouteKey>): Route {
   }
   if (f.open) return { key: 'noyaku', title: 'No yaku', extras: [], han: 0, line: 'This open hand has no yaku, so it can’t win: play safe.' };
   if (f.best >= 3 && f.me.discards.length < 6 && !dropped.size) {
-    return { key: 'shape', title: 'Build shape', extras: [], han: 1, line: 'Early on: lonely honors and end tiles go first; keep middle tiles that touch.' };
+    return { key: 'shape', title: 'Keep tiles that touch', extras: [], han: 1, line: 'Early on, throw the loners: lone honors, and 1s and 9s with no neighbour. Keep middle tiles with a neighbour, like 4-5 or 6-8, that can grow into runs.' };
   }
   return { key: 'riichi', title: 'Closed hand', yaku: 'Riichi', extras: [], han: 1, line: 'Stay closed, reach tenpai, declare riichi: that’s the yaku.' };
 }
@@ -672,8 +672,18 @@ function pickShort(f: Facts, p: Plan, r: DiscardRating, x: RatedDiscard, riichi:
   if (offRoute(p.route, f, k)) return OFF_WHY[p.route.key]!;
   if (p.posture === 'careful' && r.threats.length) return `safe enough: ${safeShort(f.v, r, k)}`;
   if (r.unseen[k] === 0 && f.counts[k]! < 2) return 'every other copy is out: it can’t grow.';
-  if (roleOf(f.counts, k)) return 'the weakest shape: you lose least without it.';
-  if (isHonor(k)) return f.values.includes(k) ? 'a lone value honor: two more is a long shot.' : 'a lone honor that’s worth nothing to you.';
+  if (roleOf(f.counts, k)) return 'the weakest of your partial sets: you lose least without it.';
+  if (isHonor(k)) {
+    // copies already thrown: say so (they are why it's let go, and they make it safer)
+    const gone = 3 - r.unseen[k]!;
+    const safer = r.threats.length ? ', and it’s safer for it' : '';
+    if (f.values.includes(k)) {
+      if (gone === 2) return `two are already out: it can only pair now${safer}.`;
+      if (gone === 1) return `one is already out: a pon is a longer shot still${safer}.`;
+      return 'a lone value honor: two more is a long shot.';
+    }
+    return gone ? `a lone honor that’s worth nothing to you, and ${gone === 1 ? 'one is' : 'two are'} already out.` : 'a lone honor that’s worth nothing to you.';
+  }
   if (!isSimple(k)) return 'a lonely end tile.';
   return 'no neighbours to build with.';
 }
@@ -681,7 +691,7 @@ function pickShort(f: Facts, p: Plan, r: DiscardRating, x: RatedDiscard, riichi:
 function notShort(f: Facts, p: Plan, r: DiscardRating, x: RatedDiscard, y: RatedDiscard): string {
   const k = y.kind;
   if (p.posture === 'fold' && y.danger > x.danger) return `risky: ${riskShort(f.v, r, k)}.`;
-  if (y.shanten > x.shanten) return x.shanten === 0 ? 'it breaks your tenpai.' : 'it breaks a shape you need.';
+  if (y.shanten > x.shanten) return x.shanten === 0 ? 'it breaks your tenpai.' : 'it breaks up a set you’re building.';
   if (y.furiten && !x.furiten) return 'furiten: you already threw a tile it waits on.';
   const big = bigger(r, x.kind, k);
   if (big) return `faster, but cheaper: the ${short(x.kind)} keeps a hand worth ${times(big[0].points, big[1].points)}.`;
@@ -713,6 +723,17 @@ function afterCall(f: Facts, used: number[], called: number): number {
     c[k]!++;
   }
   return best;
+}
+
+/** copies of `k` you can't see: in walls, dead wall or other hands */
+function unseenOf(f: Facts, k: number): number {
+  let n = 4 - f.counts[k]!;
+  for (const s of f.v.seats) {
+    for (const d of s.discards) if (d.calledBy == null && d.kind === k) n--;
+    for (const m of s.melds) for (const x of m.tiles) if (x === k) n--;
+  }
+  for (const i of f.v.doraIndicators) if (i === k) n--;
+  return Math.max(0, n);
 }
 
 /** the route decides; fold and careful veto; each call names what opening costs */
@@ -749,11 +770,22 @@ function callAdvice(f: Facts, p: Plan): CallAdvice {
     });
     if (fits && better(fits)) return { action: fits, why: 'it’s the missing run. Open, the straight drops to 1 han.' };
   }
-  if (r.key === 'tanyao' || r.key === 'yakuhai') {
-    const bot = chooseBotAction(v);
-    if (bot && bot.type !== 'pass') {
-      return { action: bot, why: r.key === 'tanyao' ? `all simples keeps its yaku open, and it gets you closer.${opens}` : 'your value triplet is the yaku; this gets you closer.' };
+  // a value triplet, or a value pair that can still fill, is a yaku in waiting:
+  // any call that gets you closer is worth it (Tenhou lets the yaku come last)
+  if (r.key !== 'chiitoi') {
+    const trip = f.me.melds.some((m) => m.type !== 'chi' && f.values.includes(m.tiles[0]!)) || f.values.some((x) => f.counts[x]! >= 3);
+    const pair = f.values.find((x) => f.counts[x] === 2 && unseenOf(f, x) > 0);
+    const a = (trip || pair != null) && calls.find(better);
+    if (a) {
+      return {
+        action: a,
+        why: trip ? 'your value triplet is the yaku; this gets you closer.' : `the ${short(pair!)} pair is your yaku once a third comes; this gets you closer.${opens}`,
+      };
     }
+  }
+  if (r.key === 'tanyao') {
+    const bot = chooseBotAction(v);
+    if (bot && bot.type !== 'pass') return { action: bot, why: `all simples keeps its yaku open, and it gets you closer.${opens}` };
   }
   const stay: Partial<Record<RouteKey, string>> = {
     chiitoi: 'seven pairs has to stay closed.',
@@ -828,7 +860,7 @@ export class Coach {
         said.push(`${prev.label ?? 'Attack'} → ${plan.label ?? 'Attack'}. ${plan.why || 'Nobody is close now: build your hand.'}`);
         if (plan.posture === 'fold') this.praise = 'fold';
       }
-      // build shape → closed hand is just the hand growing up: no news
+      // the early plan → closed hand is just the hand growing up: no news
       const quiet = prev.route.key === 'shape' && plan.route.key === 'riichi';
       if (prev.route.key !== plan.route.key && !quiet && plan.posture !== 'fold' && plan.posture !== 'riichi') {
         const reason = droppedNow ? `Keeping to the ${prev.route.title.toLowerCase()} would cost shape now.` : plan.route.line;
