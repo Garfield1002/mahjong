@@ -41,9 +41,10 @@ describe('posture', () => {
   it('is careful with a cheap tenpai', () => {
     expect(plan(turn('234m 456p 789s 55m 34s 1z', RIICHI)).posture).toBe('careful');
   });
-  it('folds a cheap hand one away, but is careful with a big one', () => {
+  it('folds a cheap hand one away; a decent one stays careful only as dealer', () => {
     expect(plan(turn('123m 456p 78s 55m 13s 9p 1z', RIICHI)).posture).toBe('fold');
-    expect(plan(turn('123m 456p 78s 55m 13s 9p 1z', { ...RIICHI, dora: '4m' })).posture).not.toBe('fold');
+    expect(plan(turn('123m 456p 78s 55m 13s 9p 1z', { ...RIICHI, dora: '4m' })).posture).toBe('fold');
+    expect(plan(turn('123m 456p 78s 55m 13s 9p 1z', { ...RIICHI, dora: '4m', dealer: 0 })).posture).toBe('careful');
   });
   it('attacks quietly when nobody is close', () => {
     expect(plan(turn('123m 456p 78s 55m 13s 9p 1z')).label).toBeNull();
@@ -91,7 +92,7 @@ describe('tactics', () => {
   it('the route leads: an off-suit tile goes first', () => {
     const m = move(turn('1235689p 11z 55z 3m 7s 9s', { mine: MID }));
     expect([k('3m'), k('7s'), k('9s')]).toContain(m.kind);
-    expect(m.why).toMatch(/off-suit/);
+    expect(m.why).toMatch(/off-suit|keeps a hand worth/);
     expect(m.more).toBeTruthy();
   });
   it('fold: why the tile is safe', () => {
@@ -108,6 +109,18 @@ describe('tactics', () => {
     const m = move(turn('14m 456p 78s 55m 123p 9s 3z'), k('2p'));
     expect(m.why).toMatch(/shape you need/);
     expect(m.why).not.toMatch(/\d+ tiles/);
+  });
+});
+
+describe('points, not only wins', () => {
+  it('keeps the dora over an equally fast plain tile, and says why', () => {
+    // 5m is the dora (indicator 4m): throwing it or the 9p leaves the hand as fast
+    const v = turn('234m 678p 345s 11z 5m 9p 7s', { mine: MID, dora: '4m' });
+    const c = new Coach();
+    const m = c.move(v)!;
+    expect(m.kind).not.toBe(k('5m'));
+    const why = c.move(v, k('5m'))!.why;
+    expect(why).toMatch(/dora|cheaper|worth/);
   });
 });
 

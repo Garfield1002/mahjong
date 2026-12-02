@@ -20,7 +20,7 @@
     "test:restart": "npm run build:client && tsx tools/test-restart.mjs",
     "test:replay": "npm run build:client && tsx tools/test-replay.mjs",
     "test:engine-sim": "tsx tools/sim-bots.ts 400",
-    "test:coach-sim": "tsx tools/sim-coach.ts 200",
+    "test:coach-sim": "tsx tools/sim-coach.ts 300",
     "typecheck": "tsc -p engine/tsconfig.json --noEmit && tsc -p corpus/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit && cd client && npx svelte-check --threshold error",
     "corpus": "tsx corpus/src/verify.ts --engine",
     "dev:server": "tsx watch server/src/index.ts",

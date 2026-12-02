@@ -4,11 +4,21 @@
 // with a bot in seat 0. Also checks the plan holds steady (announced changes
 // per hand) and every route gets suggested.
 //   tsx tools/sim-coach.ts [games=200]
-// Exits non-zero when the coach plays clearly worse than the bot.
+// Exits non-zero when the coach plays clearly worse than the bot, or its wins
+// aren't worth more than the bot's (it plays for points, not only wins).
 import { GameEngine, chooseBotAction, type Action } from '@mahjong/engine';
-import { Coach, type RouteKey } from '../client/src/lib/course/strategy.ts';
+import { Coach, tuneCoach, type RouteKey } from '../client/src/lib/course/strategy.ts';
 
 const N = Number(process.argv[2] ?? 200);
+// TUNE='{"made":0.5,"outsFloor":0.8}' to try other settings
+if (process.env.TUNE) tuneCoach(JSON.parse(process.env.TUNE));
+// STEP='60,2': step back for value when the wall has 60+ tiles and the hand is 2+ from tenpai
+if (process.env.STEP) {
+  const [w, b] = process.env.STEP.split(',').map(Number);
+  tuneCoach({ stepBack: (wall, best) => (wall >= w! && best >= b! ? 1 : 0) });
+}
+const BOT_ONLY = !!process.env.BOT_ONLY;
+const COACH_ONLY = !!process.env.COACH_ONLY;
 const NAMES = ['You', 'Mika', 'Ken', 'Aya'];
 
 interface Stats {
@@ -16,12 +26,14 @@ interface Stats {
   wins: number;
   dealIns: number;
   points: number;
+  /** points taken by the hands seat 0 won */
+  winPoints: number;
   changes: number;
   routes: Map<RouteKey, number>;
   /** wins whose yaku included the route's own yaku */
   routeWins: Map<RouteKey, number>;
 }
-const fresh = (): Stats => ({ hands: 0, wins: 0, dealIns: 0, points: 0, changes: 0, routes: new Map(), routeWins: new Map() });
+const fresh = (): Stats => ({ hands: 0, wins: 0, dealIns: 0, points: 0, winPoints: 0, changes: 0, routes: new Map(), routeWins: new Map() });
 
 function play(seed: string, useCoach: boolean, s: Stats): void {
   const eng = GameEngine.newGame(seed, { length: 'tonpuusen' });
@@ -40,6 +52,7 @@ function play(seed: string, useCoach: boolean, s: Stats): void {
       const won = r.wins.find((w) => w.seat === 0);
       if (won) {
         s.wins++;
+        s.winPoints += r.deltas[0]!;
         if (lastRoute?.yaku && won.score.yaku.some((y) => y.name === lastRoute!.yaku)) {
           s.routeWins.set(lastRoute.key, (s.routeWins.get(lastRoute.key) ?? 0) + 1);
         }
@@ -73,12 +86,12 @@ const bot = fresh();
 const coached = fresh();
 const t0 = Date.now();
 for (let i = 0; i < N; i++) {
-  play(`coach-sim-${i}`, false, bot);
-  play(`coach-sim-${i}`, true, coached);
+  if (!COACH_ONLY) play(`coach-sim-${i}`, false, bot);
+  if (!BOT_ONLY) play(`coach-sim-${i}`, true, coached);
 }
 const pct = (n: number, d: number) => (d ? (100 * n) / d : 0);
 const row = (name: string, s: Stats) =>
-  `${name.padEnd(6)} hands ${String(s.hands).padStart(5)}  win ${pct(s.wins, s.hands).toFixed(1).padStart(5)}%  deal-in ${pct(s.dealIns, s.hands).toFixed(1).padStart(5)}%  avg ${Math.round(s.points / N).toString().padStart(6)}`;
+  `${name.padEnd(6)} hands ${String(s.hands).padStart(5)}  win ${pct(s.wins, s.hands).toFixed(1).padStart(5)}%  per win ${Math.round(s.winPoints / Math.max(1, s.wins)).toString().padStart(5)}  deal-in ${pct(s.dealIns, s.hands).toFixed(1).padStart(5)}%  avg/game ${Math.round(s.points / N).toString().padStart(6)}`;
 console.log(row('bot', bot));
 console.log(row('coach', coached));
 const perHand = coached.changes / coached.hands;
@@ -93,8 +106,11 @@ const winGap = pct(bot.wins, bot.hands) - pct(coached.wins, coached.hands);
 const dealGap = pct(coached.dealIns, coached.hands) - pct(bot.dealIns, bot.hands);
 const ptsGap = (bot.points - coached.points) / N;
 if (winGap > 3) fails.push(`win rate ${winGap.toFixed(1)} points below the bot`);
-if (dealGap > 3) fails.push(`deal-in rate ${dealGap.toFixed(1)} points above the bot`);
-if (ptsGap > 2000) fails.push(`${Math.round(ptsGap)} fewer points a game than the bot`);
+if (dealGap > 2) fails.push(`deal-in rate ${dealGap.toFixed(1)} points above the bot`);
+if (ptsGap > 1500) fails.push(`${Math.round(ptsGap)} fewer points a game than the bot`);
+// the coach plays for points: its wins must be worth more than the bot's
+const perWin = (s: Stats) => s.winPoints / Math.max(1, s.wins);
+if (perWin(coached) <= perWin(bot)) fails.push(`wins worth ${Math.round(perWin(coached))} a hand, not more than the bot's ${Math.round(perWin(bot))}`);
 if (perHand > 2) fails.push(`${perHand.toFixed(2)} plan changes per hand (want ≤ 2)`);
 // little three dragons and the full flush come up about once in thousands of
 // hands: their detection is covered by the unit tests instead

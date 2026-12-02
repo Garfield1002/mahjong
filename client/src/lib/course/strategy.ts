@@ -127,6 +127,7 @@ interface Facts {
   best: number;
   values: number[];
   dora: number;
+  doraKinds: number[];
   dealer: boolean;
 }
 
@@ -150,6 +151,7 @@ function facts(v: PlayerView): Facts | null {
     best: bestShanten(counts.slice(), me.melds.length),
     values: [...new Set([31, 32, 33, 27 + ((v.you - v.dealer + 4) % 4), v.roundWind])],
     dora,
+    doraKinds,
     dealer: v.dealer === v.you,
   };
 }
@@ -425,7 +427,7 @@ function postureFor(f: Facts, route: Route): Pick<Plan, 'posture' | 'label' | 'w
   }
   if (f.best === 1) {
     if (value === 'big') return out('careful', `${who}; you’re close with ${worth}: push, but skip scary tiles.`);
-    if (value === 'decent' && (wall >= 30 || f.dealer)) return out('careful', `${who}; you’re close with ${worth}${f.dealer ? ' as dealer' : ''}: push carefully.`);
+    if (value === 'decent' && (TUNE.foldMore ? f.dealer && wall >= 30 : wall >= 30 || f.dealer)) return out('careful', `${who}; you’re close with ${worth}${f.dealer ? ' as dealer' : ''}: push carefully.`);
     return out('fold', `${who}, and ${value === 'cheap' ? 'your hand is cheap' : 'few tiles are left'}: not worth the risk. Throw only safe tiles.`);
   }
   if (value === 'big' && wall >= 45) return out('careful', `${who}; you’re far from tenpai, but it’s ${worth} and early: careful.`);
@@ -437,24 +439,184 @@ function postureFor(f: Facts, route: Route): Pick<Plan, 'posture' | 'label' | 'w
 /** danger at or above this is a scary tile (the bot's scale: genbutsu 0, a live middle tile 10) */
 const SCARY = 5;
 
-/** the coach's discard, and whether keeping to the route would cost shape */
+// ---------------------------------------------------------------- value
+
+/** a non-dealer ron at 30 fu, by han (limits from 5) */
+const HAN_POINTS = [0, 1000, 2000, 3900, 7700, 8000, 12000, 12000, 16000, 16000, 16000, 24000, 24000, 32000];
+function pointsFor(han: number, dealer: boolean): number {
+  const h = Math.max(0, Math.min(13, han));
+  const lo = Math.floor(h);
+  const p = HAN_POINTS[lo]! + (HAN_POINTS[Math.min(13, lo + 1)]! - HAN_POINTS[lo]!) * (h - lo);
+  return p * (dealer ? 1.5 : 1);
+}
+
+/** one candidate discard, valued: how likely the hand wins after it, and what it's worth */
+interface Eval {
+  kind: number;
+  shanten: number;
+  /** live tiles that improve the hand after it */
+  outs: number;
+  han: number;
+  points: number;
+  win: number;
+  ev: number;
+}
+
+/** live tiles that would bring a 13-tile hand closer than `s` */
+function outsOf(f: Facts, counts: number[], s: number, unseen: number[]): number {
+  let n = 0;
+  for (let k = 0; k < 34; k++) {
+    if (!unseen[k] || counts[k]! >= 4) continue;
+    counts[k]!++;
+    if (shOf(counts, f.me.melds.length) < s) n += unseen[k]!;
+    counts[k]!--;
+  }
+  return n;
+}
+
+/**
+ * The chance the hand wins from here: `s` steps to tenpai and one to win,
+ * each draw finding one of `outs` among the unseen tiles (the last step can
+ * also ron off three players, unless furiten); someone else may end the hand
+ * first.
+ */
+function winChance(s: number, outs: number, unseen: number, wall: number, ron: boolean): number {
+  const draws = Math.max(0, Math.floor(wall / 4));
+  const need = s + 1;
+  const p = Math.min(0.5, outs / Math.max(1, unseen));
+  let at = new Array(need + 1).fill(0);
+  at[0] = 1;
+  let won = 0;
+  for (let t = 0; t < draws; t++) {
+    const next = new Array(need + 1).fill(0);
+    for (let i = 0; i < need; i++) {
+      const q = i === need - 1 ? Math.min(0.9, p * (ron ? 3 : 1)) : p;
+      next[i + 1] += at[i] * q;
+      next[i] += at[i] * (1 - q);
+    }
+    won += next[need];
+    next[need] = 0;
+    at = next.map((x) => x * 0.96);
+  }
+  return won;
+}
+
+/** what the hand is worth after throwing `k`: its best route, the dora it keeps, riichi if closed */
+function hanAfter(f: Facts, k: number, s: number): number {
+  const counts = f.counts.slice();
+  counts[k]!--;
+  const all = f.all.slice();
+  all.splice(all.indexOf(k), 1);
+  const hi = f.hand.indexOf(k);
+  const reds = f.me.hand!.filter((t) => t.kind === k);
+  const lostDora = (f.doraKinds.includes(k) ? 1 : 0) + (reds.length && reds.every((t) => t.red) ? 1 : 0);
+  const g: Facts = { ...f, hand: f.hand.filter((_, i) => i !== hi), counts, all, allCounts: countsOf(all), best: s, dora: f.dora - lostDora };
+  let route = 0;
+  for (const key of ORDER) {
+    const r = DETECT[key](g, false);
+    if (r) route = Math.max(route, withExtras(g, r).han - (g.open ? 0 : 1));
+  }
+  // a route two-thirds there isn't made yet
+  const made = route * TUNE.made;
+  if (g.open) return made > 0 ? made + g.dora : 0;
+  // closed: riichi, and a little for tsumo, ura and ippatsu
+  return made + 1.6 + g.dora;
+}
+
+const evals = new WeakMap<DiscardRating, Map<number, Eval>>();
+/** how far back from the fastest shape a bigger hand may step (tuned by the coach sim) */
+let STEP_BACK = (_f: Facts, _best: number) => 0;
+/** how much of a route two-thirds there counts as made; how close to the most outs a choice must stay */
+// chosen on the coach sim (2 000 East-only games a setting): most points a game, fewest deal-ins
+const TUNE = { made: 0.5, outsFloor: 0, risk: 1, scary: 5, foldMore: true };
+/** for the sim: try other settings */
+export function tuneCoach(o: { stepBack?: (wall: number, best: number) => number; made?: number; outsFloor?: number; risk?: number; scary?: number; foldMore?: boolean }): void {
+  if (o.stepBack) {
+    const fn = o.stepBack;
+    STEP_BACK = (f, best) => fn(f.v.wallRemaining, best);
+  }
+  if (o.made != null) TUNE.made = o.made;
+  if (o.outsFloor != null) TUNE.outsFloor = o.outsFloor;
+  if (o.risk != null) TUNE.risk = o.risk;
+  if (o.scary != null) TUNE.scary = o.scary;
+  if (o.foldMore != null) TUNE.foldMore = o.foldMore;
+}
+
+/** every discard worth weighing, valued (kept with the rating for the words) */
+function valueAll(f: Facts, p: Plan, r: DiscardRating): Map<number, Eval> {
+  const had = evals.get(r);
+  if (had) return had;
+  const out = new Map<number, Eval>();
+  const best = Math.min(...r.rated.map((x) => x.shanten));
+  // early on, a step back is worth weighing for a much bigger hand
+  const reach = best + STEP_BACK(f, best);
+  const unseen = r.unseen.reduce((a, b) => a + b, 0);
+  const riichiThreat = r.threats.filter((t) => t.weight >= 1);
+  for (const x of r.rated) {
+    if (x.shanten > reach) continue;
+    const counts = f.counts.slice();
+    counts[x.kind]!--;
+    const outs = outsOf(f, counts, x.shanten, r.unseen);
+    const han = hanAfter(f, x.kind, x.shanten);
+    const points = pointsFor(han, f.dealer);
+    const win = winChance(x.shanten, outs, unseen, f.v.wallRemaining, !x.furiten);
+    // dealing in: about 1% a danger point against each riichi, at around 6 000
+    const risk = riichiThreat.reduce((a, t) => a + t.weight * x.danger * 0.012, 0) * 6000 * TUNE.risk;
+    out.set(x.kind, { kind: x.kind, shanten: x.shanten, outs, han, points, win, ev: win * points - risk });
+  }
+  evals.set(r, out);
+  return out;
+}
+
+/** the fastest discard: closest to tenpai, then the most outs */
+function fastest(m: Map<number, Eval>): Eval {
+  return [...m.values()].sort((a, b) => a.shanten - b.shanten || b.outs - a.outs)[0]!;
+}
+
+/** "about twice", "about 3×" */
+function times(a: number, b: number): string {
+  const x = a / Math.max(1, b);
+  if (x < 1.75) return 'a good deal more';
+  if (x < 2.5) return 'about twice as much';
+  return `about ${Math.round(x)}× as much`;
+}
+
+/** the value choice: `x` keeps a much bigger hand than the faster `y` */
+function bigger(r: DiscardRating, x: number, y: number): [Eval, Eval] | null {
+  const m = evals.get(r);
+  const ex = m?.get(x);
+  const ey = m?.get(y);
+  return ex && ey && ex.points > ey.points * 1.3 && ey.outs >= ex.outs ? [ex, ey] : null;
+}
+
+/** the coach's discard (the most points it can expect), and whether the route would rather keep it */
 function pickFor(f: Facts, p: Plan, r: DiscardRating): { x: RatedDiscard; costs: boolean } {
   if (p.posture === 'fold') return { x: [...r.rated].sort((a, b) => a.danger - b.danger)[0]!, costs: false };
-  const best = Math.min(...r.rated.map((x) => x.shanten));
-  let cands = r.rated.filter((x) => x.shanten === best);
-  // the bot sorted for safety when it folds; the coach is pushing: most outs first
-  if (r.fold) cands = [...cands].sort((a, b) => b.ukeire - a.ukeire);
-  const live = cands.filter((x) => !x.furiten);
-  if (live.length) cands = live;
+  const m = valueAll(f, p, r);
+  let cands = r.rated.filter((x) => m.has(x.kind));
+  if (TUNE.outsFloor > 0) {
+    const most = Math.max(...cands.filter((x) => x.shanten === Math.min(...cands.map((c) => c.shanten))).map((x) => m.get(x.kind)!.outs));
+    const keep = cands.filter((x) => m.get(x.kind)!.outs >= most * TUNE.outsFloor);
+    if (keep.length) cands = keep;
+  }
   if (p.posture === 'careful') {
-    const calm = cands.filter((x) => x.danger < SCARY);
+    const calm = cands.filter((x) => x.danger < TUNE.scary);
     if (calm.length) cands = calm;
   }
-  const off = cands.filter((x) => offRoute(p.route, f, x.kind));
-  if (off.length) return { x: off[0]!, costs: false };
-  const neutral = cands.filter((x) => !onRoute(p.route, f, x.kind));
-  if (neutral.length) return { x: neutral[0]!, costs: false };
-  return { x: cands[0]!, costs: true };
+  // the most expected points; among near-equal ones the route leads (off-route
+  // tiles first), and near-ties beyond that go the way the bot would
+  const ev = (x: RatedDiscard) => m.get(x.kind)!.ev;
+  const top = Math.max(...cands.map(ev));
+  const near = (x: RatedDiscard, by: number) => ev(x) >= top - Math.abs(top) * by;
+  const close = cands.filter((x) => near(x, 0.05));
+  const x =
+    close.find((c) => offRoute(p.route, f, c.kind)) ??
+    close.find((c) => !onRoute(p.route, f, c.kind)) ??
+    cands.find((c) => near(c, 0.02))!;
+  if (!onRoute(p.route, f, x.kind)) return { x, costs: false };
+  // the best tile is one the route keeps: follow the route if that costs little, else drop it
+  const keep = cands.filter((c) => !onRoute(p.route, f, c.kind) && near(c, 0.1));
+  return keep.length ? { x: keep[0]!, costs: false } : { x, costs: true };
 }
 
 function safeShort(v: PlayerView, r: DiscardRating, k: number): string {
@@ -503,6 +665,10 @@ function pickShort(f: Facts, p: Plan, r: DiscardRating, x: RatedDiscard, riichi:
   const k = x.kind;
   if (p.posture === 'fold') return safeShort(f.v, r, k);
   if (x.shanten === 0) return `tenpai on ${x.waits.map(short).join(' · ')}.${riichi ? ' Declare riichi.' : ''}`;
+  const m = evals.get(r);
+  const fast = m && fastest(m);
+  const big = fast && fast.kind !== k ? bigger(r, k, fast.kind) : null;
+  if (big) return `slower than the ${short(fast!.kind)}, but it keeps a hand worth ${times(big[0].points, big[1].points)}.`;
   if (offRoute(p.route, f, k)) return OFF_WHY[p.route.key]!;
   if (p.posture === 'careful' && r.threats.length) return `safe enough: ${safeShort(f.v, r, k)}`;
   if (r.unseen[k] === 0 && f.counts[k]! < 2) return 'every other copy is out: it can’t grow.';
@@ -517,6 +683,8 @@ function notShort(f: Facts, p: Plan, r: DiscardRating, x: RatedDiscard, y: Rated
   if (p.posture === 'fold' && y.danger > x.danger) return `risky: ${riskShort(f.v, r, k)}.`;
   if (y.shanten > x.shanten) return x.shanten === 0 ? 'it breaks your tenpai.' : 'it breaks a shape you need.';
   if (y.furiten && !x.furiten) return 'furiten: you already threw a tile it waits on.';
+  const big = bigger(r, x.kind, k);
+  if (big) return `faster, but cheaper: the ${short(x.kind)} keeps a hand worth ${times(big[0].points, big[1].points)}.`;
   if (onRoute(p.route, f, k) && !onRoute(p.route, f, x.kind)) return ON_WHY[p.route.key] ?? 'the plan keeps it.';
   if (p.posture === 'careful' && y.danger >= SCARY && x.danger < SCARY) return `scary: ${riskShort(f.v, r, k)}.`;
   if (Math.round(y.ukeire) < Math.round(x.ukeire)) return `fewer draws help after it than after the ${short(x.kind)}.`;
@@ -782,6 +950,8 @@ export class Coach {
     if (y.shanten > x.shanten) return bad(x.shanten === 0 ? `The ${t} broke your tenpai.` : `The ${t} was part of a shape you need; the ${short(x.kind)} wasn’t.`);
     if (y.furiten && !x.furiten) return bad('That leaves you furiten: you threw a tile you wait on. Only tsumo wins now.');
     if (p.posture === 'careful' && y.danger >= SCARY && x.danger < SCARY) return bad(`Careful means no scary tiles you don’t need: ${riskShort(before, r, y.kind)}.`);
+    const big = bigger(r, x.kind, y.kind);
+    if (big) return bad(`Faster, but cheaper: the ${short(x.kind)} kept a hand worth ${times(big[0].points, big[1].points)}.`);
     if (onRoute(p.route, f, y.kind) && !onRoute(p.route, f, x.kind)) return bad(`The ${t}: ${ON_WHY[p.route.key] ?? 'the plan keeps it.'} The ${short(x.kind)} could go instead.`);
     if (offRoute(p.route, f, x.kind) && !offRoute(p.route, f, y.kind)) return bad(`${p.route.title}: the ${short(x.kind)} goes before the ${t}.`);
     if (Math.round(y.ukeire) < Math.round(x.ukeire) * 0.7) return bad(`Slower: fewer draws help after the ${t} than after the ${short(x.kind)}.`);
