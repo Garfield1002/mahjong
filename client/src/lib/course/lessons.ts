@@ -606,10 +606,18 @@ export const LESSONS: Lesson[] = [
       },
       {
         kind: 'card',
+        title: 'Hands that stop early',
+        body: [
+          'Now and then a hand is called off before anyone wins — an abortive draw. Nobody pays, and the hand is dealt again.',
+          'It happens when a first hand holds nine different end tiles and honors (that player may press Abort), when all four players throw the same wind first, or when all four declare riichi.',
+        ],
+      },
+      {
+        kind: 'card',
         title: 'The end',
         body: [
-          'After the last hand, places decide a bonus: the winner gains, last place loses. The final card shows it all.',
-          'That’s the game. Next, a quick hands-on tour of this app’s own shortcuts — then a practice game, with the coach along.',
+          'After the last hand, places decide a bonus: the winner gains, last place loses. The final card sums it up in thousands, bonus included: a +49.3 is a big win, a −20 a rough game.',
+          'That’s the game. Next, a quick hands-on tour of this app’s own shortcuts — then a practice game, with the coach along. Playing with friends? Turn on Learning table in the lobby: everyone gets tile labels and a Hint.',
         ],
       },
     ],

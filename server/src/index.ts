@@ -46,8 +46,14 @@ const CLOCK_BASE_MS = Number(process.env.CLOCK_BASE_MS ?? 5000);
 const CLOCK_BANK_MS = Number(process.env.CLOCK_BANK_MS ?? 20_000);
 /** a table's clock: the host can pick "relaxed" (3x) for a teaching game, or "off" */
 const clockMul = (t: Table) => (t.clockPreset === 'relaxed' ? 3 : 1);
-const baseMs = (t: Table) => CLOCK_BASE_MS * clockMul(t);
-const bankMs = (t: Table) => CLOCK_BANK_MS * clockMul(t);
+// "off" shows no clock and never hurries anyone, but one idle seat must not
+// hold a table hostage: past OFF_CAP_MS on one decision the safe move is played
+// (and, as ever, three in a row hand the seat to the bot); a result screen
+// moves on after OFF_RESULT_MS
+const OFF_CAP_MS = Number(process.env.OFF_CAP_MS ?? 90_000);
+const OFF_RESULT_MS = Number(process.env.OFF_RESULT_MS ?? 120_000);
+const baseMs = (t: Table) => (t.clockPreset === 'off' ? OFF_CAP_MS : CLOCK_BASE_MS * clockMul(t));
+const bankMs = (t: Table) => (t.clockPreset === 'off' ? 0 : CLOCK_BANK_MS * clockMul(t));
 const AWAY_AFTER = Number(process.env.AWAY_AFTER ?? 3);
 const AWAY_DISCONNECT_MS = Number(process.env.AWAY_DISCONNECT_MS ?? 60_000);
 const clockTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -98,8 +104,7 @@ function scheduleHandAdvance(t: Table): void {
   // no timer: the result waits for everyone who's here (a table with nobody
   // present still moves on, as a bots' table does)
   const present = t.seats.some((s, i) => s && !s.isBot && s.connected && !t.away[i]);
-  if (t.clockPreset === 'off' && present) return;
-  const ms = t.hasConnectedHuman() ? RESULT_MS : HAND_END_MS;
+  const ms = t.clockPreset === 'off' && present ? OFF_RESULT_MS : t.hasConnectedHuman() ? RESULT_MS : HAND_END_MS;
   handEndTimers.set(t.id, setTimeout(() => doAdvance(t), ms));
 }
 
@@ -110,8 +115,6 @@ function scheduleClock(t: Table): void {
   clockTimers.delete(t.id);
   const now = Date.now();
   t.syncClock(now, baseMs(t));
-  // no timer: nobody is ever timed out (a dropped player still gets a bot, by the disconnect rule)
-  if (t.clockPreset === 'off') return;
   const next = t.nextDeadline(baseMs(t));
   if (next === null) return;
   clockTimers.set(t.id, setTimeout(() => onClock(t), Math.max(0, next - now) + 5));
@@ -656,6 +659,22 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       t.broadcastLobby();
       // in a game the seat is a bot's now: it plays on from here
       if (t.started && t.engine) afterChange(t);
+      return;
+    }
+
+    case 'coach': {
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
+      if (!t.isHost(ctx.token) || t.started) {
+        send(ws, { t: 'error', msg: 'only the host can set up a learning table, before start' });
+        return;
+      }
+      t.coach = msg.on;
+      // a learning table takes its time
+      if (msg.on && t.clockPreset === 'normal') t.clockPreset = 'relaxed';
+      store?.save(t);
+      t.broadcastLobby();
       return;
     }
 

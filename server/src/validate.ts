@@ -154,6 +154,8 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
     }
     case 'kick':
       return isInt(x.seat, 0, 3) ? ok({ t: 'kick', seat: x.seat }) : bad('bad seat');
+    case 'coach':
+      return typeof x.on === 'boolean' ? ok({ t: 'coach', on: x.on }) : bad('bad coach');
     case 'lock':
       return typeof x.on === 'boolean' ? ok({ t: 'lock', on: x.on }) : bad('bad lock');
     case 'clock':

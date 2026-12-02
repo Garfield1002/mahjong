@@ -15,6 +15,7 @@
   export let onKick: (seat: number) => void = () => {};
   export let onClock: (preset: ClockPreset) => void = () => {};
   export let onLock: (on: boolean) => void = () => {};
+  export let onCoach: (on: boolean) => void = () => {};
 
   let copied = false;
   function copy() {
@@ -86,6 +87,13 @@
             </div>
           </div>
           <div class="rrow">
+            <span class="rlabel">Learning table</span>
+            <div class="seg">
+              <button class="segbtn" class:on={!lobby?.coach} on:click={() => onCoach(false)}>Off</button>
+              <button class="segbtn" class:on={!!lobby?.coach} on:click={() => onCoach(true)}>On</button>
+            </div>
+          </div>
+          <div class="rrow">
             <span class="rlabel">Clock</span>
             <div class="seg">
               <button class="segbtn" class:on={(lobby?.clock ?? 'normal') === 'normal'} on:click={() => onClock('normal')}>Normal</button>
@@ -117,6 +125,7 @@
           {#if lobby?.clock === 'relaxed'}<span class="chip">relaxed clock</span>{/if}
           {#if lobby?.clock === 'off'}<span class="chip">no clock</span>{/if}
           {#if lobby?.locked}<span class="chip">locked</span>{/if}
+          {#if lobby?.coach}<span class="chip">learning table</span>{/if}
         </div>
       {/if}
     {/if}

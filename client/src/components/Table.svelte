@@ -37,6 +37,8 @@
   export let coach = false;
   /** …and its mahjong lessons: no premoves or auto chips */
   export let simple = false;
+  /** show furiten (the course hides it until its lesson) */
+  export let furitenMark = true;
   export let refusals = 0;
   /** send a react stamp (flick on the mat); null: no reacts (replays, demos) */
   export let onReact: ((r: number) => boolean) | null = null;
@@ -130,6 +132,15 @@
   }
 
 
+  /** why a hand was called off, for players who've never seen it happen */
+  const ABORT_WHY: Record<string, string> = {
+    'kyuushu kyuuhai': 'Nine different end tiles and honors in a first hand: the player called it off.',
+    'four winds': 'All four players threw the same wind first.',
+    'four riichi': 'All four players declared riichi.',
+    'four kans': 'Four kans made by different players.',
+    'triple ron': 'Three players won on the same tile.',
+  };
+
   $: you = view.you;
   $: right = (you + 1) % 4;
   $: top = (you + 2) % 4;
@@ -156,7 +167,7 @@
   $: myWaits = view.phase === 'playing' ? waitsOf(view) : null;
   $: furiTiles = ((): Set<number>[] => {
     const out = [0, 1, 2, 3].map(() => new Set<number>());
-    if (!myWaits?.furiten) return out;
+    if (!myWaits?.furiten || !furitenMark) return out;
     const ks = new Set(myWaits.waits.map((w) => w.kind));
     seatOf(view.you).discards.forEach((d, i) => ks.has(d.kind) && out[view.you]!.add(i));
     if (view.furitenBy) out[view.furitenBy.seat]!.add(view.furitenBy.index);
@@ -327,7 +338,7 @@
     </div>
   </div>
 
-  <HandBar {view} {onAct} {review} {coach} {simple} {refusals}>
+  <HandBar {view} {onAct} {review} {coach} {simple} {refusals} {furitenMark}>
     <svelte:fragment slot="controls"><slot name="controls" /></svelte:fragment>
   </HandBar>
 
@@ -498,6 +509,8 @@
               {:else}
                 <div class="tenpai">Nobody tenpai</div>
               {/if}
+            {:else if r.reason}
+              <div class="tenpai">{ABORT_WHY[r.reason] ?? r.reason}</div>
             {/if}
           {/if}
           <!-- every seat's change this hand -->

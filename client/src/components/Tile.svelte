@@ -55,7 +55,8 @@
 >
   <img {src} alt="" draggable="false" />
   {#if ($tileLabels || $courseLabels) && !back && labelOf(kind)}
-    <span class="lbl" aria-hidden="true" style="font-size:{Math.max(8, Math.round(size * 0.27))}px">{labelOf(kind)}</span>
+    <!-- 6 and 9 underlined: a tile upside down (an opposite pond) still reads right -->
+    <span class="lbl" class:u69={labelOf(kind) === '6' || labelOf(kind) === '9'} aria-hidden="true" style="font-size:{Math.max(8, Math.round(size * 0.27))}px">{labelOf(kind)}</span>
   {:else if ($tileLabels || $courseLabels) && !back && kind >= 31}
     <!-- dragons: a dot in their colour (white, green, red) -->
     <span class="lbl" aria-hidden="true" style="font-size:{Math.max(8, Math.round(size * 0.27))}px"><i class="dot d{kind - 31}"></i></span>
@@ -124,6 +125,11 @@
   }
   .dot.d2 {
     background: #c0392b;
+  }
+  .lbl.u69 {
+    text-decoration: underline;
+    text-decoration-thickness: 0.12em;
+    text-underline-offset: 0.08em;
   }
   .lbl {
     position: absolute;

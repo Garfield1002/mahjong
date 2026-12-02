@@ -3,8 +3,10 @@
  * not the one you picked. Built on the bot's own rating of each discard
  * (rateDiscards), so the words always match the move it suggests.
  */
-import { countsOf, isHonor, isSimple, rateDiscards, type DiscardRating, type PlayerView, type RatedDiscard } from '@mahjong/engine';
-import { NAMES } from './runner';
+import { chooseBotAction, countsOf, isHonor, isSimple, isYaochuu, rateDiscards, type DiscardRating, type PlayerView, type RatedDiscard } from '@mahjong/engine';
+
+/** seats by name, as the table shows them: "Ken", "Ken and Aya" */
+const list1 = (v: PlayerView, seats: number[]) => seats.map((s) => v.seats[s]?.name ?? '').join(' and ');
 
 const SUITS = ['characters', 'circles', 'bamboo'];
 const HONORS = ['East wind', 'South wind', 'West wind', 'North wind', 'white dragon', 'green dragon', 'red dragon'];
@@ -75,22 +77,22 @@ function safeWhy(v: PlayerView, r: DiscardRating, k: number): string {
   const seats = t.length ? t : r.threats.map((x) => x.seat);
   const theirs = (s: number) => new Set(v.seats[s]!.discards.map((d) => d.kind));
   if (seats.length && seats.every((s) => theirs(s).has(k))) {
-    return `${list1(seats)} already threw ${the(k)}, so ${seats.length > 1 ? 'they' : NAMES[seats[0]!]} can't win on it.`;
+    return `${list1(v, seats)} already threw ${the(k)}, so ${seats.length > 1 ? 'they' : v.seats[seats[0]!]?.name} can't win on it.`;
   }
   if (r.unseen[k] === 0) return `Every other ${tileName(k)} is in sight, so nobody can be waiting on it.`;
   if (isHonor(k) && r.unseen[k]! <= 1) return `Only one ${tileName(k)} is hidden: nobody is likely to be waiting on it.`;
   if (k < 27 && seats.length) {
     const sujis = [k - 3, k + 3].filter((x) => sameSuit(k, x) && seats.every((s) => theirs(s).has(x)));
-    if (sujis.length) return `${list1(seats)} threw the ${rank(sujis[0]!)}, so a two-sided wait can't be on this ${rank(k)}.`;
+    if (sujis.length) return `${list1(v, seats)} threw the ${rank(sujis[0]!)}, so a two-sided wait can't be on this ${rank(k)}.`;
   }
   return `${cap(the(k))} is the least risky tile you hold.`;
 }
-const list1 = (seats: number[]) => seats.map((s) => NAMES[s]).join(' and ');
+
 
 /** why a tile is risky */
 function riskWhy(v: PlayerView, r: DiscardRating, k: number): string {
   const seats = r.threats.filter((x) => x.weight >= 1).map((x) => x.seat);
-  const who = list1(seats.length ? seats : r.threats.map((x) => x.seat));
+  const who = list1(v, seats.length ? seats : r.threats.map((x) => x.seat));
   if (isHonor(k)) return `${r.unseen[k]} more ${tileName(k)}s are hidden, so ${who} could be waiting on one.`;
   if (!isSimple(k)) return `${who} hasn't thrown it, and it could finish their hand.`;
   return `${who} hasn't thrown it, and a middle tile fits the most waits.`;
@@ -103,7 +105,7 @@ function waitsText(r: DiscardRating, x: RatedDiscard): string {
 
 function threatIntro(v: PlayerView, r: DiscardRating): string {
   const riichi = r.threats.filter((t) => v.seats[t.seat]!.riichi || v.seats[t.seat]!.discards.some((d) => d.riichi)).map((t) => t.seat);
-  const what = riichi.length ? `${list1(riichi)} declared riichi` : `${list1(r.threats.map((t) => t.seat))} looks close to winning`;
+  const what = riichi.length ? `${list1(v, riichi)} declared riichi` : `${list1(v, r.threats.map((t) => t.seat))} looks close to winning`;
   return `${what}, and your hand is ${away(Math.min(...r.rated.map((y) => y.shanten)))}: too far to race. Play safe. `;
 }
 
@@ -165,4 +167,81 @@ export function explainDiscard(v: PlayerView, riichi: boolean, chosen?: number |
   const y = chosen == null ? undefined : r.rated.find((z) => z.kind === chosen);
   const text = y && y.kind !== x.kind ? whyNot(v, r, x, y) : whyPick(v, r, x, riichi);
   return { kind: x.kind, text };
+}
+
+// ---------------------------------------------------------------- the Hint
+
+const valueHonor = (v: PlayerView, k: number) => k >= 31 || k === 27 + ((v.you - v.dealer + 4) % 4) || k === v.roundWind;
+
+/** the yaku an open hand of yours already has: a triplet (or kan) of a value honor */
+function valueMeld(v: PlayerView): number | null {
+  const me = v.seats.find((s) => s.seat === v.you)!;
+  const m = me.melds.find((m) => m.type !== 'chi' && valueHonor(v, m.tiles[0]!));
+  return m ? m.tiles[0]! : null;
+}
+
+/** why the bot calls this tile — naming the yaku the open hand will have */
+function callWhy(v: PlayerView, type: 'pon' | 'chi' | 'daiminkan'): string {
+  const k = v.claim?.tile.kind ?? -1;
+  const press = type === 'daiminkan' ? 'Kan' : type === 'pon' ? 'Pon' : 'Chi';
+  if (type !== 'chi' && valueHonor(v, k)) return `Call it — press ${press}. Three ${tileName(k)}s are a yaku on their own, so your hand can win even once it's open.`;
+  const have = valueMeld(v);
+  if (have != null) return `Call it — press ${press}. Your three ${tileName(have)}s already give the hand a yaku, so calling costs nothing and brings you closer to tenpai.`;
+  return `Call it — press ${press}. Your hand is all middle tiles, so it keeps a yaku (tanyao) once open, and this call brings you closer to tenpai.`;
+}
+
+/** why the bot lets this tile go */
+function passWhy(v: PlayerView): string {
+  const me = v.seats.find((s) => s.seat === v.you)!;
+  const k = v.claim?.tile.kind;
+  if (me.riichi) return 'You’re in riichi: your hand is locked, so you can only win. Press Pass.';
+  const calls = v.legal.some((a) => a.type === 'pon' || a.type === 'chi');
+  const riichi = v.seats.filter((s) => s.seat !== v.you && s.riichi);
+  if (riichi.length && calls) {
+    return `${riichi.map((s) => s.name).join(' and ')} declared riichi: calling now uses up tiles you'd want for defence, and your hand isn't close enough to race. Press Pass.`;
+  }
+  if (calls) {
+    const closed = me.melds.every((m) => m.type === 'ankan');
+    const junk = (me.hand ?? []).some((t) => !isSimple(t.kind)) || (k != null && !isSimple(k));
+    if (junk && valueMeld(v) == null && !(k != null && valueHonor(v, k))) {
+      return `Calling opens your hand, and an open hand needs a yaku: this one would have none (it isn't all middle tiles, and the tile isn't a value honor). Press Pass${closed ? ' and keep riichi in reach' : ''}.`;
+    }
+    return `This call wouldn't bring you closer to tenpai — ${closed ? 'staying closed keeps riichi in reach' : 'keep your options open'}. Press Pass.`;
+  }
+  return 'Let it go: press Pass.';
+}
+
+/**
+ * What the bot would do in your place, and why (the practice game's Hint, and
+ * a coached table's). With `chosen` (a tile kind you picked out) on your
+ * discard, why not that one.
+ */
+export function hintFor(v: PlayerView, chosen?: number | null): { kind?: number; text: string } | null {
+  if (v.phase !== 'playing' || !v.legal.length) return null;
+  const a = chooseBotAction(v);
+  if (!a) return null;
+  switch (a.type) {
+    case 'discard':
+      return explainDiscard(v, !!a.riichi, chosen) ?? { text: 'Discard the lit tile.' };
+    case 'tsumo':
+      return { text: 'Your hand is complete: press Tsumo to win.' };
+    case 'ron':
+      return { text: 'That tile completes your hand: press Ron to win.' };
+    case 'pon':
+    case 'chi':
+    case 'daiminkan':
+      return { text: callWhy(v, a.type) };
+    case 'pass':
+      return { text: passWhy(v) };
+    case 'ankan':
+    case 'kakan':
+      return { text: 'Make the kan: your hand loses nothing, and a new dora indicator turns over.' };
+    case 'kyuushu': {
+      const me = v.seats.find((s) => s.seat === v.you)!;
+      const n = new Set((me.hand ?? []).filter((t) => isYaochuu(t.kind)).map((t) => t.kind)).size;
+      return { text: `Your first hand holds ${n} different end tiles and honors — too scattered to build. You may call the hand off: press Abort (九種九牌). It's an abortive draw: nobody pays, and the hand is dealt again.` };
+    }
+    default:
+      return null;
+  }
 }

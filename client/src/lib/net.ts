@@ -298,6 +298,11 @@ export function setClock(preset: ClockPreset): void {
   ws?.send(JSON.stringify({ t: 'clock', preset }));
 }
 
+/** host, before start: a learning table (tile labels and a Hint for everyone) */
+export function setCoach(on: boolean): void {
+  ws?.send(JSON.stringify({ t: 'coach', on }));
+}
+
 /** host, any time: lock (or open) the table to newcomers */
 export function setLock(on: boolean): void {
   ws?.send(JSON.stringify({ t: 'lock', on }));

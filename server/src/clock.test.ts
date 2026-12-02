@@ -10,6 +10,8 @@ process.env.CLOCK_BANK_MS = '90';
 process.env.AWAY_AFTER = '3';
 process.env.AWAY_DISCONNECT_MS = '200';
 process.env.RESULT_MS = '250';
+process.env.OFF_CAP_MS = '1500';
+process.env.OFF_RESULT_MS = '2500';
 process.env.BOT_MIN_MS = '5';
 process.env.BOT_JITTER_MS = '5';
 
@@ -195,16 +197,23 @@ describe('review: reconnects and the result screen', () => {
 });
 
 describe('no clock', () => {
-  it('never times a player out and shows no clocks', async () => {
+  it('never hurries a player and shows no clocks', async () => {
     const { c, t } = await idleTable('off');
     expect(t.clockPreset).toBe('off');
-    // many clock lengths pass: the idle human is neither played for nor sent away
+    // many normal clock lengths pass: the idle human is neither played for nor sent away
     await sleep(800);
     expect(t.timeouts[0]).toBe(0);
     expect(t.away[0]).toBe(false);
     expect(c.lastView()!.clocks).toEqual([]);
     c.ws.close();
   });
+
+  it('but one idle seat cannot hold the table: past the cap it is played, then the bot takes it', async () => {
+    const { c, t } = await idleTable('off');
+    await until(() => t.timeouts[0]! >= 1, 4000);
+    await until(() => t.away[0] === true, 12000);
+    c.ws.close();
+  }, 20000);
 
   it('the result waits past the usual time for Next', async () => {
     const { c, t } = await idleTable('off');
@@ -228,4 +237,25 @@ describe('no clock', () => {
     await until(() => t.engine!.getState().phase === 'playing');
     c.ws.close();
   });
+
+  it('a result nobody dismisses moves on after its cap', async () => {
+    const { c, t } = await idleTable('off');
+    // play to a hand end (the human plays the bot's choice), then never press Next
+    let sent = '';
+    await until(() => {
+      const v = c.lastView()?.view;
+      if (t.engine!.getState().phase !== 'playing') return true;
+      if (v?.legal?.length) {
+        const key = JSON.stringify(v.legal);
+        if (key !== sent) {
+          sent = key;
+          c.send({ t: 'action', action: chooseBotAction(v) });
+        }
+      }
+      return false;
+    }, 20000);
+    expect(t.engine!.getState().phase).toBe('hand_end');
+    await until(() => t.engine!.getState().phase !== 'hand_end', 5000); // OFF_RESULT_MS is 2500 here
+    c.ws.close();
+  }, 30000);
 });

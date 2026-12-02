@@ -56,6 +56,8 @@ export class Table {
   bannedIps = new Set<string>();
   /** the host locked the table: nobody new sits down (seats come back only by token) */
   locked = false;
+  /** a learning table: every player gets tile labels and a Hint */
+  coach = false;
   /** last time anything happened here (for evicting idle tables) */
   lastActive = Date.now();
   /** when each seat dropped its connection (for freeing lobby seats) */
@@ -531,6 +533,7 @@ export class Table {
       rules: this.rules,
       clock: this.clockPreset,
       ...(this.locked ? { locked: true } : {}),
+      ...(this.coach ? { coach: true } : {}),
       ...(this.session.games ? { session: { games: this.session.games, totals: [...this.session.totals] } } : {}),
     };
   }

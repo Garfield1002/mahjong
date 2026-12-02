@@ -24,6 +24,8 @@
   export let coach = false;
   /** the course's mahjong lessons: no premoves, no auto chips (a lesson's moves are its own) */
   export let simple = false;
+  /** show furiten (the course hides it until its lesson) */
+  export let furitenMark = true;
   /** the course refused a move: bumped so a call you pressed comes back */
   export let refusals = 0;
 
@@ -590,7 +592,7 @@
       {#each waits.waits as w}
         <span class="wt" class:dead={w.left === 0}><Tile kind={w.kind} size={18} /><b>{w.left}</b></span>
       {/each}
-      {#if waits.furiten}<span class="furiseal" title="furiten">振</span>{/if}
+      {#if waits.furiten && furitenMark}<span class="furiseal" title="furiten">振</span>{/if}
     </div>
   {/if}
 
@@ -625,7 +627,7 @@
     {/if}
     {#if kyuushu}
       <!-- nine different terminals/honors on the first draw: the hand may be abandoned -->
-      <button class="btn call kyu" on:click={() => kyuushu && onAct(kyuushu)}>九種九牌</button>
+      <button class="btn call kyu" on:click={() => kyuushu && onAct(kyuushu)}>Abort <small>九種九牌</small></button>
     {/if}
     {#if isMyTurn && canRiichi && !inRiichi}
       <button class="btn rii" class:armed={riichiArmed} on:click={() => (riichiArmed = !riichiArmed)}>
@@ -1125,6 +1127,10 @@
   .kyu {
     font-family: var(--serif);
     font-weight: 800;
+  }
+  .kyu small {
+    font-size: 0.7em;
+    opacity: 0.75;
   }
   /* the sound toggle: an icon, no dot */
   .achip.snd {

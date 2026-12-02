@@ -76,6 +76,26 @@ ok('a second tab takes the seat; the first says it plays elsewhere', (await host
 await host.waitForTimeout(3000);
 ok('and stays put (no tug of war)', (await tab2.locator('.board').count()) === 1 && (await host.locator('h1').innerText().catch(() => '')) === 'Playing elsewhere');
 
+// a learning table: labels on every tile, and a Hint that says why
+{
+  const { p } = await open('Learner');
+  await p.goto(base + '/', { waitUntil: 'networkidle' });
+  await p.locator('button', { hasText: 'Join' }).click({ timeout: 1500 }).catch(() => {});
+  await p.waitForSelector('.addbot');
+  for (let i = 0; i < 3; i++) { await p.click('.addbot'); await p.waitForTimeout(80); }
+  await p.locator('.rrow', { hasText: 'Learning' }).locator('.segbtn', { hasText: 'On' }).click();
+  await p.waitForTimeout(150);
+  ok('a learning table takes the relaxed clock', table().clockPreset === 'relaxed' && table().coach);
+  await p.locator('button.big').click({ force: true });
+  await p.waitForSelector('.hand .slot');
+  ok('its tiles are labelled', (await p.locator('.hand .lbl').count()) > 0);
+  await p.waitForSelector('.handbar.myturn', { timeout: 20000 });
+  await p.locator('button.hint').click();
+  await p.waitForTimeout(200);
+  const why = await p.locator('.coach p').first().innerText().catch(() => '');
+  ok('Hint says why', why.length > 30, why);
+}
+
 ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 await browser.close();
 server.close();

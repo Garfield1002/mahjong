@@ -9,6 +9,7 @@
   import ReadCard from './ReadCard.svelte';
   import Coach from './Coach.svelte';
   import { LessonRun, spotOf, atTable as isTableBeat, type Lesson, type Ui } from '../../lib/course/runner';
+  import { LESSONS } from '../../lib/course/lessons';
   import { spotKind, groups, activeGroup, blockedDiscard } from '../../lib/groups';
   import { auto, queuedDiscard, premoveCanceled, autoPlayLocal, resetAutoPlay } from '../../lib/auto';
   import { handOrder, resetOrder } from '../../lib/hand';
@@ -22,6 +23,8 @@
   export let onClose: () => void;
 
   const PUPPET_MS = 650;
+  // furiten is shown once its lesson teaches it (and in the app tour, after the course)
+  const furitenMark = lesson.app || LESSONS.findIndex((l) => l.id === lesson.id) >= LESSONS.findIndex((l) => l.id === 'furiten');
 
   const firstTable = lesson.beats.findIndex(isTableBeat);
   /** the beat being shown when reading (before or after the table) */
@@ -208,7 +211,7 @@
 {#if reading}
   <ReadCard beat={reading} lesson={lesson.title} step={readIdx} steps={readable} onNext={nextCard} {onClose} />
 {:else if atTable && view}
-  <Table {view} onAct={act} onNext={leaveTable} onNewGame={leaveTable} coach simple={!lesson.app} {refusals} onReact={lesson.app ? onReact : null} />
+  <Table {view} onAct={act} onNext={leaveTable} onNewGame={leaveTable} coach simple={!lesson.app} {furitenMark} {refusals} onReact={lesson.app ? onReact : null} />
   {#if coachText}
     <Coach
       text={coachText}

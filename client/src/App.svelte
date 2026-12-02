@@ -5,10 +5,12 @@
   import CutIn from './components/CutIn.svelte';
   import Seal from './components/Seal.svelte';
   import Landscape from './components/Landscape.svelte';
+  import LiveCoach from './components/LiveCoach.svelte';
+  import { courseLabels } from './lib/ui';
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock } from './lib/net';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts, history } from './lib/net';
@@ -66,6 +68,8 @@
   const isLearn = params.has('learn');
   let CourseView: typeof import('./components/course/Course.svelte').default | null = null;
   if (isLearn) import('./components/course/Course.svelte').then((m) => (CourseView = m.default));
+  // a learning table labels every tile, as the course does
+  $: if (!isLearn) courseLabels.set(!!$lobby?.coach);
   const isDemo = params.has('demo') || isLearn;
   const demoKind = params.get('demo');
   let demoRules = demoLobby.rules;
@@ -208,8 +212,9 @@
   <svelte:component this={ReplayView} {tableId} startSeat={$view.you} onClose={() => (ReplayView = null)} />
 {:else if $view}
   <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} onKick={kick} onLock={setLock} />
+  {#if $lobby?.coach}<LiveCoach view={$view} />{/if}
 {:else}
-  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} />
+  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} onCoach={setCoach} />
 {/if}
 
 <!-- phones held sideways: the table needs portrait -->

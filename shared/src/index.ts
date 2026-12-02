@@ -23,6 +23,8 @@ export interface LobbyState {
   clock?: ClockPreset;
   /** the host locked the table: nobody new can sit down */
   locked?: boolean;
+  /** a learning table: tile labels and a Hint for everyone */
+  coach?: boolean;
   /** finished games at this table and each seat's running total */
   session?: { games: number; totals: number[] };
 }
@@ -75,6 +77,11 @@ export interface KickMsg {
   t: 'kick';
   seat: number;
 }
+/** host-only, before start: a learning table (tile labels, a Hint) */
+export interface CoachMsg {
+  t: 'coach';
+  on: boolean;
+}
 /** host-only, any time: lock or open the table to newcomers */
 export interface LockMsg {
   t: 'lock';
@@ -87,7 +94,7 @@ export interface ReactMsg {
   r: number;
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg | ReactMsg | LockMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg | ReactMsg | LockMsg | CoachMsg;
 
 // ---- server -> client ----
 
