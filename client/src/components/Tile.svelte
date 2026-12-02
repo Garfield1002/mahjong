@@ -25,7 +25,7 @@
   export let selected = false;
   export let rotate = 0; // degrees
   export let clickable = false;
-  /** a tile that keeps you furiten: a red sheen, like the dora foil */
+  /** a tile that keeps you furiten: a red wash and glow (unlike the dora foil) */
   export let furi = false;
 
   const dispatch = createEventDispatcher();
@@ -57,8 +57,7 @@
     <span class="foil" aria-hidden="true"><i></i></span>
     <span class="shine" aria-hidden="true"><i></i></span>
   {:else if furi && !back}
-    <span class="foil red" aria-hidden="true"><i></i></span>
-    <span class="shine" aria-hidden="true"><i></i></span>
+    <span class="foil red" aria-hidden="true"></span>
   {/if}
 </button>
 
@@ -168,28 +167,20 @@
     transform: translateX(-120%) rotate(25deg);
     animation: glint 4s var(--gd, 0s) ease-in-out infinite;
   }
-  /* furiten: the same foil in vermilion, breathing, so the tile that blocks
-     your ron reads at a glance */
+  /* furiten: unlike the dora's rainbow foil and glint, a flat vermilion wash
+     that breathes, and a red glow around the tile: a warning, not a prize */
   .tile.furi {
     position: relative;
+    filter: drop-shadow(0 0 2px #e8402a) drop-shadow(0 0 4px #e8402acc);
   }
   .foil.red {
-    opacity: 0.6;
-    animation: furibreath 1.6s ease-in-out infinite alternate;
-  }
-  .foil.red i {
-    background: repeating-linear-gradient(
-      115deg,
-      #ff8a73 0px,
-      #e8402a 10px,
-      #ffb3a1 20px,
-      #d62f1f 30px,
-      #ff8a73 40px
-    );
+    background: #e8402a;
+    opacity: 0.5;
+    animation: furibreath 1.4s ease-in-out infinite alternate;
   }
   @keyframes furibreath {
-    from { opacity: 0.45; }
-    to { opacity: 0.75; }
+    from { opacity: 0.3; }
+    to { opacity: 0.62; }
   }
   @keyframes foil {
     from { transform: translate(-12%, -12%); }
