@@ -991,3 +991,59 @@ export class Coach {
     return null;
   }
 }
+
+// ---------------------------------------------------------------- groups
+
+/**
+ * The hand read as sets: complete sets first, then one pair for the head, then
+ * partial sets (pairs, runs missing a tile), as many as the hand has room for
+ * (`blocks`: 4 less your melds). Two-sided partials beat edge and middle waits.
+ * Loners are left out. With `pairs`, only pairs (seven pairs).
+ */
+export function shapeGroups(kinds: number[], blocks: number, pairs = false): number[][] {
+  const c = countsOf(kinds);
+  if (pairs) {
+    const out: number[][] = [];
+    for (let k = 0; k < 34; k++) if (c[k]! >= 2) out.push([k, k]);
+    return out.slice(0, 7);
+  }
+  let best = { score: -Infinity, parts: [] as number[][] };
+  const parts: number[][] = [];
+  const go = (k: number, sets: number, partials: number, head: boolean, quality: number) => {
+    while (k < 34 && !c[k]) k++;
+    if (k === 34) {
+      const room = Math.max(0, blocks - sets);
+      const score = (2 * sets + Math.min(partials, room) + (head ? 1 : 0)) * 100 + quality - 5 * Math.max(0, partials - room);
+      if (score > best.score) best = { score, parts: parts.map((p) => [...p]) };
+      return;
+    }
+    // what's left can add at most 2 per three tiles, and a head: prune hopeless branches
+    let rest = 0;
+    for (let x = k; x < 34; x++) rest += c[x]!;
+    const now = 2 * sets + Math.min(partials, Math.max(0, blocks - sets)) + (head ? 1 : 0);
+    if ((now + Math.ceil(rest / 1.5) + 1) * 100 + quality + 3 * rest + 5 < best.score) return;
+    const take = (ks: number[], s: number, p: number, h: boolean, q: number) => {
+      for (const x of ks) c[x]!--;
+      parts.push(ks);
+      go(k, s, p, h, q);
+      parts.pop();
+      for (const x of ks) c[x]!++;
+    };
+    const r = k % 9;
+    const suit = k < 27;
+    if (c[k]! >= 3) take([k, k, k], sets + 1, partials, head, quality + 3);
+    if (suit && r <= 6 && c[k + 1] && c[k + 2]) take([k, k + 1, k + 2], sets + 1, partials, head, quality + 3);
+    if (c[k]! >= 2) {
+      if (!head) take([k, k], sets, partials, true, quality + 2);
+      take([k, k], sets, partials + 1, head, quality + 1);
+    }
+    if (suit && r <= 7 && c[k + 1]) take([k, k + 1], sets, partials + 1, head, quality + (r === 0 || r === 7 ? 0 : 2));
+    if (suit && r <= 6 && c[k + 2]) take([k, k + 2], sets, partials + 1, head, quality);
+    // or leave one k loose
+    c[k]!--;
+    go(k, sets, partials, head, quality);
+    c[k]!++;
+  };
+  go(0, 0, 0, false, 0);
+  return best.parts;
+}

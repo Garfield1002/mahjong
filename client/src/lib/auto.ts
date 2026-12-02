@@ -9,7 +9,7 @@
 import { writable, get } from 'svelte/store';
 import { view, sendAction } from './net';
 import type { Action, PlayerView } from '@mahjong/shared';
-import { armedClaim, groupOfTile, syncGroups, groups, activeGroup, drawImpact, type Impact } from './groups';
+import { armedClaim, keeps, syncGroups, groups, activeGroup, drawImpact, type Impact } from './groups';
 
 export interface AutoSettings {
   win: boolean; // auto-declare tsumo/ron when available
@@ -134,7 +134,7 @@ function react(v: PlayerView, send: (a: Action) => void = sendAction): void {
     }
     if (canceled.length) premoveCanceled.set({ drawn: dr!.kind, items: canceled });
     // play the first queued tile that's still playable; the rest stay queued
-    const next = q.find((id) => !groupOfTile(id) && v.legal.some((x) => x.type === 'discard' && (x as any).tileId === id));
+    const next = q.find((id) => !keeps(id) && v.legal.some((x) => x.type === 'discard' && (x as any).tileId === id));
     if (next != null) {
       lastKey = key;
       queuedDiscard.set(q.filter((id) => id !== next));
@@ -151,7 +151,7 @@ function react(v: PlayerView, send: (a: Action) => void = sendAction): void {
     if (a.tsumogiri) {
       const self = v.seats.find((s) => s.seat === v.you);
       // a drawn tile that slid into a group is being kept: never auto-discard it
-      if (self?.drawnId != null && !groupOfTile(self.drawnId)) {
+      if (self?.drawnId != null && !keeps(self.drawnId)) {
         lastKey = key;
         send({ type: 'discard', seat: v.you, tileId: self.drawnId });
       }

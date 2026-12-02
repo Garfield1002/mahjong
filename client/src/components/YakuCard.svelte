@@ -8,7 +8,8 @@
 
   $: name = $yakuCard;
   $: card = name ? YAKU_CARDS[name] : undefined;
-  $: tiles = card?.hand ? parseHand(card.hand).tiles : [];
+  /** the example, set by set; the sets that don't make the yaku are greyed */
+  $: sets = (card?.hand ?? '').split(' ').filter(Boolean).map((part, i) => ({ tiles: parseHand(part).tiles, dim: !!card?.key && !card.key.includes(i) }));
   const close = () => yakuCard.set(null);
   function key(e: KeyboardEvent) {
     if (name && e.key === 'Escape') close(), e.preventDefault();
@@ -26,8 +27,10 @@
       {#if yakuEnglish(name)}<p class="en">{yakuEnglish(name)}</p>{/if}
       {#if card}
         <p class="how">{card.how}</p>
-        {#if tiles.length}
-          <div class="hand">{#each tiles as k, i (i)}<Tile kind={k} size={22} />{/each}</div>
+        {#if sets.length}
+          <div class="hand">
+            {#each sets as set, i (i)}<span class="set" class:dim={set.dim}>{#each set.tiles as k, j (j)}<Tile kind={k} size={22} plain />{/each}</span>{/each}
+          </div>
         {/if}
         <p class="han">{card.han}</p>
       {/if}
@@ -77,7 +80,16 @@
   .hand {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px;
+    gap: 2px 7px;
+  }
+  .set {
+    display: inline-flex;
+    gap: 1px;
+  }
+  /* sets that don't make the yaku: there, but quiet */
+  .set.dim {
+    opacity: 0.32;
+    filter: grayscale(1);
   }
   .han {
     margin: 10px 0 0;

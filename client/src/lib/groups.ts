@@ -21,6 +21,9 @@ export interface Group {
   tiles: number[];
   /** suggested call armed by the player: fires on a matching claim window */
   armed: boolean;
+  /** made by the tactics coach: a reading of the hand, not a promise to keep
+   *  it (its tiles can be thrown); edit it and it becomes yours */
+  coach?: boolean;
 }
 
 export const GROUP_COLORS = ['#3fd0c9', '#f0a33a', '#d46ee8', '#8fd14f', '#5b9cff', '#ff6b8a'];
@@ -319,6 +322,43 @@ export function groupOfTile(id: number): Group | undefined {
   return get(groups).find((g) => g.tiles.includes(id));
 }
 
+/** a group of yours holds this tile: it is kept (the coach's groups don't keep) */
+export function keeps(id: number): boolean {
+  return get(groups).some((g) => !g.coach && g.tiles.includes(id));
+}
+
+/**
+ * The coach's reading of the hand, as groups: `parts` are kinds, matched to
+ * the `free` tile ids (the tiles not in a group of yours). The coach's old
+ * groups go; yours stay.
+ */
+export function setCoachGroups(parts: number[][], free: TileView[]): void {
+  const mine = get(groups).filter((g) => !g.coach);
+  const left = [...free];
+  const used = new Set(mine.map((g) => g.color));
+  const made: Group[] = [];
+  for (const part of parts) {
+    const ids: number[] = [];
+    for (const k of part) {
+      const i = left.findIndex((t) => t.kind === k);
+      if (i < 0) break;
+      ids.push(left[i]!.id);
+      left.splice(i, 1);
+    }
+    if (ids.length !== part.length || ids.length < 2) continue;
+    const color = GROUP_COLORS.find((c) => !used.has(c)) ?? GROUP_COLORS[nextId % GROUP_COLORS.length]!;
+    used.add(color);
+    made.push({ id: nextId++, color, tiles: ids, armed: false, coach: true });
+  }
+  const a = get(activeGroup);
+  if (a != null && !mine.some((g) => g.id === a)) activeGroup.set(null);
+  groups.set([...mine, ...made]);
+}
+
+export function clearCoachGroups(): void {
+  if (get(groups).some((g) => g.coach)) setCoachGroups([], []);
+}
+
 /**
  * Tap on a hand tile. With no group open, open the tile's group (or start a new
  * one around it). With a group open, toggle the tile in/out of it.
@@ -343,10 +383,10 @@ export function tapTile(id: number): void {
     .map((g) => {
       if (g.id === active) {
         const has = g.tiles.includes(id);
-        return { ...g, tiles: has ? g.tiles.filter((x) => x !== id) : [...g.tiles, id], armed: false };
+        return { ...g, tiles: has ? g.tiles.filter((x) => x !== id) : [...g.tiles, id], armed: false, coach: false };
       }
       // a tile lives in one group at most: pull it out of any other
-      return g.tiles.includes(id) ? { ...g, tiles: g.tiles.filter((x) => x !== id), armed: false } : g;
+      return g.tiles.includes(id) ? { ...g, tiles: g.tiles.filter((x) => x !== id), armed: false, coach: false } : g;
     })
     .filter((g) => g.tiles.length > 0);
   groups.set(next);

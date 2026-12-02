@@ -15,6 +15,10 @@ const HONORS = ['East wind', 'South wind', 'West wind', 'North wind', 'white dra
 export function tileName(k: number): string {
   return k >= 27 ? HONORS[k - 27]! : `${(k % 9) + 1} of ${SUITS[Math.floor(k / 9)]}`;
 }
+/** "4s of circles", "West winds" */
+export function tilesName(k: number): string {
+  return k >= 27 ? `${HONORS[k - 27]!}s` : `${(k % 9) + 1}s of ${SUITS[Math.floor(k / 9)]}`;
+}
 const the = (k: number) => `the ${tileName(k)}`;
 const rank = (k: number) => (k % 9) + 1;
 const suit = (k: number) => SUITS[Math.floor(k / 9)]!;
@@ -28,14 +32,14 @@ function list(ks: number[]): string {
 
 /** what the tile is doing in the hand, if anything: "part of your run 3-4-5 of circles" */
 export function roleOf(counts: number[], k: number): string | null {
-  if (counts[k]! >= 3) return `part of your three ${tileName(k)}s`;
+  if (counts[k]! >= 3) return `part of your three ${tilesName(k)}`;
   if (k < 27) {
     for (const lo of [k - 2, k - 1, k]) {
       if (lo < 0 || !sameSuit(k, lo) || !sameSuit(k, lo + 2)) continue;
       if (counts[lo]! && counts[lo + 1]! && counts[lo + 2]!) return `part of your run ${rank(lo)}-${rank(lo) + 1}-${rank(lo) + 2} of ${suit(k)}`;
     }
   }
-  if (counts[k] === 2) return `one of your pair of ${tileName(k)}s`;
+  if (counts[k] === 2) return `one of your pair of ${tilesName(k)}`;
   if (k < 27) {
     for (const d of [1, -1]) {
       const n = k + d;
@@ -88,7 +92,7 @@ function safeWhy(v: PlayerView, r: DiscardRating, k: number): string {
 function riskWhy(v: PlayerView, r: DiscardRating, k: number): string {
   const seats = r.threats.filter((x) => x.weight >= 1).map((x) => x.seat);
   const who = list1(v, seats.length ? seats : r.threats.map((x) => x.seat));
-  if (isHonor(k)) return `${r.unseen[k]} more ${tileName(k)}s are hidden, so ${who} could be waiting on one.`;
+  if (isHonor(k)) return `${r.unseen[k]} more ${tilesName(k)} are hidden, so ${who} could be waiting on one.`;
   if (!isSimple(k)) return `${who} hasn't thrown it, and it could finish their hand.`;
   return `${who} hasn't thrown it, and a middle tile fits the most waits.`;
 }
@@ -147,7 +151,7 @@ function whyNot(v: PlayerView, r: DiscardRating, x: RatedDiscard, y: RatedDiscar
   if (r.threats.length && y.danger > x.danger) return `They're about as useful, but ${the(k)} is riskier: ${riskWhy(v, r, k)} ${pick}`;
   if (r.dora.includes(k)) return `${cap(the(k))} is a dora: each one in your winning hand is worth an extra han. Keep it. ${pick}`;
   if (me.hand!.some((t) => t.kind === k && t.red)) return `That's a red five: it's worth an extra han if you win. Keep it. ${pick}`;
-  if (r.valueHonors.includes(k) && counts[k]! >= 2) return `Your pair of ${tileName(k)}s can become a yaku: one more makes a triplet worth a han. ${pick}`;
+  if (r.valueHonors.includes(k) && counts[k]! >= 2) return `Your pair of ${tilesName(k)} can become a yaku: one more makes a triplet worth a han. ${pick}`;
   return `It's close — ${the(k)} would do almost as well. ${cap(the(x.kind))} is just a little less useful to you.`;
 }
 
@@ -181,9 +185,9 @@ function valueMeld(v: PlayerView): number | null {
 function callWhy(v: PlayerView, type: 'pon' | 'chi' | 'daiminkan'): string {
   const k = v.claim?.tile.kind ?? -1;
   const press = type === 'daiminkan' ? 'Kan' : type === 'pon' ? 'Pon' : 'Chi';
-  if (type !== 'chi' && valueHonor(v, k)) return `Call it — press ${press}. Three ${tileName(k)}s are a yaku on their own, so your hand can win even once it's open.`;
+  if (type !== 'chi' && valueHonor(v, k)) return `Call it — press ${press}. Three ${tilesName(k)} are a yaku on their own, so your hand can win even once it's open.`;
   const have = valueMeld(v);
-  if (have != null) return `Call it — press ${press}. Your three ${tileName(have)}s already give the hand a yaku, so calling costs nothing and brings you closer to tenpai.`;
+  if (have != null) return `Call it — press ${press}. Your three ${tilesName(have)} already give the hand a yaku, so calling costs nothing and brings you closer to tenpai.`;
   return `Call it — press ${press}. Your hand is all middle tiles, so it keeps a yaku (tanyao) once open, and this call brings you closer to tenpai.`;
 }
 

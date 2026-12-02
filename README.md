@@ -71,10 +71,12 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
   change announced with its reason. **+ Tactics** adds the move in one line, led by
   the route and by points, not only speed: each discard is weighed on the chance to win
   times what the hand is then worth, so it keeps dora and yaku when that pays (why? for
-  the long reason; tap another tile for why not that one). After
+  the long reason; tap another tile for why not that one), and it groups your hand
+  into the sets and partial sets it reads (a reading, not a lock: edit one and it's
+  yours). After
   each move a ✗ when it went against the plan (✓ on the moments that matter), tallied
   on the result card. A route's yaku, and each yaku on the win card, opens a card
-  with an example hand. Tapping its 師 seal cycles: the seal alone, Strategy, Strategy + Tactics (H too), per
+  with an example hand, the sets that make the yaku lit and the rest greyed. Tapping its 師 seal cycles: the seal alone, Strategy, Strategy + Tactics (H too), per
   device.
 - On stream: the newest discard framed in vermilion, the player to act outlined, and a
   win played on the table (和了, winner, who dealt in) before its card.

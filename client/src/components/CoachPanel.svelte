@@ -8,16 +8,20 @@
    *     another tile to ask why not that one
    *  3. a plan change, the word on your last move (✗ / ✓), a new yaku, or a
    *     rule tip
+   * + Tactics also groups your hand: the sets and partial sets it reads in
+   * the tiles it would keep (coach groups don't lock tiles; edit one and it's
+   * yours).
    * The 師 seal cycles how much: the seal alone in the corner, Strategy,
    * Strategy + Tactics (H too). Until your first move in a hand, the plan's
    * sentence shows, so a new hand opens with the coach saying what it's for.
    */
   import { onDestroy } from 'svelte';
+  import { get } from 'svelte/store';
   import Tile from './Tile.svelte';
   import { coachMode, coachTally, cycleCoach, markYakuSeen, yakuCard, yakuSeen } from '../lib/ui';
-  import { spotKind } from '../lib/groups';
+  import { clearCoachGroups, groups, setCoachGroups, spotKind } from '../lib/groups';
   import { YAKU_CARDS } from '../lib/course/yakuCards';
-  import { Coach, type Move, type Plan, type Verdict } from '../lib/course/strategy';
+  import { Coach, shapeGroups, type Move, type Plan, type Verdict } from '../lib/course/strategy';
   import type { Action, PlayerView } from '@mahjong/engine';
 
   export let view: PlayerView;
@@ -62,6 +66,27 @@
   $: opening = movedIn !== handNow;
   $: decision = `${view.turn}|${view.sub}|${view.wallRemaining}|${view.legal.length}`;
   $: decision, (open = false);
+
+  // + Tactics groups the hand for you: the sets and partial sets in the tiles
+  // the coach would keep (your own groups stay as they are)
+  let groupedAt = '';
+  $: tactics = $coachMode === 'tactics';
+  $: if (!tactics) clearCoachGroups(), (groupedAt = '');
+  $: if (tactics && plan && yourMove) regroup(decision);
+  function regroup(at: string) {
+    if (at === groupedAt || !view.legal.some((a) => a.type === 'discard')) return;
+    groupedAt = at;
+    const throwKind = coach.move(view, null)?.kind;
+    const me = view.seats.find((s) => s.seat === view.you);
+    if (throwKind == null || !me?.hand) return;
+    const mine = new Set(get(groups).flatMap((g) => (g.coach ? [] : g.tiles)));
+    const free = me.hand.filter((t) => !mine.has(t.id));
+    // the tile to throw stays out of the groups (the drawn one, if it's that kind)
+    const out = free.find((t) => t.kind === throwKind && t.id === me.drawnId) ?? free.find((t) => t.kind === throwKind);
+    const keep = free.filter((t) => t !== out);
+    setCoachGroups(shapeGroups(keep.map((t) => t.kind), 4 - me.melds.length, plan?.route.key === 'chiitoi'), keep);
+  }
+  onDestroy(clearCoachGroups);
 
   /** call with each move you make, before it is sent */
   export function judgeAct(a: Action): void {

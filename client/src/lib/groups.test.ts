@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import {
   intentOf, isSet, hitChance, drawsLeft, liveInfo, arrange,
   groups, activeGroup, tapTile, closeGroup, syncGroups, armedClaim, toggleArmed,
-  worthOf, packRows, holdTile, liveAny, drawImpact,
+  worthOf, packRows, holdTile, liveAny, drawImpact, setCoachGroups, keeps,
 } from './groups';
 import type { PlayerView } from '@mahjong/engine';
 
@@ -259,5 +259,31 @@ describe('arrange / sync / armed', () => {
     tapTile(1); tapTile(2); closeGroup();
     toggleArmed(get(groups)[0]!.id);
     expect(armedClaim(v)).toEqual({ type: 'pon', seat: 0 });
+  });
+});
+
+describe('the coach’s groups', () => {
+  const tiles = [m(2), m(3), m(4), p(5), p(5), m(9)].map((kind, id) => ({ kind, red: false, id }));
+  beforeEach(() => {
+    groups.set([]);
+    activeGroup.set(null);
+  });
+  it('are a reading, not a lock: their tiles can still be thrown', () => {
+    setCoachGroups([[m(2), m(3), m(4)], [p(5), p(5)]], tiles);
+    expect(get(groups).map((g) => g.tiles)).toEqual([[0, 1, 2], [3, 4]]);
+    expect(keeps(0)).toBe(false);
+  });
+  it('yours stay when the coach regroups, and an edited one becomes yours', () => {
+    tapTile(5);
+    tapTile(0);
+    closeGroup();
+    setCoachGroups([[p(5), p(5)]], tiles.filter((t) => t.id !== 5 && t.id !== 0));
+    expect(keeps(0)).toBe(true);
+    const coachG = get(groups).find((g) => g.coach)!;
+    tapTile(coachG.tiles[0]!); // open it
+    tapTile(2); // and add a tile: now it's yours
+    expect(get(groups).find((g) => g.id === coachG.id)?.coach).toBe(false);
+    setCoachGroups([], []);
+    expect(get(groups).length).toBe(2);
   });
 });

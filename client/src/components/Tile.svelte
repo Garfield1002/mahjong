@@ -28,6 +28,8 @@
   export let clickable = false;
   /** a tile that keeps you furiten: a red wash and glow (unlike the dora foil) */
   export let furi = false;
+  /** an example (a yaku card): not a tile in this game, so no dora foil */
+  export let plain = false;
 
   const dispatch = createEventDispatcher();
   $: f = face(kind);
@@ -36,7 +38,7 @@
   // easter egg: red fives and the current dora catch the light
   // each holo tile glints on its own beat, not in lockstep
   const glintDelay = new URLSearchParams(location.search).has('glint0') ? '0' : (Math.random() * 4).toFixed(2);
-  $: holo = !back && !furi && ((red && kind < 27 && kind % 9 === 4) || $doraKinds.has(kind));
+  $: holo = !back && !furi && !plain && ((red && kind < 27 && kind % 9 === 4) || $doraKinds.has(kind));
 </script>
 
 <button

@@ -37,3 +37,13 @@ describe('yaku cards', () => {
     expect(Object.keys(YAKU_CARDS).filter((n) => !YAKU_EN[n])).toEqual([]);
   });
 });
+
+describe('yaku card highlights', () => {
+  it('each key points at a set the example hand has', () => {
+    for (const [name, c] of Object.entries(YAKU_CARDS)) {
+      if (!c.key) continue;
+      const n = (c.hand ?? '').split(' ').filter(Boolean).length;
+      for (const i of c.key) expect(i, name).toBeLessThan(n);
+    }
+  });
+});

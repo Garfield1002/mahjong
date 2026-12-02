@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseHand, type PlayerView, type Action } from '@mahjong/engine';
-import { Coach } from './strategy';
+import { Coach, shapeGroups } from './strategy';
 
 /** your turn with this 14-tile hand; `riichi`: Ken (seat 2) has declared, with these discards */
 function turn(hand: string, opts: { theirs?: string; riichi?: boolean; dora?: string; wall?: number; mine?: string; dealer?: number } = {}): PlayerView {
@@ -184,5 +184,23 @@ describe('the reason knows what is out', () => {
     const m = new Coach().move(v);
     expect(m?.kind).toBe(k('1z'));
     expect(m?.why).toMatch(/one is already out/);
+  });
+});
+
+describe('the coach groups the hand', () => {
+  const parts = (hand: string, blocks = 4) => shapeGroups(parseHand(hand).tiles, blocks).map((p) => p.length);
+  it('reads sets, a head and two-sided partials, and leaves loners out', () => {
+    const g = shapeGroups(parseHand('234m 567p 55s 67s 9m 1z 3p').tiles, 4);
+    expect(g).toEqual(expect.arrayContaining([parseHand('234m').tiles, parseHand('567p').tiles, parseHand('55s').tiles, parseHand('67s').tiles]));
+    expect(g.flat()).not.toContain(k('1z'));
+  });
+  it('is quick on a one-suit hand', () => {
+    const t = performance.now();
+    parts('1112345678999p');
+    parts('1223344556678s');
+    expect(performance.now() - t).toBeLessThan(200);
+  });
+  it('seven pairs: pairs only', () => {
+    expect(shapeGroups(parseHand('11m 33m 55p 7p 99s 22z 6z').tiles, 4, true).length).toBe(5);
   });
 });

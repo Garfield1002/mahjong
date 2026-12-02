@@ -44,6 +44,8 @@
   // leaves the drawn slot and slides into it ----
   $: groupOf = new Map<number, Group>($groups.flatMap((g) => g.tiles.map((id) => [id, g] as [number, Group])));
   $: drawnLoose = !!drawn && !groupOf.has(drawn.id);
+  /** tiles in a group of yours: kept (the coach's groups are only a reading) */
+  $: kept = new Set($groups.flatMap((g) => (g.coach ? [] : g.tiles)));
   // the trash group: the premove queue, gathered at the end of the hand in play
   // order (leftmost goes first). Display only — unlike real groups it isn't
   // protected; these tiles are on their way out.
@@ -136,7 +138,7 @@
   /** discard without dragging (double-tap, keyboard); premove on others' turns */
   function quickDiscard(id: number) {
     if (!playing) return;
-    if (groupOf.has(id)) {
+    if (kept.has(id)) {
       refuse(id); // grouped tiles are kept
       return;
     }
@@ -347,7 +349,7 @@
     // Once the tile is clearly above the hand it's on its way to the mat whatever
     // the angle (a wide desktop hand makes edge tiles travel mostly sideways).
     const pulling = (dy < 0 && Math.abs(dy) >= Math.abs(dx)) || e.clientY < handTop - 8;
-    if (pulling && groupOf.has(dragId)) {
+    if (pulling && kept.has(dragId)) {
       // grouped tiles are kept: it stretches a little, then refuses to leave
       overMat = false;
       discardArmed.set(false);
@@ -369,7 +371,7 @@
     } else if (dragId != null) {
       const id = dragId;
       if (!dragMoved) tap(id);
-      else if (groupOf.has(id) && dy < -6) refuse(id);
+      else if (kept.has(id) && dy < -6) refuse(id);
       else if (overMat && isMyTurn) discardTile(id);
       else if (overMat && !simple) togglePremove(id);
     }

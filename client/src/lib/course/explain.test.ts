@@ -58,7 +58,7 @@ describe('explainDiscard', () => {
 describe('roleOf', () => {
   const c = (s: string) => parseHand(s).counts;
   it('reads triplets, runs, pairs and shapes', () => {
-    expect(roleOf(c('555p'), k('5p'))).toMatch(/three 5 of circles/);
+    expect(roleOf(c('555p'), k('5p'))).toMatch(/three 5s of circles/);
     expect(roleOf(c('345p'), k('4p'))).toMatch(/run 3-4-5/);
     expect(roleOf(c('77s'), k('7s'))).toMatch(/pair/);
     expect(roleOf(c('45m'), k('4m'))).toMatch(/4-5 of characters, which waits on a 3 or 6/);

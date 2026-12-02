@@ -93,6 +93,7 @@ ok('a new hand opens with the plan’s sentence', (await page.locator('.cp .reas
 await page.locator('.cp .head .k').click();
 await page.waitForTimeout(200);
 await shot('tactics');
+ok('+ Tactics groups the hand for you', (await page.locator('.hand .slot.g').count()) >= 2);
 const why = await page.locator('.cp .move .why').innerText();
 ok('+ Tactics: a short move and why', why.length > 5 && why.length < 80, why);
 const pick = page.locator('.cp .move .t .tile');
@@ -109,7 +110,7 @@ await shot('why-not');
 // throw the tile you tapped (the first one, already picked out): the coach may say it went against the plan
 await page.locator('.hand .slot .tile').first().click();
 await page.waitForTimeout(300);
-if (!(await page.locator('.area.you .slot').count())) await page.locator('.hand .slot .tile').first().click().catch(() => {});
+if (!(await page.locator('.area.you .slot').count())) await page.locator('.hand .slot .tile').first().dblclick().catch(() => {});
 await page.waitForTimeout(3500);
 ok('the bots play after you', (await page.locator('.area.right .slot').count()) >= 1);
 await shot('verdict');
