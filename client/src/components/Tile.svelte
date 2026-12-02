@@ -56,6 +56,9 @@
   <img {src} alt="" draggable="false" />
   {#if ($tileLabels || $courseLabels) && !back && labelOf(kind)}
     <span class="lbl" aria-hidden="true" style="font-size:{Math.max(8, Math.round(size * 0.27))}px">{labelOf(kind)}</span>
+  {:else if ($tileLabels || $courseLabels) && !back && kind >= 31}
+    <!-- dragons: a dot in their colour (white, green, red) -->
+    <span class="lbl" aria-hidden="true" style="font-size:{Math.max(8, Math.round(size * 0.27))}px"><i class="dot d{kind - 31}"></i></span>
   {/if}
   {#if holo}
     <span class="foil" aria-hidden="true"><i></i></span>
@@ -105,6 +108,23 @@
 
   /* tile labels: a small index in the top-left corner, ink on the tile's own
      ivory, above the foil */
+  .dot {
+    display: block;
+    width: 0.62em;
+    height: 0.62em;
+    margin: 0.19em 0.02em;
+    border-radius: 50%;
+  }
+  .dot.d0 {
+    background: #fff;
+    box-shadow: inset 0 0 0 1.5px #2b3a42;
+  }
+  .dot.d1 {
+    background: #1f8a4c;
+  }
+  .dot.d2 {
+    background: #c0392b;
+  }
   .lbl {
     position: absolute;
     z-index: 3;

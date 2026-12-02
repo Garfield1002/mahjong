@@ -33,7 +33,7 @@ export const toggleLabels = (): void => tileLabels.update((v) => !v);
 /** the course always labels its tiles (beginners are reading them), whatever the setting */
 export const courseLabels = writable(false);
 
-/** the corner label for a tile kind: '1'–'9', a wind letter, none for dragons */
+/** the corner label for a tile kind: '1'–'9', a wind letter, none for dragons (Tile gives them a coloured dot) */
 export function labelOf(kind: number): string {
   if (kind < 27) return String((kind % 9) + 1);
   return kind < 31 ? 'ESWN'[kind - 27]! : '';
