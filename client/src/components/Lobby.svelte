@@ -14,6 +14,7 @@
   export let onAddBot: () => void = () => {};
   export let onKick: (seat: number) => void = () => {};
   export let onClock: (preset: ClockPreset) => void = () => {};
+  export let onLock: (on: boolean) => void = () => {};
 
   let copied = false;
   function copy() {
@@ -93,6 +94,13 @@
             </div>
           </div>
           <div class="rrow">
+            <span class="rlabel">Table</span>
+            <div class="seg">
+              <button class="segbtn" class:on={!lobby?.locked} on:click={() => onLock(false)}>Open</button>
+              <button class="segbtn" class:on={!!lobby?.locked} on:click={() => onLock(true)}>Locked</button>
+            </div>
+          </div>
+          <div class="rrow">
             <span class="rlabel">Open tanyao</span>
             <div class="seg">
               <button class="segbtn" class:on={rules.kuitan} on:click={() => onRules({ kuitan: true })}>On</button>
@@ -108,6 +116,7 @@
           <span class="chip">start {rules.startPoints.toLocaleString()}</span>
           {#if lobby?.clock === 'relaxed'}<span class="chip">relaxed clock</span>{/if}
           {#if lobby?.clock === 'off'}<span class="chip">no clock</span>{/if}
+          {#if lobby?.locked}<span class="chip">locked</span>{/if}
         </div>
       {/if}
     {/if}
@@ -228,6 +237,8 @@
     gap: 8px;
   }
   .seats li {
+    min-width: 0;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -256,6 +267,12 @@
   }
   .nm {
     flex: 1;
+    /* any name stays on its row: long or wide ones end in … */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.3;
     font-family: var(--serif);
     font-weight: 800;
     font-size: 16px;
@@ -342,7 +359,7 @@
   .seg {
     display: flex;
     gap: 3px;
-    width: min(168px, 52vw);
+    width: min(204px, 58vw);
     background: var(--panel-2);
     border: 1px solid var(--line);
     border-radius: 10px;
@@ -350,13 +367,15 @@
   }
   .segbtn {
     flex: 1;
+    min-width: 0;
     border: 0;
     background: transparent;
     color: var(--muted);
-    padding: 6px 10px;
+    padding: 6px 4px;
     font-size: 13px;
     font-weight: 600;
     border-radius: 7px;
+    white-space: nowrap;
     transition: background 0.12s ease, color 0.12s ease;
   }
   .segbtn.on {

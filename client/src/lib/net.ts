@@ -146,7 +146,8 @@ export function connect(tableId: string, playerName: string): void {
   name = playerName;
   closed.set(null);
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  const sock = new WebSocket(`${proto}://${location.host}/ws`);
+  ws = sock;
   conn.set('connecting');
 
   ws.onopen = () => {
@@ -158,6 +159,7 @@ export function connect(tableId: string, playerName: string): void {
     ws!.send(JSON.stringify({ t: 'join', table, name, token, ...(seat >= 0 && seat <= 3 ? { seat } : {}) }));
   };
   ws.onclose = () => {
+    if (sock !== ws) return; // an old connection this tab already replaced
     conn.set('closed');
     if (get(closed)) return; // the server ended our place: don't knock again
     // reconnect with backoff (1.5s, 3s, 6s … capped at 15s); after a few
@@ -170,6 +172,9 @@ export function connect(tableId: string, playerName: string): void {
     }, delay);
   };
   ws.onmessage = (e) => {
+    // a superseded socket of ours (we reconnected): the server may tell it
+    // "elsewhere" — that's us, not another tab
+    if (sock !== ws) return;
     try {
       handle(JSON.parse(e.data) as ServerMsg);
     } catch (err) {
@@ -293,6 +298,12 @@ export function setClock(preset: ClockPreset): void {
   ws?.send(JSON.stringify({ t: 'clock', preset }));
 }
 
+/** host, any time: lock (or open) the table to newcomers */
+export function setLock(on: boolean): void {
+  ws?.send(JSON.stringify({ t: 'lock', on }));
+}
+
+/** host: remove a player (before the start the seat empties; in a game a bot takes it) */
 export function kick(seat: number): void {
   ws?.send(JSON.stringify({ t: 'kick', seat }));
 }

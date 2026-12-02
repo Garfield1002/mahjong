@@ -21,6 +21,8 @@ export interface LobbyState {
   rules: RuleConfig;
   /** turn clock preset */
   clock?: ClockPreset;
+  /** the host locked the table: nobody new can sit down */
+  locked?: boolean;
   /** finished games at this table and each seat's running total */
   session?: { games: number; totals: number[] };
 }
@@ -68,10 +70,15 @@ export interface ClockMsg {
 export interface RematchMsg {
   t: 'rematch';
 }
-/** host-only, before start: remove the player in a seat */
+/** host-only: remove the player in a seat (in a game, a bot takes it) */
 export interface KickMsg {
   t: 'kick';
   seat: number;
+}
+/** host-only, any time: lock or open the table to newcomers */
+export interface LockMsg {
+  t: 'lock';
+  on: boolean;
 }
 
 /** a react stamp sent to the table (an index into REACTS) */
@@ -80,7 +87,7 @@ export interface ReactMsg {
   r: number;
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg | ReactMsg;
+export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg | ReactMsg | LockMsg;
 
 // ---- server -> client ----
 
@@ -152,10 +159,13 @@ export interface PongMsg {
  * - update: the server is restarting for a deploy (the table is lost)
  * - kicked: the host removed this player
  * - full: the table has no free seat (or the game started without them)
+ * - seated: a player at this table already goes by that name
+ * - locked: the host locked the table
+ * - elsewhere: this seat is now played from another tab or device
  */
 export interface ClosedMsg {
   t: 'closed';
-  reason: 'update' | 'kicked' | 'full' | 'seated';
+  reason: 'update' | 'kicked' | 'full' | 'seated' | 'locked' | 'elsewhere';
 }
 
 /** another player's react (never echoed to the sender, who shows their own at once) */

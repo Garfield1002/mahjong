@@ -74,7 +74,8 @@
   function down(e: PointerEvent) {
     if (!onSend || start || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const el = e.target as Element;
-    if (el.closest('button, a, input') || !(el.closest('.board') || el.closest('.overlay'))) return;
+    // a control on the table (a button, the host's tappable name plates) keeps its click
+    if (el.closest('button, a, input, [role="button"]:not([aria-disabled="true"])') || !(el.closest('.board') || el.closest('.overlay'))) return;
     if (e.pointerType !== 'mouse' && (e.clientX < EDGE || e.clientX > innerWidth - EDGE)) return;
     start = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
     try {

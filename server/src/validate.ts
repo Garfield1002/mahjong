@@ -21,8 +21,19 @@ const isInt = (x: unknown, lo: number, hi: number): x is number =>
 /** a display name: a string, control characters stripped, trimmed, capped */
 export function cleanName(x: unknown): string {
   if (typeof x !== 'string') return '';
-  // eslint-disable-next-line no-control-regex
-  return x.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, LIMITS.name);
+  const clean =
+    x
+      // look-alike forms folded (full-width letters, ligatures, styled maths letters)
+      .normalize('NFKC')
+      // control and format characters: bidi overrides (a name that reads
+      // backwards), zero-width joiners and spaces (two names that look alike)
+      .replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, '')
+      // stacked combining marks (zalgo): at most two on a letter
+      .replace(/(\p{M}{2})\p{M}+/gu, '$1')
+      .replace(/\s+/gu, ' ')
+      .trim();
+  // by character, never splitting one in half
+  return [...clean].slice(0, LIMITS.name).join('').trim();
 }
 
 /** only the rules the lobby exposes, each within its allowed values */
@@ -143,6 +154,8 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
     }
     case 'kick':
       return isInt(x.seat, 0, 3) ? ok({ t: 'kick', seat: x.seat }) : bad('bad seat');
+    case 'lock':
+      return typeof x.on === 'boolean' ? ok({ t: 'lock', on: x.on }) : bad('bad lock');
     case 'clock':
       return x.preset === 'normal' || x.preset === 'relaxed' || x.preset === 'off' ? ok({ t: 'clock', preset: x.preset }) : bad('bad clock');
     case 'react':

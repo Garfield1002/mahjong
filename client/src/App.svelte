@@ -8,7 +8,7 @@
   import { showCutin } from './lib/fx';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact } from './lib/net';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts, history } from './lib/net';
@@ -186,10 +186,17 @@
         <p>The host removed you from this table.</p>
         <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
       {:else if $closed === 'seated'}
-        <!-- the same name is at this table on another device or tab -->
-        <h1 class="serif">Already seated</h1>
-        <p>{name} is playing at this table. If that was you on another device, the seat moves here once it has been gone for a moment.</p>
-        <button class="btn primary" on:click={rejoin}>Try again</button>
+        <h1 class="serif">Name taken</h1>
+        <p>Someone at this table already goes by {name}.</p>
+        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+      {:else if $closed === 'locked'}
+        <h1 class="serif">Table locked</h1>
+        <p>The host locked this table.</p>
+        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+      {:else if $closed === 'elsewhere'}
+        <h1 class="serif">Playing elsewhere</h1>
+        <p>Your seat is open in another tab or window.</p>
+        <button class="btn primary" on:click={rejoin}>Play here</button>
       {:else}
         <h1 class="serif">Table full</h1>
         <p>Every seat at this table is taken.</p>
@@ -200,9 +207,9 @@
 {:else if $view && ReplayView && $view.phase === 'game_end'}
   <svelte:component this={ReplayView} {tableId} startSeat={$view.you} onClose={() => (ReplayView = null)} />
 {:else if $view}
-  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} />
+  <Table view={$view} onAct={sendAction} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} onKick={kick} onLock={setLock} />
 {:else}
-  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} />
+  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} />
 {/if}
 
 <!-- phones held sideways: the table needs portrait -->

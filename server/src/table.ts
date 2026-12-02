@@ -24,6 +24,8 @@ export interface Seat {
   ws: WebSocket | null;
   connected: boolean;
   isBot?: boolean;
+  /** the client address, when a proxy vouches for it (Fly-Client-IP): kicks bar it too */
+  ip?: string;
 }
 
 export interface TableSnapshot {
@@ -36,8 +38,6 @@ export interface TableSnapshot {
   actionLog: Action[];
 }
 
-/** how long a dropped player's seat is kept from a same-name newcomer */
-const MOVE_GRACE_MS = Number(process.env.MOVE_GRACE_MS ?? 20_000);
 
 export class Table {
   readonly id: string;
@@ -52,6 +52,10 @@ export class Table {
   lastEvents: GameEvent[] = [];
   /** tokens the host removed: they can't rejoin this table */
   banned = new Set<string>();
+  /** and their addresses (a new browser has a new token; the address stays) */
+  bannedIps = new Set<string>();
+  /** the host locked the table: nobody new sits down (seats come back only by token) */
+  locked = false;
   /** last time anything happened here (for evicting idle tables) */
   lastActive = Date.now();
   /** when each seat dropped its connection (for freeing lobby seats) */
@@ -144,86 +148,85 @@ export class Table {
    * a server restart: given back when free. Returns the seat + token, or null
    * if there's no seat for them (or the host removed them: see isBanned).
    */
-  join(name: string, ws: WebSocket, token?: string, preferSeat?: number): { seat: number; token: string; took?: boolean; replaced?: string } | null {
+  join(name: string, ws: WebSocket, token?: string, preferSeat?: number, ip?: string): { seat: number; token: string; took?: boolean; replaced?: string } | null {
     this.lastActive = Date.now();
-    if (token && this.banned.has(token)) return null;
+    if (this.isBanned(token, ip)) return null;
     if (token) {
       const existing = this.seatOfToken(token);
       if (existing >= 0) {
         const seat = this.seats[existing]!;
         seat.ws = ws;
         seat.connected = true;
+        if (ip) seat.ip = ip;
         this.droppedAt[existing] = null;
-        if (name) seat.name = name;
+        if (name) seat.name = this.uniqueName(name, existing);
         return { seat: existing, token };
       }
     }
-    if (this.started) return this.takeOver(name, ws, token);
+    // a seat is never handed over by name: only its own browser (token) gets it back
+    if (this.locked || this.nameSeated(name)) return null;
+    if (this.started) return this.takeBotSeat(name, ws, token, ip);
     const free =
       preferSeat !== undefined && this.seats[preferSeat] === null ? preferSeat : this.seats.findIndex((s) => s === null);
     if (free < 0) return null;
     // keep the client's token if it has one, so a reconnect after a restart
     // recognises them (tokens are unguessable UUIDs, never shared)
     const newToken = token ?? randomUUID();
-    this.seats[free] = { token: newToken, name: name || `Player ${free + 1}`, ws, connected: true };
+    this.seats[free] = { token: newToken, name: this.uniqueName(name, free) || `Player ${free + 1}`, ws, connected: true, ...(ip ? { ip } : {}) };
     this.droppedAt[free] = null;
     if (!this.hostToken) this.hostToken = newToken;
     return { seat: free, token: newToken };
   }
 
-  /**
-   * A running game has room for a newcomer only in a seat no one is at:
-   * - a player's seat whose socket has been gone for a while (MOVE_GRACE_MS),
-   *   when the newcomer gives the same name: that player on another device;
-   * - else a bot's seat: a friend arriving late (or a player whose own seat was
-   *   moved away from them). A name already at the table gets a suffix there,
-   *   so no table shows two players with one name.
-   * A seat whose player only just dropped (a phone asleep, a tunnel) is never
-   * handed to someone else by name.
-   */
-  private takeOver(name: string, ws: WebSocket, token?: string): { seat: number; token: string; took: true; replaced: string } | null {
-    const same = (a: string) => a.trim().toLowerCase() === name.trim().toLowerCase();
-    const now = Date.now();
-    let seat = name
-      ? this.seats.findIndex((s, i) => !!s && !s.isBot && !s.connected && same(s.name) && now - (this.droppedAt[i] ?? now) >= MOVE_GRACE_MS)
-      : -1;
-    // that name still holds a seat (connected, or only just dropped): the same
-    // person on another device, most likely — wait for the seat, never take a second
-    if (seat < 0 && this.nameSeated(name)) return null;
-    let newName = name;
-    if (seat < 0) {
-      seat = this.seats.findIndex((s) => !!s?.isBot);
-      if (seat < 0) return null;
-      const taken = new Set(this.seats.flatMap((s, i) => (s && i !== seat ? [s.name.trim().toLowerCase()] : [])));
-      for (let n = 2; newName && taken.has(newName.trim().toLowerCase()); n++) newName = `${name.slice(0, 13)} ${n}`;
-    }
+  /** a running game: a friend arriving late takes a bot's seat (unless the table is locked) */
+  private takeBotSeat(name: string, ws: WebSocket, token?: string, ip?: string): { seat: number; token: string; took: true; replaced: string } | null {
+    const seat = this.seats.findIndex((s) => !!s?.isBot);
+    if (seat < 0) return null;
     const old = this.seats[seat]!;
     const newToken = token ?? randomUUID();
-    this.seats[seat] = { token: newToken, name: newName || old.name, ws, connected: true };
+    this.seats[seat] = { token: newToken, name: this.uniqueName(name, seat) || old.name, ws, connected: true, ...(ip ? { ip } : {}) };
     this.away[seat] = false;
     this.timeouts[seat] = 0;
     this.droppedAt[seat] = null;
-    if (this.hostToken === old.token) this.hostToken = newToken;
     return { seat, token: newToken, took: true, replaced: old.name };
   }
 
-  /** a human holds a seat under this name: connected, or dropped less than MOVE_GRACE_MS ago */
+  /** a name no one else at the table has (case and spacing aside): "Mia", else "Mia 2" */
+  private uniqueName(name: string, seat: number): string {
+    const taken = new Set(this.seats.flatMap((s, i) => (s && i !== seat ? [s.name.trim().toLowerCase()] : [])));
+    let out = name;
+    for (let n = 2; out && taken.has(out.trim().toLowerCase()); n++) out = `${name.slice(0, 13)} ${n}`;
+    return out;
+  }
+
+  /** a human at this table goes by this name (a newcomer can't take it: no impersonating a player) */
   nameSeated(name: string): boolean {
     const n = name.trim().toLowerCase();
-    const now = Date.now();
-    return !!n && this.seats.some((s, i) => !!s && !s.isBot && s.name.trim().toLowerCase() === n && (s.connected || now - (this.droppedAt[i] ?? now) < MOVE_GRACE_MS));
+    return !!n && this.seats.some((s) => !!s && !s.isBot && s.name.trim().toLowerCase() === n);
   }
 
-  isBanned(token?: string): boolean {
-    return !!token && this.banned.has(token);
+  isBanned(token?: string, ip?: string): boolean {
+    return (!!token && this.banned.has(token)) || (!!ip && this.bannedIps.has(ip));
   }
 
-  /** Host-only, before start: free a seat and bar its token. Returns the removed socket. */
+  /**
+   * Host-only: remove a player and bar them (their token, and their address
+   * where known). Before the start the seat empties; in a game a bot takes it.
+   * Returns the removed socket.
+   */
   kick(seat: number): WebSocket | null {
     const s = this.seats[seat];
-    if (!s || this.started) return null;
-    if (!s.isBot) this.banned.add(s.token);
-    this.seats[seat] = null;
+    if (!s) return null;
+    if (this.started && s.isBot) return null;
+    if (!s.isBot) {
+      this.banned.add(s.token);
+      if (s.ip) this.bannedIps.add(s.ip);
+    }
+    if (this.started) {
+      const n = this.seats.filter((x) => x?.isBot).length + 1;
+      this.seats[seat] = { token: randomUUID(), name: this.uniqueName(`Bot ${n}`, seat), ws: null, connected: true, isBot: true };
+      this.away[seat] = false;
+    } else this.seats[seat] = null;
     this.droppedAt[seat] = null;
     this.passHost();
     return s.ws;
@@ -527,6 +530,7 @@ export class Table {
       started: this.started,
       rules: this.rules,
       clock: this.clockPreset,
+      ...(this.locked ? { locked: true } : {}),
       ...(this.session.games ? { session: { games: this.session.games, totals: [...this.session.totals] } } : {}),
     };
   }

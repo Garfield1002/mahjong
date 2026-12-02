@@ -40,6 +40,9 @@
   export let refusals = 0;
   /** send a react stamp (flick on the mat); null: no reacts (replays, demos) */
   export let onReact: ((r: number) => boolean) | null = null;
+  /** an online table: the host may remove a player (a bot takes the seat) and lock the table */
+  export let onKick: ((seat: number) => void) | null = null;
+  export let onLock: ((on: boolean) => void) | null = null;
 
   $: z = (n: number) => Math.round(n * $uiScale);
 
@@ -50,6 +53,7 @@
     if ((e.target as HTMLElement)?.closest?.('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '?') return keyHelp.update((v) => !v), e.preventDefault();
     if ($keyHelp && e.key === 'Escape') return keyHelp.set(false), e.preventDefault();
+    if (hostMenu != null && e.key === 'Escape') return (hostMenu = null), e.preventDefault();
     if (e.shiftKey && e.key in REACT_KEYS && onReact && !review) return onReact(REACT_KEYS[e.key]!), e.preventDefault();
     if (view.phase === 'hand_end' && !review && (e.key === 'Enter' || e.key === ' ')) return onNext(), e.preventDefault();
   }
@@ -139,6 +143,13 @@
   $: seatLetter = (seat: number) => ROUND_KANJI[windKind(seat)] ?? '';
   $: isTurn = (seat: number) => view.phase === 'playing' && view.turn === seat;
   $: seatOf = (i: number) => view.seats[i]!; // seats is always length 4
+
+  // the host's menu on another player's plate
+  $: host = !!onKick && !review && $lobby?.host === view.you;
+  let hostMenu: number | null = null;
+  $: menuPlayer = hostMenu == null ? null : $lobby?.players.find((p) => p.seat === hostMenu) ?? null;
+  const openHostMenu = (seat: number) => host && (hostMenu = seat);
+  const plateKey = (seat: number) => (e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && openHostMenu(seat);
 
   // furiten: the discards that cause it get a red sheen — your own discards of a
   // tile you wait on, and the winning tile you let go by (in whichever pond)
@@ -253,7 +264,7 @@
       <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} furi={furiTiles[right]} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
 
       <div class="hub" class:compact={sticksInside} style="scale:{hubScale}" bind:offsetHeight={hubH}>
-        <div class="pseat t" class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
+        <div class="pseat t" class:hostable={host} role="button" aria-disabled={!host} tabindex={host ? 0 : -1} on:click={() => openHostMenu(top)} on:keydown={plateKey(top)} class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
           <span class="w" class:dealer={top === view.dealer}>{seatLetter(top)}</span>
           <span class="n">{seatOf(top).name}</span>
           <span class="s">{seatOf(top).score.toLocaleString()}</span>
@@ -261,7 +272,7 @@
         </div>
         <div class="hmid">
           <div class="plane">
-            <div class="pseat l" class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} class:away={$away.includes(left)}>
+            <div class="pseat l" class:hostable={host} role="button" aria-disabled={!host} tabindex={host ? 0 : -1} on:click={() => openHostMenu(left)} on:keydown={plateKey(left)} class:turn={isTurn(left)} class:riichi={seatOf(left).riichi} class:away={$away.includes(left)}>
               <span class="w" class:dealer={left === view.dealer}>{seatLetter(left)}</span>
               <span class="n">{seatOf(left).name}</span>
               <span class="s">{seatOf(left).score.toLocaleString()}</span>
@@ -279,7 +290,7 @@
             </div>
           </div>
           <div class="plane">
-            <div class="pseat r" class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} class:away={$away.includes(right)}>
+            <div class="pseat r" class:hostable={host} role="button" aria-disabled={!host} tabindex={host ? 0 : -1} on:click={() => openHostMenu(right)} on:keydown={plateKey(right)} class:turn={isTurn(right)} class:riichi={seatOf(right).riichi} class:away={$away.includes(right)}>
               <span class="w" class:dealer={right === view.dealer}>{seatLetter(right)}</span>
               <span class="n">{seatOf(right).name}</span>
               <span class="s">{seatOf(right).score.toLocaleString()}</span>
@@ -509,6 +520,18 @@
 
 <svelte:window bind:innerHeight={viewH} on:keydown={tableKey} />
 <KeyHelp />
+{#if host && menuPlayer && hostMenu != null}
+  <!-- the host's menu for one seat: hand it to a bot, lock the table -->
+  <div class="hmback" role="presentation" on:click={() => (hostMenu = null)}></div>
+  <div class="hostmenu paper" role="dialog" aria-label="host">
+    <b>{menuPlayer.name}</b>
+    {#if !menuPlayer.bot}
+      <button class="btn" on:click={() => { onKick?.(hostMenu ?? -1); hostMenu = null; }}>Give the seat to a bot</button>
+    {/if}
+    <button class="btn" on:click={() => { onLock?.(!$lobby?.locked); hostMenu = null; }}>{$lobby?.locked ? 'Open the table' : 'Lock the table'}</button>
+    <button class="btn ghost" on:click={() => (hostMenu = null)}>Close</button>
+  </div>
+{/if}
 
 <style>
   .wrap {
@@ -808,6 +831,41 @@
   }
   .pseat {
     position: relative;
+  }
+  .pseat.hostable {
+    cursor: pointer;
+  }
+  .pseat.hostable:hover .n {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .hmback {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+  }
+  .hostmenu {
+    position: fixed;
+    z-index: 61;
+    left: 50%;
+    top: 40%;
+    translate: -50% -50%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 220px;
+    max-width: 90vw;
+    padding: 16px;
+    border-radius: 12px;
+    box-shadow: 0 16px 40px #000a;
+  }
+  .hostmenu b {
+    font-family: var(--serif);
+    font-size: 18px;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* a riichi player's 1000-point stick, laid just under their name */
   .rstick {

@@ -297,7 +297,7 @@ function bound(ws: WebSocket): { ctx: Ctx; t: Table } | null {
 }
 
 /** close a socket that no longer holds a seat (and forget its binding) */
-function retire(ws: WebSocket | null | undefined, reason?: 'kicked'): void {
+function retire(ws: WebSocket | null | undefined, reason?: 'kicked' | 'elsewhere'): void {
   if (!ws) return;
   ctxOf.delete(ws);
   if (reason) send(ws, { t: 'closed', reason });
@@ -470,7 +470,12 @@ export function createGameServer() {
   return { server, wss, tables };
 }
 
-function onConnection(ws: WebSocket): void {
+/** the client's address, only where the proxy vouches for it (Fly sets Fly-Client-IP) */
+const ipOf = new WeakMap<WebSocket, string>();
+
+function onConnection(ws: WebSocket, req?: IncomingMessage): void {
+  const ip = req?.headers['fly-client-ip'];
+  if (typeof ip === 'string' && ip) ipOf.set(ws, ip);
   ws.on('message', (data) => {
     const parsed = parseClientMsg(data.toString());
     if (!parsed.ok) {
@@ -533,18 +538,20 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
         return;
       }
       const t = getOrCreateTable(msg.table);
-      if (t.isBanned(msg.token)) {
+      const ip = ipOf.get(ws);
+      if (t.isBanned(msg.token, ip)) {
         send(ws, { t: 'closed', reason: 'kicked' });
         return;
       }
       const previous = msg.token ? t.seats.find((x) => x?.token === msg.token)?.ws : null;
-      const res = t.join(msg.name, ws, msg.token, msg.seat);
-      // a reconnect replaces the seat's socket: the old one must not linger
-      if (res && previous && previous !== ws) retire(previous);
+      const res = t.join(msg.name, ws, msg.token, msg.seat, ip);
+      // a reconnect replaces the seat's socket: the old one (another tab, a
+      // stale connection) is told so, and stops knocking
+      if (res && previous && previous !== ws) retire(previous, 'elsewhere');
 
       if (!res) {
-        // the same name is playing here on another device: say so, not "full"
-        send(ws, { t: 'closed', reason: t.started && t.nameSeated(msg.name) ? 'seated' : 'full' });
+        const mine = !!msg.token && t.seats.some((x) => x?.token === msg.token);
+        send(ws, { t: 'closed', reason: mine ? 'full' : t.locked ? 'locked' : t.nameSeated(msg.name) ? 'seated' : 'full' });
         return;
       }
       ctxOf.set(ws, { tableId: t.id, seat: res.seat, token: res.token });
@@ -639,11 +646,28 @@ function handle(ws: WebSocket, msg: ClientMsg): void {
       const b = bound(ws);
       if (!b) return;
       const { ctx, t } = b;
-      if (!t.isHost(ctx.token) || t.started || msg.seat === ctx.seat) {
-        send(ws, { t: 'error', msg: 'only the host can remove a player, before start' });
+      if (!t.isHost(ctx.token) || msg.seat === ctx.seat) {
+        send(ws, { t: 'error', msg: 'only the host can remove a player' });
         return;
       }
-      retire(t.kick(msg.seat), 'kicked');
+      const gone = t.kick(msg.seat);
+      retire(gone, 'kicked');
+      store?.save(t);
+      t.broadcastLobby();
+      // in a game the seat is a bot's now: it plays on from here
+      if (t.started && t.engine) afterChange(t);
+      return;
+    }
+
+    case 'lock': {
+      const b = bound(ws);
+      if (!b) return;
+      const { ctx, t } = b;
+      if (!t.isHost(ctx.token)) {
+        send(ws, { t: 'error', msg: 'only the host can lock the table' });
+        return;
+      }
+      t.locked = msg.on;
       store?.save(t);
       t.broadcastLobby();
       return;

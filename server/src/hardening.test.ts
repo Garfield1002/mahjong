@@ -12,7 +12,7 @@ process.env.CLAIM_MS = '50';
 
 const { createGameServer, tables, sweepTables, rearm } = await import('./index.js');
 const { Table } = await import('./table.js');
-const { parseClientMsg, matchLegal } = await import('./validate.js');
+const { parseClientMsg, matchLegal, cleanName } = await import('./validate.js');
 
 const { server } = createGameServer();
 await new Promise<void>((r) => server.listen(0, () => r()));
@@ -21,8 +21,8 @@ afterAll(() => server.close());
 
 type Msg = { t: string; [k: string]: any };
 /** a test client that records every message */
-function client(opts: { autoPong?: boolean } = {}) {
-  const ws = new WebSocket(URL, { autoPong: opts.autoPong ?? true });
+function client(opts: { autoPong?: boolean; ip?: string } = {}) {
+  const ws = new WebSocket(URL, { autoPong: opts.autoPong ?? true, ...(opts.ip ? { headers: { 'fly-client-ip': opts.ip } } : {}) });
   const msgs: Msg[] = [];
   ws.on('message', (d) => msgs.push(JSON.parse(d.toString())));
   const open = new Promise<void>((r) => ws.once('open', () => r()));
@@ -189,6 +189,55 @@ describe('seats', () => {
     again.ws.close();
   });
 
+  it('a kicked player can\'t walk back in from a fresh browser on the same address', async () => {
+    const tid = id();
+    const host = client();
+    const guest = client({ ip: '9.9.9.9' });
+    await Promise.all([host.open, guest.open]);
+    host.send({ t: 'join', table: tid, name: 'Host' });
+    await host.next('joined');
+    guest.send({ t: 'join', table: tid, name: 'Guest' });
+    const g = await guest.next('joined');
+    host.send({ t: 'kick', seat: g.seat });
+    expect((await guest.next('closed')).reason).toBe('kicked');
+    const fresh = client({ ip: '9.9.9.9' }); // private window: no token
+    await fresh.open;
+    fresh.send({ t: 'join', table: tid, name: 'Guest again' });
+    expect((await fresh.next('closed')).reason).toBe('kicked');
+    host.ws.close();
+    fresh.ws.close();
+  });
+
+  it('the host locks the table: a newcomer is told so', async () => {
+    const tid = id();
+    const host = client();
+    await host.open;
+    host.send({ t: 'join', table: tid, name: 'Host' });
+    await host.next('joined');
+    host.send({ t: 'lock', on: true });
+    await new Promise((r) => setTimeout(r, 50));
+    const late = client();
+    await late.open;
+    late.send({ t: 'join', table: tid, name: 'Raider' });
+    expect((await late.next('closed')).reason).toBe('locked');
+    host.ws.close();
+    late.ws.close();
+  });
+
+  it('a second tab takes the seat; the first is told it plays elsewhere (no tug of war)', async () => {
+    const tid = id();
+    const a = client();
+    await a.open;
+    a.send({ t: 'join', table: tid, name: 'Me' });
+    const j = await a.next('joined');
+    const b = client();
+    await b.open;
+    b.send({ t: 'join', table: tid, name: 'Me', token: j.token });
+    await b.next('joined');
+    expect((await a.next('closed')).reason).toBe('elsewhere');
+    b.ws.close();
+  });
+
   it('frees a lobby seat whose player left, and hands over host', async () => {
     const tid = id();
     const a = client();
@@ -344,40 +393,43 @@ describe('a seat the server is playing can be taken over mid-game', () => {
     expect(t.join('Too late', stub())).toBeNull(); // full: only humans now
   });
 
-  it('the same player on another device gets their away seat back', () => {
+  it('a dropped player\'s seat is never handed over by name: only their own browser gets it back', () => {
     const { t, me } = started();
     t.join('B1', stub());
     t.join('B2', stub()); // both bots taken
-    // Jack's phone died a while ago: the socket is gone
     t.seats[me.seat]!.connected = false;
-    t.droppedAt[me.seat] = Date.now() - 60_000;
-    expect(t.join('Someone', stub())).toBeNull(); // a different name can't take it
-    const back = t.join('jack', stub()); // new browser, no token, same name
-    expect(back).toMatchObject({ seat: me.seat, took: true });
-    expect(t.isHost(back!.token)).toBe(true); // the host stays host
+    t.droppedAt[me.seat] = Date.now() - 60 * 60_000; // gone for an hour
+    expect(t.join('Jack', stub())).toBeNull(); // a viewer typing the streamer's name
+    expect(t.join('JACK ', stub())).toBeNull();
+    expect(t.nameSeated('jack')).toBe(true); // -> "Name taken"
+    const back = t.join('Jack', stub(), me.token);
+    expect(back).toMatchObject({ seat: me.seat });
+    expect(t.isHost(back!.token)).toBe(true);
   });
 
-  it('a second Jack while the first plays gets no seat at all (never two seats for one person)', () => {
+  it('a second Jack gets no seat at all, not even a bot\'s', () => {
     const { t } = started(); // bots still free
     expect(t.join('JACK', stub())).toBeNull();
-    expect(t.nameSeated('jack')).toBe(true); // -> the "Already seated" screen
   });
 
-  it("a seat whose player just dropped can't be taken by name; its owner comes back to it", () => {
+  it('a locked table takes nobody new; its players still come back by token', () => {
     const { t, me } = started();
+    t.locked = true;
+    expect(t.join('Late', stub())).toBeNull();
     t.seats[me.seat]!.connected = false;
-    t.droppedAt[me.seat] = Date.now(); // a phone gone to sleep this moment
-    expect(t.join('Jack', stub())).toBeNull(); // a tokenless "Jack": wait for the grace to pass
-    expect(t.join('Jack', stub(), me.token)).toMatchObject({ seat: me.seat }); // the real one, by token
+    expect(t.join('Jack', stub(), me.token)).toMatchObject({ seat: me.seat });
   });
 
-  it('an owner whose seat moved to another device is told it is seated elsewhere', () => {
-    const { t, me } = started();
-    t.seats[me.seat]!.connected = false;
-    t.droppedAt[me.seat] = Date.now() - 60_000;
-    expect(t.join('Jack', stub())).toMatchObject({ seat: me.seat }); // moved
-    // the old device wakes up: the seat is in use under its name now
-    expect(t.join('Jack', stub(), me.token)).toBeNull();
+  it('the host can hand a player\'s seat to a bot mid-game; they and their address stay out', () => {
+    const { t } = started();
+    const late = t.join('Troll', stub(), undefined, undefined, '1.2.3.4')!;
+    expect(late.took).toBe(true);
+    t.kick(late.seat);
+    expect(t.seats[late.seat]!.isBot).toBe(true);
+    expect(t.autoSeats()).toContain(late.seat);
+    expect(t.join('Troll2', stub(), late.token)).toBeNull(); // same browser
+    expect(t.join('Fresh', stub(), undefined, undefined, '1.2.3.4')).toBeNull(); // new browser, same address
+    expect(t.join('Friend', stub(), undefined, undefined, '5.6.7.8')?.took).toBe(true); // someone else
   });
 
   it("a connected player's seat is never taken, even when away", () => {
@@ -386,5 +438,16 @@ describe('a seat the server is playing can be taken over mid-game', () => {
     t.join('B2', stub());
     t.setAway(me.seat, true); // timed out, but still connected
     expect(t.join('Jack', stub())).toBeNull();
+  });
+
+  it('names: no duplicates, and the look-alike tricks are folded away', () => {
+    const t = new Table(id());
+    t.join('Mia', stub());
+    expect(t.join('mia', stub())).toBeNull(); // taken: "Name taken"
+    expect(cleanName('\u202Etsil retsaM')).toBe('tsil retsaM'); // no right-to-left override
+    expect(cleanName('Mi\u200Ba')).toBe('Mia'); // no zero-width space
+    expect(cleanName('Ｍｉａ')).toBe('Mia'); // full-width folded
+    expect([...cleanName('Z' + '\u0301'.repeat(40))].length).toBeLessThanOrEqual(3); // no zalgo towers
+    expect([...cleanName('😀'.repeat(20))].length).toBe(16); // never half an emoji
   });
 });
