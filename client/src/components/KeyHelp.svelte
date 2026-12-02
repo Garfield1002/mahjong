@@ -3,6 +3,13 @@
   import { keyHelp, uiScale } from '../lib/ui';
 
   const GROUPS: [string, [string, string][]][] = [
+    ['Your tiles: the number row, left to right', [
+      ['` 1 … = ⌫', 'pick that tile'],
+      ['Shift + tile', 'throw it (or queue it)'],
+      ['Alt + tile', 'start a group; then tile keys add or remove'],
+      ['G', 'a group on the picked tile'],
+      ['Enter Esc', 'close the group'],
+    ]],
     ['Your turn', [
       ['← →', 'pick a tile'],
       ['Home End', 'first / last tile'],
@@ -39,7 +46,7 @@
         <h3>{title}</h3>
         <dl>
           {#each rows as [keys, what]}
-            <dt>{#each keys.split(' ') as key}{#if key === '+'}<i>+</i>{:else}<kbd>{key}</kbd>{/if}{/each}</dt>
+            <dt>{#each keys.split(' ') as key}{#if key === '+' || key === '…'}<i>{key}</i>{:else}<kbd>{key}</kbd>{/if}{/each}</dt>
             <dd>{what}</dd>
           {/each}
         </dl>

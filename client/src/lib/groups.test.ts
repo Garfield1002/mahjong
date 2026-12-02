@@ -218,6 +218,14 @@ describe('arrange / sync / armed', () => {
     syncGroups(v);
     expect(get(groups)[0]!.tiles).toEqual([0, 1, 3]);
   });
+  it('a new hand starts with no groups, though its tile ids are the same numbers', () => {
+    syncGroups(viewWith([p(5), p(5), m(1)]));
+    tapTile(0); tapTile(1); closeGroup();
+    syncGroups(viewWith([p(5), p(5), m(1)]));
+    expect(get(groups).length).toBe(1);
+    syncGroups(viewWith([m(6), m(6), m(1)], { kyoku: 2 }));
+    expect(get(groups)).toEqual([]);
+  });
   it('armed pair pons a matching discard; chi only with exact tiles', () => {
     tapTile(0); tapTile(1); closeGroup();
     const g = get(groups)[0]!;

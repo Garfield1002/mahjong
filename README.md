@@ -25,8 +25,11 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
 
 **At the table**
 - Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or
-  double-tap, to discard. A full keyboard for desktop (**?** shows the card): ←/→
-  and ↑/Enter, D throws the drawn tile, T/R/K tsumo, riichi, kan; on a call 1–9,
+  double-tap, to discard. A full keyboard for desktop (**?** shows the card): every
+  tile has a key on the number row (` 1 … 0 - = ⌫, by position, so any layout; the
+  caps show under the tiles) — the key picks it, Shift+key throws it, Alt+key then
+  more tile keys groups them (G groups the picked tile, where Alt+digit switches
+  tabs); ←/→ and ↑/Enter, D throws the drawn tile, T/R/K tsumo, riichi, kan; on a call 1–9,
   P/C/K, R ron, Esc pass; Shift+arrows react; W/A chips, S sort, M sound, L labels,
   Enter for Next.
 - **Tile labels** (per device; lobby, course menu, or L): a small 1–9 / E S W N in

@@ -99,6 +99,7 @@
 
   // tapping anywhere outside the hand / chips finishes editing and clears the spotlight
   function outside(e: PointerEvent) {
+    kbMode = false;
     const el = e.target as HTMLElement;
     if (el.closest?.('.hand .slot') || el.closest?.('.strip')) return;
     // in the course the light is the coach's: a tap on Riichi mustn't put it out
@@ -148,11 +149,57 @@
   //  order, P pon, C chi, K kan, R ron, Esc / X pass. W / A the win and auto
   //  chips, S sort, M sound, L tile labels. (Shift+arrows react: Table.)
   let kbSel: number | null = null;
+  // every tile has a key: the number row, by position (e.code, so any layout),
+  // left to right as the hand reads — ` 1 2 … 0 - = and Backspace for the 14th
+  const ROW = ['Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'Backspace'];
+  const US = ['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '⌫'];
+  /** what each key prints on this keyboard (AZERTY: ² & é …), where the browser says */
+  let capOf: string[] = US;
+  (navigator as any).keyboard?.getLayoutMap?.().then((m: Map<string, string>) => {
+    capOf = ROW.map((c, i) => (c === 'Backspace' ? '⌫' : (m.get(c) ?? US[i]!).toUpperCase()));
+  }).catch(() => {});
+  /** the player is using the keyboard: show each tile's key under it (a tap hides them) */
+  let kbMode = false;
+  $: handIds = rows.flat().map((t) => t.id);
   function onKey(e: KeyboardEvent) {
     if (!playing || (e.target as HTMLElement)?.closest?.('input, textarea')) return;
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.ctrlKey || e.metaKey) return;
     const k = e.key.toLowerCase();
     const done = () => e.preventDefault();
+    // a tile's key (a digit on a call picks the option instead, below)
+    const at = ROW.indexOf(e.code);
+    if (at >= 0 && !(showCalls && !e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code))) {
+      const id = handIds[at];
+      if (id == null) return;
+      kbMode = true;
+      done();
+      if (e.altKey) {
+        // Alt: start a group with it (or, with one open, put it in / take it out)
+        if ($activeGroup != null) tapTile(id);
+        else {
+          holdTile(id);
+          if ($queuedDiscard.includes(id)) togglePremove(id);
+        }
+        spotKind.set(kindOf.get(id) ?? null);
+      } else if (e.shiftKey) {
+        // Shift: throw it (on others' turns: queue it)
+        quickDiscard(id);
+        kbSel = null;
+        spotKind.set(null);
+      } else if ($activeGroup != null) {
+        tapTile(id);
+        spotKind.set(kindOf.get(id) ?? null);
+      } else {
+        kbSel = id;
+        spotKind.set(kindOf.get(id) ?? null);
+      }
+      return;
+    }
+    if (e.altKey || e.shiftKey) return;
+    // an open group: Enter or Esc closes it
+    if ($activeGroup != null && (e.key === 'Enter' || e.key === 'Escape')) return closeGroup(), done();
+    // G: a group around the picked tile (Alt+tile, where the browser keeps Alt)
+    if (k === 'g' && kbSel != null) return holdTile(kbSel), done();
     // anytime
     if (k === 'l') return toggleLabels(), done();
     if (k === 'm') return toggleSound(), done();
@@ -179,6 +226,7 @@
     const ids = rows.flat().map((t) => t.id);
     if (!ids.length) return;
     const pickTile = (id: number) => {
+      kbMode = true;
       kbSel = id;
       spotKind.set(kindOf.get(id) ?? null);
       done();
@@ -645,6 +693,7 @@
       >
         {#if !t.br}
           <Tile kind={t.kind} red={t.red} size={handSize} clickable={tileEnabled(t.id)} />
+          {#if kbMode && handIds.indexOf(t.id) >= 0}<span class="kcap" aria-hidden="true">{capOf[handIds.indexOf(t.id)]}</span>{/if}
           {#if t.s && t.g?.id === TRASH}
             <!-- the trash group's pill: these go out first-to-last, left to right -->
             <div class="gpill tpill" style="--gw:{queued.length * handSize + (queued.length - 1) * 4}px;--gc:{TRASH_COLOR}" on:pointerdown|stopPropagation>
@@ -1302,6 +1351,26 @@
     box-shadow: 0 0 0 2px var(--accent), 0 10px 12px rgba(0, 0, 0, 0.5);
   }
 
+  /* keyboard play: each tile's key, a small cap just under it */
+  .kcap {
+    position: absolute;
+    left: 50%;
+    bottom: -3px;
+    transform: translate(-50%, 100%);
+    z-index: 2;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 4px;
+    border: 1px solid color-mix(in srgb, var(--text) 30%, transparent);
+    border-bottom-width: 2px;
+    background: var(--panel-2, #222);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
+  }
   /* the keyboard's selected tile */
   .slot.kbsel :global(.tile) {
     box-shadow: 0 0 0 2px var(--gold), 0 6px 10px rgba(0, 0, 0, 0.4);

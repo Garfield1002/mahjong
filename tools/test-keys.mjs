@@ -26,11 +26,14 @@ ok('the lobby sets no clock', tables.get(tid)?.clockPreset === 'off');
 await page.click('button.big');
 await page.waitForSelector('.hand .slot');
 
+const KEYS = ['Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'Backspace'];
 const pond = () => page.locator('.area.you .tile').count();
 const myTurn = async () => {
   for (let i = 0; i < 300; i++) {
     if (await page.locator('.handbar.myturn').count()) return true;
     if (await page.locator('.overlay button.next').count()) await page.keyboard.press('Enter');
+    // no clock: a call on offer waits for an answer, so pass it
+    else if (await page.locator('button.call.pass').count()) await page.keyboard.press('Escape');
     await page.waitForTimeout(50);
   }
   return false;
@@ -47,8 +50,26 @@ await page.waitForTimeout(100);
 ok('Esc closes it', (await page.locator('[role="dialog"]').count()) === 0);
 ok('the keys chip shows on a desktop', (await page.locator('.achip', { hasText: 'keys' }).count()) === 1);
 
+// every tile has a key: Alt+tile starts a group, a plain tile key adds to it, Esc closes
+await page.keyboard.press('Alt+Digit1');
+await page.keyboard.press('Digit2');
+await page.waitForTimeout(150);
+ok('the key caps show once the keyboard is used', (await page.locator('.hand .kcap').count()) >= 13);
+ok('Alt+tile, then a tile key: a group of two', (await page.locator('.hand .slot.g').count()) === 2, String(await page.locator('.hand .slot.g').count()));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+ok('Esc closes it (the group stays)', (await page.locator('.hand.editing').count()) === 0 && (await page.locator('.hand .slot.g').count()) === 2);
+
 ok('my turn comes', await myTurn());
+let b0 = await pond();
+await page.keyboard.press('Shift+Digit1'); // grouped: kept
+await page.waitForTimeout(300);
+ok('Shift on a grouped tile: it stays', (await pond()) === b0);
+await page.keyboard.press('Shift+Digit5');
+await page.waitForTimeout(400);
+ok('Shift+tile throws it', (await pond()) === b0 + 1, `${b0} -> ${await pond()}`);
 ok('no clock bars on a table without a clock', (await page.locator('.ptimer, .clk').count()) === 0);
+ok('my turn comes back', await myTurn());
 let before = await pond();
 await page.keyboard.press('End');
 await page.keyboard.press('ArrowUp');
@@ -57,9 +78,11 @@ ok('End then ↑ throws the last tile', (await pond()) === before + 1, `${before
 
 ok('my turn comes again', await myTurn());
 before = await pond();
+// a draw that joined your group is kept: then D is refused
+const loose = (await page.locator('.hand .slot.drawn').count()) === 1;
 await page.keyboard.press('d');
 await page.waitForTimeout(400);
-ok('D throws the drawn tile', (await pond()) === before + 1, `${before} -> ${await pond()}`);
+ok(loose ? 'D throws the drawn tile' : 'D keeps a draw that joined a group', (await pond()) === before + (loose ? 1 : 0), `${before} -> ${await pond()}`);
 
 await page.keyboard.press('Shift+ArrowUp');
 await page.waitForTimeout(200);
@@ -71,9 +94,13 @@ ok('W turns the win chip on', (await page.locator('.achip.on', { hasText: 'win' 
 // play on with D until a hand ends; Enter on the result moves to the next hand
 const t = tables.get(tid);
 let ended = false;
-for (let i = 0; i < 600 && !ended; i++) {
+for (const end = Date.now() + 150_000; Date.now() < end && !ended; ) {
   if (await page.locator('.overlay button.next').count()) { ended = true; break; }
-  if (await page.locator('.handbar.myturn').count()) await page.keyboard.press('d');
+  if (await page.locator('.handbar.myturn').count()) {
+    // D throws the draw, unless it joined a group (then it's kept): throw a loose tile
+    const loose = await page.locator('.hand .slot').evaluateAll((s) => s.findIndex((e) => !e.classList.contains('g')));
+    await page.keyboard.press((await page.locator('.hand .slot.g').count()) && loose >= 0 ? `Shift+${KEYS[loose]}` : 'd');
+  }
   if (await page.locator('.calls').count()) await page.keyboard.press('x');
   await page.waitForTimeout(60);
 }

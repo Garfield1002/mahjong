@@ -382,10 +382,17 @@ export function dissolve(groupId: number): void {
  * drawn tile into the group it completes.
  */
 let lastDrawn: number | undefined;
+/** which hand the groups belong to: tile ids are dealt afresh each hand */
+let lastHand = '';
 export function syncGroups(view: PlayerView): void {
   const self = view.seats.find((s) => s.seat === view.you);
   const hand = self?.hand ?? [];
   const ids = new Set(hand.map((t) => t.id));
+  const handKey = `${view.roundWind}|${view.kyoku}|${view.honba}`;
+  if (handKey !== lastHand) {
+    if (lastHand && get(groups).length) groups.set([]);
+    lastHand = handKey;
+  }
   let gs = get(groups)
     .map((g) => {
       const tiles = g.tiles.filter((id) => ids.has(id));
