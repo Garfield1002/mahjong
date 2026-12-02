@@ -19,7 +19,9 @@ with a coach, then a practice game against bots with tips and a Hint button. Run
 entirely in the browser; progress is kept on the device. **Using the app**
 (`/?learn=app`, "Tour the app" on the name screen, for players who know the game):
 one hand that waits for you to try each of the app's own tools — lighting tiles,
-quick discards, a premove, a group armed to pon, a react, the auto chips.
+sorting, quick discards, a premove (and a draw cancelling one), a group that
+refuses a discard and pons by itself, a react — then **The chips** on a
+seven-pairs hand: pass declines the pons, auto throws your draw, win takes the ron.
 
 **At the table**
 - Tap a tile to see every visible copy; hold to group tiles; drag to the mat, or

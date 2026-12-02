@@ -9,8 +9,10 @@
   import ReadCard from './ReadCard.svelte';
   import Coach from './Coach.svelte';
   import { LessonRun, spotOf, atTable as isTableBeat, type Lesson, type Ui } from '../../lib/course/runner';
-  import { spotKind, groups } from '../../lib/groups';
-  import { auto, queuedDiscard, autoPlayLocal, resetAutoPlay } from '../../lib/auto';
+  import { spotKind, groups, activeGroup, blockedDiscard } from '../../lib/groups';
+  import { auto, queuedDiscard, premoveCanceled, autoPlayLocal, resetAutoPlay } from '../../lib/auto';
+  import { handOrder, resetOrder } from '../../lib/hand';
+  import { soundOn } from '../../lib/sound';
   import { showReact } from '../../lib/net';
   import { showTableEvents, paceAfter } from '../../lib/course/feel';
   import type { Action, PlayerView } from '@mahjong/engine';
@@ -68,7 +70,13 @@
       let fired: Action | null = null;
       autoPlayLocal(view, (a) => (fired = a));
       const a = fired as Action | null;
-      if (a) {
+      const b = run.current;
+      if (a && b?.kind === 'play') {
+        // a step that wants a move of yours: the app may make it for you (a
+        // queued tile the step asks for), but not another one
+        if (b.expect(a, view) === true) return act(a);
+        queuedDiscard.set([]);
+      } else if (a) {
         run.auto(a);
         showTableEvents(run.lastEvents);
         return pump();
@@ -141,8 +149,22 @@
 
   // ---- the app tour: a `try` beat waits for you to use the app ----
   function ui(): Ui {
-    return { lit: $spotKind, groups: $groups, queued: $queuedDiscard, auto: $auto, reacts: reactsSent };
+    return {
+      lit: $spotKind,
+      groups: $groups,
+      queued: $queuedDiscard,
+      auto: $auto,
+      reacts: reactsSent,
+      editing: $activeGroup != null,
+      refused,
+      canceled: $premoveCanceled != null,
+      ordered: $handOrder != null,
+      sound: $soundOn,
+    };
   }
+  // a grouped tile refused: count each refusal (the store clears itself)
+  let refused = 0;
+  $: if ($blockedDiscard != null) refused++;
   function checkTry() {
     if (!run || !view || pumping) return;
     const b = run.current;
@@ -154,7 +176,7 @@
       pump();
     } else if (typeof r === 'string') nope = r;
   }
-  $: if (lesson.app) ($spotKind, $groups, $queuedDiscard, $auto, reactsSent), checkTry();
+  $: if (lesson.app) ($spotKind, $groups, $queuedDiscard, $auto, reactsSent, $activeGroup, refused, $premoveCanceled, $handOrder, $soundOn), checkTry();
 
   function onReact(r: number): boolean {
     if (!run) return false;
@@ -165,11 +187,11 @@
     return true;
   }
 
-  if (lesson.app) resetAutoPlay();
+  if (lesson.app) resetAutoPlay(), resetOrder();
   onDestroy(() => {
     if (timer) clearTimeout(timer);
     spotKind.set(null);
-    if (lesson.app) resetAutoPlay();
+    if (lesson.app) resetAutoPlay(), resetOrder();
   });
 
   $: coachText = (() => {

@@ -50,6 +50,16 @@ export interface Ui {
   auto: { win: boolean; passCalls: boolean; tsumogiri: boolean };
   /** reacts you've sent */
   reacts: number;
+  /** a group is open for editing */
+  editing: boolean;
+  /** times a grouped tile refused to be thrown */
+  refused: number;
+  /** a draw just cancelled a queued discard */
+  canceled: boolean;
+  /** the hand has your own order (dragged), not the sorted one */
+  ordered: boolean;
+  /** sound on */
+  sound: boolean;
 }
 
 /** a tile kind to light, or a function of the table that picks one */

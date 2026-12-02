@@ -28,10 +28,13 @@ function playThrough(id: string) {
     } else if (l.app && run.view().legal.some((a) => a.type !== 'pass')) {
       // ...and the app moves for you: the win chip, the armed pon, the queued 9m
       const v = run.view();
+      const me = v.seats[0]!;
       const a =
-        v.legal.find((x) => x.type === 'ron') ??
-        v.legal.find((x) => x.type === 'pon') ??
-        discardOf(v, kinds('9m')[0]!);
+        l.id === 'chips'
+          ? // the chips: win, pass every call, throw every draw
+            (v.legal.find((x) => x.type === 'ron') ?? v.legal.find((x) => x.type === 'pass') ?? ({ type: 'discard', seat: 0, tileId: me.drawnId! } as Action))
+          : // the tour: the armed pon, the queued 9m
+            (v.legal.find((x) => x.type === 'pon') ?? discardOf(v, kinds('9m')[0]!));
       run.auto(a);
     } else throw new Error(`lesson ${id} is stuck at beat ${run.beat} (${run.current?.kind})`);
   }
@@ -71,9 +74,12 @@ describe('course: every lesson plays through on its ideal moves', () => {
     expect(win('riichi')?.wins[0]!.score.yaku.map((y) => y.name)).toEqual(['Riichi', 'Ura dora']);
     expect(win('furiten')?.wins[0]!.score.yaku.map((y) => y.name)).toEqual(expect.arrayContaining(['Riichi', 'Menzen tsumo']));
     expect(win('furiten')?.wins[0]).toMatchObject({ seat: 0, tsumo: true });
-    // the app tour: the win chip rons Ken's 3 of bamboo, on a green dragon pon
+    // the app tour: a ron on Ken's 3 of bamboo, on a green dragon pon
     expect(win('app')?.wins[0]).toMatchObject({ seat: 0, from: 2, tsumo: false });
     expect(win('app')?.wins[0]!.score.yaku.map((y) => y.name).join()).toMatch(/Hatsu|green/i);
+    // the chips: the win chip rons Mika's white dragon, seven pairs
+    expect(win('chips')?.wins[0]).toMatchObject({ seat: 0, from: 1, tsumo: false });
+    expect(win('chips')?.wins[0]!.score.yaku.map((y) => y.name).join()).toMatch(/Chiitoi|pairs/i);
   });
 
   it('the defense lesson: Aya is in riichi and never dealt into', () => {

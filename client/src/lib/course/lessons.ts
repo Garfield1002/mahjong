@@ -7,11 +7,19 @@
  * (until someone calls, which shifts the order).
  */
 import type { Action, PlayerView } from '@mahjong/engine';
-import { type Lesson, kind, discardOf, isDiscardOf } from './runner';
+import { type Lesson, type Ui, kind, discardOf, isDiscardOf } from './runner';
 
 const legal = (v: PlayerView, type: Action['type']) => v.legal.find((a) => a.type === type)!;
 const must = (type: Action['type'], nope: string) => (a: Action) => (a.type === type ? true : nope);
 const kindOf = (v: PlayerView, id: number): number | undefined => v.seats[0]!.hand?.find((t) => t.id === id)?.kind;
+/** the app tour: exactly this tile queued (a string: the coach's correction) */
+function queuedOnly(ui: Ui, v: PlayerView, k: number): boolean | string {
+  const ks = ui.queued.map((id) => kindOf(v, id));
+  if (ks.length === 1 && ks[0] === k) return true;
+  return ks.length ? 'Just the lit tile: double-tap a queued tile again to take it back.' : false;
+}
+/** the app tour: the group holding both green dragons */
+const greenGroup = (ui: Ui, v: PlayerView) => ui.groups.find((g) => g.tiles.filter((id) => kindOf(v, id) === kind('6z')).length === 2);
 /** lesson 5: the first lonely tile still in your hand (winds first) */
 const lonely = (v: PlayerView): number | undefined => [kind('4z'), kind('1z'), kind('9m')].find((k) => (v.seats[0]!.hand ?? []).some((t) => t.kind === k));
 
@@ -608,24 +616,36 @@ export const LESSONS: Lesson[] = [
   },
 
   // ---------------------------------------------------------------- the app
+  // The tour plays each tool rather than describing it. Your draws: 9m, 1s, 1s;
+  // the others throw 9p (Pass), 6z (your armed pon) and 3s (your ron).
   {
     id: 'app',
     title: 'Using the app',
-    blurb: 'Light tiles, premoves, groups, reacts, the chips',
+    blurb: 'Light tiles, premoves, groups, reacts',
     app: true,
     beats: [
       {
         kind: 'card',
         title: 'The table, hands-on',
         body: [
-          'A short hand to try what this app adds to the game: lighting tiles, quick discards, queuing a discard, grouping tiles, reacts and the auto chips.',
+          'A short hand to try what this app adds to the game. Each step waits for you to do it.',
           'Already know mahjong? This is the one lesson to take.',
         ],
       },
       {
         kind: 'try',
-        say: 'Tap one of your 9s of circles: every copy you can see lights up — here, the dora indicator too. Handy to count what’s left.',
+        say: 'Tap one of your 9s of circles: every copy you can see lights up — the dora indicator too. Handy to count what’s left.',
         done: (ui) => ui.lit === kind('9p'),
+      },
+      {
+        kind: 'try',
+        say: 'Your hand, your order: drag a tile sideways to move it.',
+        done: (ui) => ui.ordered,
+      },
+      {
+        kind: 'try',
+        say: 'Now tap ↕ sort, by the speaker, to put it back in order.',
+        done: (ui) => !ui.ordered,
       },
       {
         kind: 'play',
@@ -637,70 +657,86 @@ export const LESSONS: Lesson[] = [
       },
       {
         kind: 'play',
-        say: 'Mika threw a 9 of circles. A call shows as the very set you’d make, on a slip by your hand; the bar is your time to decide. You don’t need it: tap Pass.',
+        say: 'Mika threw a 9 of circles. A call shows as the very set you’d make, by your hand, with a bar for your time. You don’t need it: tap Pass.',
         spot: kind('9p'),
         expect: must('pass', 'Not this time: tap Pass.'),
         ideal: (v) => legal(v, 'pass'),
       },
       {
         kind: 'try',
-        say: 'While the others play, queue your next discard: double-tap the lit 9 of characters now. (Double-tap it again to take it back.)',
+        say: 'You can queue your next discard while the others play: double-tap the lit 9 of characters now.',
         spot: kind('9m'),
-        done: (ui, v) => {
-          const ks = ui.queued.map((id) => kindOf(v, id));
-          if (ks.includes(kind('9m'))) return true;
-          return ks.length ? 'Queue the lit 9 of characters instead: double-tap the queued tile to take it back.' : false;
-        },
+        done: (ui, v) => queuedOnly(ui, v, kind('9m')),
       },
       {
         kind: 'watch',
-        say: 'Your turn came and the queued 9 went out at once. If your draw had made a set with it, the queue would have been cancelled for you to decide.',
+        say: 'Your turn came and the queued 9 went out by itself. You drew a 1 of bamboo.',
         when: (_v, evs) => evs.some((e) => e.type === 'discard' && e.seat === 0),
       },
       {
         kind: 'try',
-        say: 'Groups: hold one of your green dragons until it lifts, then tap the other. The pair becomes a group, and grouped tiles can’t be thrown by mistake.',
-        spot: kind('6z'),
-        done: (ui, v) => ui.groups.some((g) => g.tiles.filter((id) => kindOf(v, id) === kind('6z')).length === 2),
+        say: 'Queue the 1 of bamboo too.',
+        spot: kind('1s'),
+        done: (ui, v) => queuedOnly(ui, v, kind('1s')),
+      },
+      {
+        kind: 'play',
+        say: 'You drew another 1 of bamboo: a pair with the tile you queued. A draw that makes something with a queued tile cancels it — you decide. Throw one 1 of bamboo.',
+        spot: kind('1s'),
+        expect: (a, v) => (isDiscardOf(a, v, [kind('1s')]) ? true : 'Throw one of the 1s of bamboo.'),
+        ideal: (v) => discardOf(v, kind('1s')),
       },
       {
         kind: 'try',
-        say: 'The tag under a group shows the tile that completes it, how many are left and your odds of drawing one. 碰 means it can pon: tap 碰 to arm it.',
-        done: (ui) => ui.groups.some((g) => g.armed),
+        say: 'Groups: hold one of your green dragons until it lifts, then tap the other.',
+        spot: kind('6z'),
+        done: (ui, v) => greenGroup(ui, v) != null,
+      },
+      {
+        kind: 'try',
+        say: 'They’re a group now. Tap an empty spot on the table to close it.',
+        done: (ui, v) => (greenGroup(ui, v) == null ? 'The group came apart: hold a green dragon and tap the other again.' : !ui.editing),
+      },
+      {
+        kind: 'try',
+        say: 'Grouped tiles are kept. Try to throw a green dragon: double-tap it, or drag it up.',
+        spot: kind('6z'),
+        done: (ui, v) => (greenGroup(ui, v) == null ? 'The group came apart: hold a green dragon and tap the other again.' : ui.refused > 0),
+      },
+      {
+        kind: 'try',
+        say: 'It won’t go. The tag under the group shows the tile that completes it, how many are left and your odds of drawing one. 碰 means it can pon: tap 碰 to arm it.',
+        done: (ui, v) => (greenGroup(ui, v) == null ? 'The group came apart: hold a green dragon and tap the other again.' : ui.groups.some((g) => g.armed)),
       },
       {
         kind: 'watch',
-        say: 'Mika threw a green dragon, and your armed group called pon at once — no chance to miss it. Called sets lie face up.',
+        say: 'Mika threw a green dragon, and your armed group called pon at once.',
         when: (_v, evs) => evs.some((e) => e.type === 'call' && e.seat === 0),
       },
       {
         kind: 'play',
-        say: 'Now discard the lonely 1 of bamboo.',
+        say: 'Now discard the 1 of bamboo.',
         spot: kind('1s'),
         expect: (a, v) => (isDiscardOf(a, v, [kind('1s')]) ? true : 'Keep your sets: throw the lit 1 of bamboo.'),
         ideal: (v) => discardOf(v, kind('1s')),
       },
       {
         kind: 'try',
-        say: 'You’re tenpai: the slip by your hand shows your waits and how many are left. Now a react: flick up on the table for heart eyes. Right laughs, down is shocked, left is angry — or hold for all four.',
+        say: 'You’re tenpai: the slip by your hand shows your waits and how many are left. Tell the table: flick up on the mat for heart eyes. Right laughs, down is shocked, left is angry; hold for all four.',
         done: (ui) => ui.reacts > 0,
       },
       {
-        kind: 'try',
-        say: 'Last, the chips by your hand: win declares any win for you, pass skips call offers, auto throws each tile you draw. They switch off after each hand. Turn on win.',
-        done: (ui) => ui.auto.win,
-      },
-      {
-        // the win chip takes the ron when it comes; the hand's end closes the table
-        kind: 'watch',
-        say: '',
-        when: () => false,
+        kind: 'play',
+        say: 'Ken threw a 3 of bamboo: your winning tile. Press Ron.',
+        spot: kind('3s'),
+        expect: must('ron', 'That’s your winning tile: press Ron.'),
+        ideal: (v) => legal(v, 'ron'),
       },
       {
         kind: 'card',
         title: 'The result card',
         body: [
-          'It stays until you tap Next, so take your time. You can react there too: your stamp lands by your name.',
+          'It stays until you tap Next. Flick on it to react: your stamp lands by your name.',
           'After the last hand: your place, every hand of the game, a replay, and the game’s log.',
         ],
       },
@@ -712,20 +748,91 @@ export const LESSONS: Lesson[] = [
           'Run out too often, or lose your connection, and a bot plays your seat until you tap I’m back. Reloading drops you straight back into your seat.',
         ],
       },
+    ],
+    deal: {
+      hands: ['234m 678p 45s 99p 66z 4z'],
+      draws: '9m 9p 1z 2z 1s 3z 1z 2z 1s 6z 3z 3s',
+      dora: '9p',
+    },
+  },
+  // ---------------------------------------------------------------- the chips
+  // Seven pairs never calls: the pass chip's own hand. Mika throws 4m (you
+  // pass), Ken 9s and Aya 1m (the chip passes), you draw 2z (the auto chip
+  // throws it), Mika throws 5z (the win chip rons it).
+  {
+    id: 'chips',
+    title: 'The chips',
+    blurb: 'Let the app pass, discard and win for you',
+    app: true,
+    beats: [
       {
         kind: 'card',
-        title: 'A few more',
+        title: 'Seven pairs',
         body: [
-          'Drag a tile sideways to rearrange your hand; ↕ sort puts it back in order.',
+          'One hand breaks the four-sets rule: seven different pairs. It’s a yaku on its own, and it must stay closed — any call ruins it.',
+          'You have six pairs and a white dragon. Every pair is a pon someone can offer you, again and again. Here the chips earn their place.',
+        ],
+        tiles: ['11m 44m 77p', '22s 55s 99s', '5z'],
+      },
+      {
+        kind: 'play',
+        say: 'Throw the West wind you drew: you’re tenpai, waiting on a second white dragon.',
+        spot: kind('3z'),
+        expect: (a, v) => (isDiscardOf(a, v, [kind('3z')]) ? true : 'Keep your pairs: throw the lit West wind.'),
+        ideal: (v) => discardOf(v, kind('3z')),
+      },
+      {
+        kind: 'play',
+        say: 'Mika threw a 4 of characters: Pon is offered. A call would break seven pairs. Tap Pass.',
+        spot: kind('4m'),
+        expect: must('pass', 'A call would break seven pairs: tap Pass.'),
+        ideal: (v) => legal(v, 'pass'),
+      },
+      {
+        kind: 'try',
+        say: 'There’ll be more of those. Turn on pass, by your hand: offers to call are passed without asking.',
+        done: (ui) => ui.auto.passCalls,
+      },
+      {
+        kind: 'watch',
+        say: 'Ken threw a 9 of bamboo and Aya a 1 of characters — both pon offers, both passed for you. (Pass never lets a win go.)',
+        when: (v) => v.sub !== 'claim' && v.seats[3]!.discards.some((d) => d.kind === kind('1m')),
+      },
+      {
+        kind: 'try',
+        say: 'You drew a South wind: no use to you, and nothing you draw will be until the white dragon. Turn on auto: your draws are thrown for you.',
+        done: (ui) => ui.auto.tsumogiri,
+      },
+      {
+        kind: 'watch',
+        say: 'Thrown at once.',
+        when: (_v, evs) => evs.some((e) => e.type === 'discard' && e.seat === 0),
+      },
+      {
+        kind: 'try',
+        say: 'Last: turn on win. It declares your win the moment it comes — ron or tsumo.',
+        done: (ui) => ui.auto.win,
+      },
+      {
+        // the win chip takes the ron when it comes; the hand's end closes the table
+        kind: 'watch',
+        say: '',
+        when: () => false,
+      },
+      {
+        kind: 'card',
+        title: 'Chips off',
+        body: [
+          'The chips switch off after each hand, so nothing plays itself into the next one.',
           'Sound is off to start: the speaker by your hand turns it on.',
           'On a keyboard: ←/→ and Enter to discard, T tsumo, R riichi (or ron), Esc to pass.',
         ],
       },
     ],
     deal: {
-      hands: ['234m 678p 45s 99p 66z 4z'],
-      draws: '9m 9p 1z 2z 1s 6z 3z 3s',
-      dora: '9p',
+      hands: ['11m 44m 77p 22s 55s 99s 5z'],
+      draws: '3z 4m 9s 1m 2z 5z',
+      dora: '4z',
     },
   },
 ];
