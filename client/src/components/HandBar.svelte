@@ -570,7 +570,7 @@
           <span class="kanji">{KANJI[a.type] ?? ''}</span>
           <span class="ctiles">
             {#each preview(a, groupOf) as p}
-              <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={claimActions.length >= 3 ? 15 : 18} /></span>
+              <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={claimActions.length >= 3 ? 17 : 22} /></span>
             {/each}
           </span>
         </button>

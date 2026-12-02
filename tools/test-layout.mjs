@@ -78,7 +78,7 @@ async function measure(sel) {
 // wait until every pond has enough discards to test a line of 6 somewhere
 const t0 = Date.now();
 let m = {};
-while (Date.now() - t0 < 30000) {
+while (Date.now() - t0 < 60000) {
   await page.waitForTimeout(400);
   m = {
     self: await measure('.area.you .slot'),

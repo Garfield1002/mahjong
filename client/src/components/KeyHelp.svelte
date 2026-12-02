@@ -31,6 +31,7 @@
       ['S', 'sort your hand'],
       ['M', 'sound'],
       ['L', 'tile labels'],
+      ['H', 'a hint, at a learning table'],
       ['Enter', 'Next, on the result'],
       ['?', 'this card'],
     ]],
@@ -40,7 +41,8 @@
 {#if $keyHelp}
   <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
   <div class="scrim" on:click={() => keyHelp.set(false)}>
-    <div class="card paper" style={$uiScale > 1 ? `zoom:${Math.min($uiScale, 1.4)}` : undefined} role="dialog" aria-label="keyboard" on:click|stopPropagation>
+    <!-- zoomed up on a big screen, never past the window's height -->
+    <div class="card paper" style={$uiScale > 1 ? `zoom:${Math.min($uiScale, 1.4)};max-height:${Math.round(90 / Math.min($uiScale, 1.4))}vh` : undefined} role="dialog" aria-label="keyboard" on:click|stopPropagation>
       <button class="x" aria-label="close" on:click={() => keyHelp.set(false)}>×</button>
       {#each GROUPS as [title, rows]}
         <h3>{title}</h3>

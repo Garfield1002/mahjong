@@ -9,10 +9,10 @@
     <div class="cutin" class:mine={$cutin.you} aria-live="polite">
       <div class="dim"></div>
       <div class="strip">
-        <span class="kanji">立直</span>
+        <span class="kanji">{$cutin.kind === 'riichi' ? '立直' : '和了'}</span>
         <span class="who">
           <span class="name">{$cutin.name}</span>
-          <span class="word">riichi</span>
+          <span class="word">{$cutin.kind}{#if $cutin.from}<i> off {$cutin.from}</i>{/if}</span>
         </span>
       </div>
     </div>
@@ -96,8 +96,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .word i {
+    font-style: normal;
+    letter-spacing: 2px;
+    color: #17130f;
+  }
   .word {
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 800;
     letter-spacing: 4px;
     text-transform: uppercase;

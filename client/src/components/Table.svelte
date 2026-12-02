@@ -18,7 +18,7 @@
   import { keyHelp } from '../lib/ui';
   import { clocks, away, history, lobby } from '../lib/net';
   import { stats, summary } from '../lib/stats';
-  import { shake, haptic, countUp } from '../lib/fx';
+  import { shake, haptic, countUp, showCutin } from '../lib/fx';
   import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
@@ -217,9 +217,20 @@
 
   // the moment a hand ends: jolt the table (harder for a win), buzz the phone
   let lastEndKey = '';
+  /** a win's cut-in is on: the result card waits for it */
+  const WIN_BEAT_MS = 1700;
+  let winBeat = false;
   $: endKey = view.phase !== 'playing' && view.lastResult ? `${view.roundWind}|${view.kyoku}|${view.honba}|${view.lastResult.deltas.join(',')}` : '';
   $: if (endKey && endKey !== lastEndKey) {
     lastEndKey = endKey;
+    if (view.lastResult?.type === 'win' && !review) {
+      // the win, on the table, before the card: who, ron or tsumo, off whom
+      const w = view.lastResult.wins;
+      const from = w[0] && !w[0].tsumo ? seatOf(w[0].from).name : undefined;
+      showCutin(w.map((x) => seatOf(x.seat).name).join(' & '), w.some((x) => x.seat === view.you), w[0]?.tsumo ? 'tsumo' : 'ron', from);
+      winBeat = true;
+      setTimeout(() => (winBeat = false), WIN_BEAT_MS);
+    }
     if (view.lastResult?.type === 'win' && !view.standings) {
       setTimeout(shake, 230); // as the seal lands
       haptic([0, 230, 80, 60, 120]);
@@ -269,10 +280,10 @@
       <img class="enso" src="/art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
-      <div class="area you" role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} furi={furiTiles[you]} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area top" role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} latest={latestSeat === top} furi={furiTiles[top]} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area left" role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} latest={latestSeat === left} furi={furiTiles[left]} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
-      <div class="area right" role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} furi={furiTiles[right]} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area you" class:turn={isTurn(you)} role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} furi={furiTiles[you]} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area top" class:turn={isTurn(top)} role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} latest={latestSeat === top} furi={furiTiles[top]} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area left" class:turn={isTurn(left)} role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} latest={latestSeat === left} furi={furiTiles[left]} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} maxWidth={PT * 6} /></div>
+      <div class="area right" class:turn={isTurn(right)} role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} furi={furiTiles[right]} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} maxWidth={PT * 6} /></div>
 
       <div class="hub" class:compact={sticksInside} style="scale:{hubScale}" bind:offsetHeight={hubH}>
         <div class="pseat t" class:hostable={host} role="button" aria-disabled={!host} tabindex={host ? 0 : -1} on:click={() => openHostMenu(top)} on:keydown={plateKey(top)} class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
@@ -344,7 +355,7 @@
 
   {#if view.phase !== 'playing' && (view.lastResult || view.standings)}
     <!-- a card that fits takes flicks (reacts); one that scrolls keeps its scrolling -->
-    <div class="overlay" class:flick={overlayFits} use:cardFits>
+    <div class="overlay" class:flick={overlayFits} class:afterwin={winBeat} use:cardFits>
       <div class="panel paper" style={cardZoom > 1 ? `zoom:${cardZoom}` : undefined}>
         {#if view.standings}
           <div class="endhead">
@@ -437,13 +448,15 @@
                   <span class="hclass">{open ? 'open' : 'closed'}</span>
                 </div>
                 {#if w.concealed}
+                  <!-- one line: an open hand's tiles step down a size to keep its melds beside them -->
+                  {@const nm = (w.melds ?? []).length}
                   <div class="winhand">
                     {#each winHand(w.concealed, w.winTile) as t, i}
-                      <span class="wt" class:wtile={t.win} style="animation-delay:{380 + i * 35}ms"><Tile kind={t.kind} red={t.red} size={26} /></span>
+                      <span class="wt" class:wtile={t.win} style="animation-delay:{380 + i * 35}ms"><Tile kind={t.kind} red={t.red} size={nm >= 2 ? 21 : nm ? 23 : 26} /></span>
                     {/each}
-                    {#if (w.melds ?? []).length}
+                    {#if nm}
                       <span class="wsep"></span>
-                      {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={24} reveal /></span>{/each}
+                      {#each w.melds ?? [] as m}<span class="wmeld"><MeldRow melds={[m]} owner={w.seat} size={nm >= 2 ? 19 : 21} reveal /></span>{/each}
                     {/if}
                   </div>
                 {/if}
@@ -499,9 +512,9 @@
                 <!-- the tenpai hands, face up -->
                 {#each r.tenpaiHands as th}
                   <div class="tenpaihand">
-                    <span class="tname">{seatOf(th.seat).name}</span>
+                    <span class="tname">{seatOf(th.seat).name} <i class="ttag">tenpai</i></span>
                     <span class="ttiles">
-                      {#each th.concealed as t}<Tile kind={t.kind} red={t.red} size={19} />{/each}
+                      {#each th.concealed as t}<Tile kind={t.kind} red={t.red} size={22} />{/each}
                       {#each th.melds as m}<span class="wmeld"><MeldRow melds={[m]} owner={th.seat} size={17} reveal /></span>{/each}
                     </span>
                   </div>
@@ -695,6 +708,10 @@
   /* ONE play-area rectangle (--wm × --hm), rendered identically for every seat and
      rotated into place: you 0, toimen 180, left +90, right -90. Discards sit in the
      rectangle's top-right with the open melds inline to their right. */
+  /* whose turn it is: their play area is outlined in vermilion */
+  .area.turn {
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 75%, transparent);
+  }
   .area {
     position: absolute;
     box-sizing: border-box;
@@ -1105,6 +1122,13 @@
   .overlay > .panel {
     margin: auto;
   }
+  /* after a win the cut-in plays on the table first; the card follows it in */
+  .overlay.afterwin {
+    animation: cardin 0.35s 1.3s both;
+  }
+  @keyframes cardin {
+    from { opacity: 0; }
+  }
   /* reacts: a card that fits takes every flick; one that scrolls keeps
      vertical panning (sideways flicks and the hold ring still react) */
   .overlay {
@@ -1248,7 +1272,7 @@
     background: #ffffff1f;
   }
   .wmeld {
-    margin-right: 6px;
+    margin-right: 4px;
     line-height: 0;
   }
   .wmeld :global(.melds) {
@@ -1334,6 +1358,7 @@
     to { transform: scale(1); opacity: 1; }
   }
   .tenpai { color: var(--muted); margin-top: 8px; }
+  .ttag { font-style: normal; font-size: 0.75em; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--good); }
   /* the game, hand by hand, under the podium */
   .hands {
     list-style: none;

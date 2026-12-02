@@ -64,14 +64,15 @@ export function countUp(node: HTMLElement, opts: { to: number; delay?: number; m
   };
 }
 
-/** the riichi cut-in currently on screen (Table triggers it when a riichi is declared) */
-export const cutin = writable<{ id: number; name: string; you: boolean } | null>(null);
+/** the cut-in currently on screen: a riichi (net.ts / the course), or a win (Table, as a hand ends) */
+export type CutinKind = 'riichi' | 'ron' | 'tsumo';
+export const cutin = writable<{ id: number; name: string; you: boolean; kind: CutinKind; from?: string } | null>(null);
 let cutinId = 0;
-export function showCutin(name: string, you: boolean): void {
+export function showCutin(name: string, you: boolean, kind: CutinKind = 'riichi', from?: string): void {
   const id = ++cutinId;
-  cutin.set({ id, name, you });
+  cutin.set({ id, name, you, kind, ...(from ? { from } : {}) });
   haptic([30, 40, 60]);
-  play('riichi');
+  if (kind === 'riichi') play('riichi'); // a win has its own sound (Table)
   setTimeout(() => shake(), 380);
   setTimeout(() => cutin.update((c) => (c?.id === id ? null : c)), 1700);
 }

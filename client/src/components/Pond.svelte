@@ -72,16 +72,23 @@
     background: rgba(40, 34, 26, 0.22);
     pointer-events: none;
   }
-  /* the newest discard on the table: a vermilion tick under it */
+  /* the newest discard on the table: a vermilion frame round it, thick enough
+     to survive a stream's compression, landing with a small pop */
   .slot.last::before {
     content: '';
     position: absolute;
-    left: 18%;
-    right: 18%;
-    bottom: -3px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
+    inset: calc(var(--tw) * -0.1);
+    border: max(2px, calc(var(--tw) * 0.11)) solid var(--accent);
+    border-radius: calc(var(--tw) * 0.18);
+    pointer-events: none;
+    z-index: 4;
+    animation: lastin 0.32s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  }
+  @keyframes lastin {
+    from { transform: scale(1.5); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slot.last::before { animation: none; }
   }
   /* riichi declaration tile: lying on its side */
   .slot.side {
