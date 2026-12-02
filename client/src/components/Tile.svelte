@@ -16,7 +16,7 @@
   import { face } from '../lib/tiles';
   import { spotKind } from '../lib/groups';
   import { doraKinds } from '../lib/tiles';
-  import { tileLabels, labelOf } from '../lib/ui';
+  import { tileLabels, courseLabels, labelOf } from '../lib/ui';
 
   export let kind = 0;
   export let red = false;
@@ -54,7 +54,7 @@
   aria-label={back ? 'hidden tile' : f.main + f.sub}
 >
   <img {src} alt="" draggable="false" />
-  {#if $tileLabels && !back && labelOf(kind)}
+  {#if ($tileLabels || $courseLabels) && !back && labelOf(kind)}
     <span class="lbl" aria-hidden="true" style="font-size:{Math.max(8, Math.round(size * 0.27))}px">{labelOf(kind)}</span>
   {/if}
   {#if holo}

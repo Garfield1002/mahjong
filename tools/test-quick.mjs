@@ -25,6 +25,8 @@ const myTurn = async () => {
   for (let i = 0; i < 300; i++) {
     if (await page.locator('.handbar.myturn').count()) return true;
     if (await page.locator('.overlay button.next').count()) await page.locator('.overlay button.next').click().catch(() => {});
+    // a call on offer would sit out its clock: pass it
+    else if (await page.locator('button.call.pass').count()) await page.locator('button.call.pass').click().catch(() => {});
     await page.waitForTimeout(50);
   }
   return false;

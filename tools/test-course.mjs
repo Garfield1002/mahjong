@@ -92,6 +92,15 @@ await page.locator('.coach button', { hasText: 'Hint' }).click().catch(() => {})
 await page.waitForTimeout(200);
 ok('Hint lights a tile to discard', (await page.locator('.hand .slot:has(.tile.spot)').count()) >= 1);
 await shot('hint');
+const why = await page.locator('.coach p').first().innerText();
+ok('the hint says why', /tenpai|lonely|weakest|safe|neighbours|improve/.test(why), why);
+// tap another tile: the coach says why not that one
+const other = page.locator('.hand .slot:not(:has(.tile.spot))').first();
+await other.locator('.tile').click();
+await page.waitForTimeout(300);
+const whyNot = await page.locator('.coach p').first().innerText();
+ok('tapping another tile: why not that one', whyNot !== why && /instead|close|almost/.test(whyNot), whyNot);
+await shot('why-not');
 const lit2 = page.locator('.hand .slot:has(.tile.spot)').first();
 await tap2(lit2);
 await page.waitForTimeout(3500);

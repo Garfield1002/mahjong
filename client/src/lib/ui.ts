@@ -30,6 +30,8 @@ tileLabels.subscribe((on) => {
   if (typeof localStorage !== 'undefined') localStorage.setItem(LABELS_KEY, on ? '1' : '0');
 });
 export const toggleLabels = (): void => tileLabels.update((v) => !v);
+/** the course always labels its tiles (beginners are reading them), whatever the setting */
+export const courseLabels = writable(false);
 
 /** the corner label for a tile kind: '1'–'9', a wind letter, none for dragons */
 export function labelOf(kind: number): string {

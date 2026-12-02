@@ -5,6 +5,7 @@
   import Coach from './Coach.svelte';
   import { Practice } from '../../lib/course/practice';
   import { showTableEvents, paceAfter } from '../../lib/course/feel';
+  import { get } from 'svelte/store';
   import { spotKind } from '../../lib/groups';
   import type { Action, PlayerView } from '@mahjong/engine';
 
@@ -43,15 +44,25 @@
     }
     // a tip about the moment just played is done with
     tip = '';
+    hinted = null;
     pump();
   }
 
+  /** the hint is up for this discard: tapping another tile asks "why not this one?" */
+  let hinted: number | null = null;
   function hint() {
-    const h = game.hint();
+    // the tile you picked out (tap, or the keyboard) is the one to compare
+    const chosen = get(spotKind);
+    const h = game.hint(chosen);
     if (!h) return;
-    spotKind.set(h.kind ?? null);
+    hinted = h.kind ?? null;
     tip = h.text;
     tipTone = 'say';
+    spotKind.set(h.kind ?? null);
+  }
+  $: if (hinted != null && tipTone === 'say' && $spotKind != null && view.phase === 'playing') {
+    const h = game.hint($spotKind);
+    if (h && h.kind === hinted) tip = h.text;
   }
 
   function next() {

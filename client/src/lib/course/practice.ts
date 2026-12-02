@@ -4,8 +4,9 @@
  * needs — once each, so it never nags — and a Hint button asks the bot what it
  * would do in your place.
  */
-import { GameEngine, chooseBotAction, type Action, type GameEvent, type PlayerView } from '@mahjong/engine';
+import { GameEngine, chooseBotAction, isSimple, type Action, type GameEvent, type PlayerView } from '@mahjong/engine';
 import { waitsOf } from '../waits';
+import { explainDiscard, tileName } from './explain';
 import { NAMES } from './runner';
 
 export class Practice {
@@ -51,30 +52,31 @@ export class Practice {
     if (this.eng.getState().phase === 'hand_end') this.eng.apply({ type: 'advance' });
   }
 
-  /** what the bot would do in your place */
-  hint(): { kind?: number; text: string } | null {
+  /**
+   * What the bot would do in your place, and why. With `chosen` (a tile kind
+   * you picked out) on your discard, why not that one.
+   */
+  hint(chosen?: number | null): { kind?: number; text: string } | null {
     const v = this.view();
     if (!v.legal.length) return null;
     const a = chooseBotAction(v);
     if (!a) return null;
     switch (a.type) {
-      case 'discard': {
-        const k = v.seats[0]!.hand?.find((t) => t.id === a.tileId)?.kind;
-        return { kind: k, text: a.riichi ? 'Declare riichi, and discard the lit tile.' : 'Discard the lit tile.' };
-      }
+      case 'discard':
+        return explainDiscard(v, !!a.riichi, chosen) ?? { text: 'Discard the lit tile.' };
       case 'tsumo':
-        return { text: 'Win: press Tsumo.' };
+        return { text: 'Your hand is complete: press Tsumo to win.' };
       case 'ron':
-        return { text: 'Win: press Ron.' };
+        return { text: 'That tile completes your hand: press Ron to win.' };
       case 'pon':
       case 'chi':
       case 'daiminkan':
-        return { text: `Call it: press ${a.type === 'daiminkan' ? 'Kan' : a.type === 'pon' ? 'Pon' : 'Chi'}.` };
+        return { text: callWhy(v, a.type) };
       case 'pass':
-        return { text: 'Let it go: press Pass.' };
+        return { text: passWhy(v) };
       case 'ankan':
       case 'kakan':
-        return { text: 'Make the kan.' };
+        return { text: 'Make the kan: your hand loses nothing, and a new dora indicator turns over.' };
       default:
         return null;
     }
@@ -122,4 +124,34 @@ export class Practice {
     if (v.turn === 0 && v.sub === 'action') return once('start', 'A short game against three bots. Play as you learned — tap Hint any time for a suggestion.');
     return null;
   }
+}
+
+const valueHonor = (v: PlayerView, k: number) => k >= 31 || k === 27 + ((v.you - v.dealer + 4) % 4) || k === v.roundWind;
+
+/** why the bot calls this tile */
+function callWhy(v: PlayerView, type: 'pon' | 'chi' | 'daiminkan'): string {
+  const k = v.claim?.tile.kind ?? -1;
+  const press = type === 'daiminkan' ? 'Kan' : type === 'pon' ? 'Pon' : 'Chi';
+  if (type !== 'chi' && valueHonor(v, k)) return `Call it — press ${press}. Three ${tileName(k)}s are a yaku on their own, so your hand can win even once it's open.`;
+  return `Call it — press ${press}. Your hand is all middle tiles, so it keeps a yaku (tanyao) once open, and this call brings you closer to tenpai.`;
+}
+
+/** why the bot lets this tile go */
+function passWhy(v: PlayerView): string {
+  const me = v.seats.find((s) => s.seat === v.you)!;
+  const k = v.claim?.tile.kind;
+  if (me.riichi) return 'You’re in riichi: your hand is locked, so you can only win. Press Pass.';
+  const riichi = v.seats.filter((s) => s.seat !== v.you && s.riichi);
+  if (riichi.length && v.legal.some((a) => a.type === 'pon' || a.type === 'chi')) {
+    return `${riichi.map((s) => s.name).join(' and ')} declared riichi: calling now uses up tiles you'd want for defence, and your hand isn't close enough to race. Press Pass.`;
+  }
+  if (v.legal.some((a) => a.type === 'pon' || a.type === 'chi')) {
+    const closed = me.melds.every((m) => m.type === 'ankan');
+    const junk = (me.hand ?? []).some((t) => !isSimple(t.kind)) || (k != null && !isSimple(k));
+    if (junk && !(k != null && valueHonor(v, k))) {
+      return `Calling opens your hand, and an open hand needs a yaku: this one would have none (it isn't all middle tiles, and the tile isn't a value honor). Press Pass${closed ? ' and keep riichi in reach' : ''}.`;
+    }
+    return `This call wouldn't bring you closer to tenpai — ${closed ? 'staying closed keeps riichi in reach' : 'keep your options open'}. Press Pass.`;
+  }
+  return 'Let it go: press Pass.';
 }

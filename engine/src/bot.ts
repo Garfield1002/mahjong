@@ -213,7 +213,81 @@ function chooseTurn(c: Ctx, legal: Action[]): Action {
     }
   }
 
-  // score each distinct discard kind: shanten first, then (where it can matter) ukeire
+  const { fold, scored } = rate(c, discards);
+  const pick = scored[0]!;
+
+  // keep a red five when discarding a five
+  const ofKind = discards.filter((d) => hand.find((t) => t.id === d.tileId)!.kind === pick.k);
+  const choice = ofKind.find((d) => !hand.find((t) => t.id === d.tileId)!.red) ?? ofKind[0]!;
+
+  // riichi on a closed tenpai with a live, non-furiten wait (not when folding)
+  if (choice.riichi && pick.s === 0 && pick.u > 0 && !pick.furiten && !fold) return choice;
+  return plain(choice);
+}
+
+/** one discard kind, as the bot weighs it */
+export interface RatedDiscard {
+  kind: number;
+  /** shanten after throwing it (0 = tenpai) */
+  shanten: number;
+  /** live tiles that would then improve the hand (0 when not worth counting: a worse shanten while pushing) */
+  ukeire: number;
+  /** tenpai, but on a wait already in your own discards */
+  furiten: boolean;
+  /** how much the hand wants to keep this kind (dora, value honors, shape) */
+  keep: number;
+  /** risk of dealing in to the players who threaten (0 = safe) */
+  danger: number;
+  /** tenpai after it: the winning kinds */
+  waits: number[];
+}
+export interface DiscardRating {
+  /** the hand is folding: safety first */
+  fold: boolean;
+  /** best first: the bot throws rated[0] */
+  rated: RatedDiscard[];
+  /** players who threaten, and how much (1 = riichi) */
+  threats: { seat: number; weight: number }[];
+  /** copies of each kind you can't see */
+  unseen: number[];
+  dora: number[];
+  valueHonors: number[];
+}
+
+/**
+ * The bot's view of each possible discard on your own turn, best first (the
+ * coach explains its hints from this). Null when there is no discard choice.
+ */
+export function rateDiscards(v: PlayerView): DiscardRating | null {
+  const me = v.seats.find((s) => s.seat === v.you);
+  const discards = v.legal.filter((a): a is Discard => a.type === 'discard');
+  if (!me?.hand || !discards.length) return null;
+  const c = context(v, me);
+  const { fold, scored } = rate(c, discards);
+  const counts = countsOf(me.hand.map((t) => t.kind));
+  return {
+    fold,
+    rated: scored.map((x) => {
+      counts[x.k]!--;
+      const w = x.s === 0 ? waits(c, counts, me.melds.length) : [];
+      counts[x.k]!++;
+      return { kind: x.k, shanten: x.s, ukeire: x.u, furiten: x.furiten, keep: x.keep, danger: x.danger, waits: w };
+    }),
+    threats: c.threats.map((t) => ({ seat: t.seat.seat, weight: t.weight })),
+    unseen: c.unseen,
+    dora: [...c.dora],
+    valueHonors: [...c.valueHonors],
+  };
+}
+
+interface Scored { k: number; s: number; u: number; furiten: boolean; keep: number; danger: number }
+
+/** score each distinct discard kind (shanten first, then where it can matter ukeire), best first */
+function rate(c: Ctx, discards: Discard[]): { fold: boolean; scored: Scored[] } {
+  const { v, me } = c;
+  const hand = me.hand!;
+  const melds = me.melds.length;
+  const counts = countsOf(hand.map((t) => t.kind));
   const kinds = [...new Set(discards.map((d) => hand.find((t) => t.id === d.tileId)!.kind))];
   const shantens = kinds.map((k) => {
     counts[k]!--;
@@ -228,7 +302,7 @@ function chooseTurn(c: Ctx, legal: Action[]): Action {
   const fold =
     threat >= 1 ? best >= 2 || (best === 1 && v.wallRemaining < 40) : threat > 0 && best >= 2 && v.wallRemaining < 25;
 
-  const scored = kinds.map((k, i) => {
+  const scored: Scored[] = kinds.map((k, i) => {
     const s = shantens[i]!;
     counts[k]!--;
     // when pushing, a worse shanten never wins the sort: skip its ukeire
@@ -240,26 +314,18 @@ function chooseTurn(c: Ctx, legal: Action[]): Action {
     return { k, s, u: furiten ? u * 0.3 : u, furiten, keep: keepValue(c, counts, k) + (red ? 3 : 0), danger: danger(c, k) * (red ? 1.3 : 1) };
   });
 
-  let pick;
   if (fold) {
-    pick = scored.sort((a, b) => a.danger - b.danger || a.s - b.s || b.u - a.u || a.keep - b.keep)[0]!;
+    scored.sort((a, b) => a.danger - b.danger || a.s - b.s || b.u - a.u || a.keep - b.keep);
   } else {
     // efficiency first; among close options, shy away from dangerous tiles
-    pick = scored.sort(
+    scored.sort(
       (a, b) =>
         a.s - b.s ||
         b.u - b.danger * threat * 2 - (a.u - a.danger * threat * 2) ||
         a.keep - b.keep,
-    )[0]!;
+    );
   }
-
-  // keep a red five when discarding a five
-  const ofKind = discards.filter((d) => hand.find((t) => t.id === d.tileId)!.kind === pick.k);
-  const choice = ofKind.find((d) => !hand.find((t) => t.id === d.tileId)!.red) ?? ofKind[0]!;
-
-  // riichi on a closed tenpai with a live, non-furiten wait (not when folding)
-  if (choice.riichi && pick.s === 0 && pick.u > 0 && !pick.furiten && !fold) return choice;
-  return plain(choice);
+  return { fold, scored };
 }
 
 /** a tenpai hand (13 tiles, or 14 for after-the-fact checks) still has a wait after a kan */

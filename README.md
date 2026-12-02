@@ -15,7 +15,9 @@ MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
 **Learn to play** (`/?learn`, linked from the name screen): ten short lessons for
 someone who has never played — tiles, a winning hand, discards, yaku, calls, riichi,
 dora, furiten, playing safe, a whole game — each a fixed deal on the real table
-with a coach, then a practice game against bots with tips and a Hint button. Runs
+with a coach, then a practice game against bots with tips and a Hint button that
+says why (and, with a tile picked out, why not that one). Tiles are labelled
+throughout. Runs
 entirely in the browser; progress is kept on the device. **Using the app**
 (`/?learn=app`, "Tour the app" on the name screen, for players who know the game):
 one hand that waits for you to try each of the app's own tools — lighting tiles,
@@ -32,7 +34,7 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
   tabs); ←/→ and ↑/Enter, D throws the drawn tile, T/R/K tsumo, riichi, kan; on a call 1–9,
   P/C/K, R ron, Esc pass; Shift+arrows react; W/A chips, S sort, M sound, L labels,
   Enter for Next.
-- **Tile labels** (per device; lobby, course menu, or L): a small 1–9 / E S W N in
+- **Tile labels** (per device; lobby or L; always on in the course): a small 1–9 / E S W N in
   each tile's corner, for players still learning the characters, and their audience.
 - **Clock**: normal (5 s + 20 s bank), relaxed (3×), or **off** — no timer and the
   result waits for everyone's Next (a dropped player still gets a bot after a minute). Queue discards ahead of
