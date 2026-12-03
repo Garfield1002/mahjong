@@ -471,6 +471,7 @@
   $: if (claimKey !== lastClaimKey) {
     lastClaimKey = claimKey;
     claimActed = false;
+    ronGuard = null;
   }
   // only when the count really changes (a refused call comes back)
   let refusalsSeen = 0;
@@ -523,7 +524,16 @@
   let trayH = 0;
   $: if (typeof document !== 'undefined' && trayH) document.documentElement.style.setProperty('--tray-h', `${trayH}px`);
   const KANJI: Record<string, string> = { pon: '碰', chi: '吃', daiminkan: '槓', ron: '栄和' };
+  /** a call tapped while a Ron is on offer: held once, so a win isn't thrown away by a slip */
+  let ronGuard: Action['type'] | null = null;
   function doClaim(a: Action) {
+    const ronOpen = claimActions.some((x) => x.type === 'ron');
+    if (ronOpen && a.type !== 'ron' && a.type !== 'pass' && ronGuard !== a.type) {
+      ronGuard = a.type;
+      haptic([20, 40, 20]);
+      return;
+    }
+    ronGuard = null;
     claimActed = true;
     onAct(a);
   }
@@ -569,7 +579,7 @@
     <div class="calls" class:many={claimActions.length + (canPass ? 1 : 0) >= 4}>
       {#each claimActions as a, i}
         <button class="call {a.type === 'ron' ? 'ron' : ''}" style="animation-delay:{60 + i * 60}ms" aria-label={callLabel(a.type) + ('red' in a && a.red ? ' with the red five' : '')} on:click={() => doClaim(a)}>
-          <span class="kanji">{KANJI[a.type] ?? ''}</span>
+          <span class="kanji">{KANJI[a.type] ?? ''}<small class="cw">{callLabel(a.type)}</small></span>
           <span class="ctiles">
             {#each preview(a, groupOf) as p}
               <span class="ct" class:taken={p.taken} class:grouped={!!p.color} style={p.color ? `--gc:${p.color}` : ''}><Tile kind={p.kind} red={p.red} size={claimActions.length >= 3 ? 17 : 22} /></span>
@@ -577,6 +587,10 @@
           </span>
         </button>
       {/each}
+      {#if ronGuard}
+        <!-- you tapped a call, but this tile wins your hand: one more tap calls anyway -->
+        <p class="ronguard" role="alert"><b>You can Ron!</b> This tile wins your hand. Tap {callLabel(ronGuard)} again to call it anyway.</p>
+      {/if}
       {#if canPass}
         <button class="call pass" style="animation-delay:{60 + claimActions.length * 60}ms" on:click={() => doClaim({ type: 'pass', seat: view.you })}>
           <span class="plabel">Pass</span>
@@ -1012,6 +1026,47 @@
     line-height: 1;
     letter-spacing: -1px;
     color: #17130f;
+  }
+  /* the call's name beside its kanji, for those still learning them */
+  .cw {
+    margin-left: 5px;
+    font-family: var(--sans, system-ui);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    vertical-align: middle;
+    opacity: 0.75;
+  }
+  /* a slip of its own, just above the calls: the buttons keep their size */
+  /* many calls on a narrow screen: the name goes under the kanji */
+  .calls.many .cw {
+    display: block;
+    margin: 2px 0 0;
+    font-size: 9.5px;
+    text-align: center;
+  }
+  .calls.many .kanji {
+    text-align: center;
+  }
+  .ronguard {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 4px);
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #fbf6ec;
+    box-shadow: 0 4px 14px #0006;
+    font-size: 12.5px;
+    line-height: 1.3;
+    text-align: center;
+    color: #3d352a;
+    animation: btnin 0.25s ease-out both;
+  }
+  .ronguard b {
+    color: var(--shu);
   }
   .call.ron .kanji {
     color: var(--on-accent);

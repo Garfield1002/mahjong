@@ -165,6 +165,21 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736], [1024, 768
     return { n: ts.length, out: ts.filter((r) => r.left < a.left - 1 || r.right > a.right + 1 || r.top < a.top - 1 || r.bottom > a.bottom + 1).length };
   });
   ok(`demo ${w}x${h}: four calls all on the mat`, calls.n === 13 && calls.out === 0, `${calls.out} of ${calls.n} outside`);
+  if (w <= 414) {
+    // a Pon tapped while Ron is on offer is held once; the second tap calls
+    await p.goto(`http://localhost:${port}/?demo=multicall`, { waitUntil: 'networkidle' });
+    await p.waitForTimeout(600);
+    await p.locator('.call', { hasText: 'Pon' }).first().click();
+    await p.waitForTimeout(300);
+    const held = (await p.locator('.ronguard').count()) === 1 && (await p.locator('.calls').count()) === 1;
+    const g = await p.evaluate(() => {
+      const r = document.querySelector('.ronguard').getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && [...document.querySelectorAll('.call')].every((c) => c.getBoundingClientRect().bottom > r.bottom);
+    });
+    await p.locator('.call', { hasText: 'Pon' }).first().click();
+    await p.waitForTimeout(300);
+    ok(`demo ${w}x${h}: a Pon over a Ron asks once, then calls`, held && g && (await p.locator('.calls').count()) === 0);
+  }
   await p.close();
 }
 

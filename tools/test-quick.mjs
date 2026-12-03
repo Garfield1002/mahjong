@@ -61,6 +61,12 @@ for (const key of ['Escape', '2']) {
   await demo.waitForSelector('.calls');
   await demo.keyboard.press(key);
   await demo.waitForTimeout(200);
+  // a Pon (2) while Ron is on offer is held once: the key again calls it
+  if (key === '2') {
+    ok('a Pon key over a Ron asks first', (await demo.locator('.ronguard').count()) === 1);
+    await demo.keyboard.press(key);
+    await demo.waitForTimeout(200);
+  }
   ok(`call prompt answered by the "${key}" key`, (await demo.locator('.calls').count()) === 0);
 }
 ok('no page errors', errors.length === 0, errors[0] ?? '');
