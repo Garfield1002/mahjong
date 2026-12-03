@@ -19,7 +19,7 @@
   import { keyHelp } from '../lib/ui';
   import { clocks, away, history, lobby } from '../lib/net';
   import { stats, summary } from '../lib/stats';
-  import { shake, haptic, countUp, showCutin } from '../lib/fx';
+  import { shake, haptic, countUp, showCutin, tierOf, CUTIN_MS, YAKUMAN_KANJI } from '../lib/fx';
   import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
@@ -219,23 +219,41 @@
   // the moment a hand ends: jolt the table (harder for a win), buzz the phone
   let lastEndKey = '';
   /** a win's cut-in is on: the result card waits for it */
-  const WIN_BEAT_MS = 1700;
   let winBeat = false;
   $: endKey = view.phase !== 'playing' && view.lastResult ? `${view.roundWind}|${view.kyoku}|${view.honba}|${view.lastResult.deltas.join(',')}` : '';
   $: if (endKey && endKey !== lastEndKey) {
     lastEndKey = endKey;
-    if (view.lastResult?.type === 'win' && !review) {
-      // the win, on the table, before the card: who, ron or tsumo, off whom
-      const w = view.lastResult.wins;
-      const from = w[0] && !w[0].tsumo ? seatOf(w[0].from).name : undefined;
-      showCutin(w.map((x) => seatOf(x.seat).name).join(' & '), w.some((x) => x.seat === view.you), w[0]?.tsumo ? 'tsumo' : 'ron', from);
+    const w = view.lastResult?.type === 'win' ? view.lastResult.wins : [];
+    // the biggest of the wins sets the size of the moment
+    const top = w.reduce<(typeof w)[number] | undefined>((a, x) => (!a || tierOf(x.score.limit, x.score.yakuman) > tierOf(a.score.limit, a.score.yakuman) ? x : a), undefined);
+    const tier = top ? tierOf(top.score.limit, top.score.yakuman) : 0;
+    if (top && !review) {
+      // the win, on the table, before the card: who, ron or tsumo, off whom, how big
+      const from = !w[0]!.tsumo ? seatOf(w[0]!.from).name : undefined;
+      const yakuman =
+        tier === 3
+          ? (() => {
+              const ys = top.score.yaku.filter((y) => y.yakuman).map((y) => y.name);
+              const names = ys.length ? ys : ['Kazoe yakuman'];
+              return {
+                names,
+                kanji: names.map((n) => YAKUMAN_KANJI[n] ?? '役満'),
+                tiles: [...top.concealed, { ...top.winTile, win: true }, ...top.melds.flatMap((m) => m.tiles.map((kind) => ({ kind, red: false })))],
+              };
+            })()
+          : undefined;
+      showCutin(w.map((x) => seatOf(x.seat).name).join(' & '), w.some((x) => x.seat === view.you), w[0]!.tsumo ? 'tsumo' : 'ron', from, {
+        tier,
+        ...(tier === 1 || tier === 2 ? { limit: top.score.limit } : {}),
+        ...(yakuman ? { yakuman } : {}),
+      });
       winBeat = true;
-      setTimeout(() => (winBeat = false), WIN_BEAT_MS);
+      setTimeout(() => (winBeat = false), CUTIN_MS[tier]);
     }
-    if (view.lastResult?.type === 'win' && !view.standings) {
+    if (top && !view.standings) {
       setTimeout(shake, 230); // as the seal lands
       haptic([0, 230, 80, 60, 120]);
-      setTimeout(() => play('win'), 200);
+      setTimeout(() => play(tier === 3 ? 'yakuman' : tier ? 'limit' : 'win'), tier === 3 ? 60 : 200);
     }
   }
 

@@ -66,13 +66,77 @@ export function countUp(node: HTMLElement, opts: { to: number; delay?: number; m
 
 /** the cut-in currently on screen: a riichi (net.ts / the course), or a win (Table, as a hand ends) */
 export type CutinKind = 'riichi' | 'ron' | 'tsumo';
-export const cutin = writable<{ id: number; name: string; you: boolean; kind: CutinKind; from?: string } | null>(null);
+
+/**
+ * How big the moment is: 0 a riichi or a plain win, 1 mangan / haneman, 2
+ * baiman / sanbaiman, 3 a yakuman (its own scene).
+ */
+export type CutinTier = 0 | 1 | 2 | 3;
+
+export interface Cutin {
+  id: number;
+  name: string;
+  you: boolean;
+  kind: CutinKind;
+  from?: string;
+  tier: CutinTier;
+  /** "Mangan", "Haneman"… (tier 1–2) */
+  limit?: string;
+  /** a yakuman: its names, and the hand laid out tile by tile */
+  yakuman?: { names: string[]; kanji: string[]; tiles: { kind: number; red: boolean; win?: boolean }[] };
+}
+
+/** how long each tier holds the table (the result card waits for it) */
+export const CUTIN_MS: Record<CutinTier, number> = { 0: 1700, 1: 2300, 2: 2600, 3: 4800 };
+
+export function tierOf(limit: string, yakuman: number): CutinTier {
+  if (yakuman > 0 || /yakuman/i.test(limit)) return 3;
+  if (limit === 'Baiman' || limit === 'Sanbaiman') return 2;
+  if (limit === 'Mangan' || limit === 'Haneman') return 1;
+  return 0;
+}
+
+/** yakuman names in kanji, for the yakuman scene */
+export const YAKUMAN_KANJI: Record<string, string> = {
+  'Kokushi musou': '国士無双',
+  'Kokushi musou juusan menmachi': '国士無双十三面',
+  Daisangen: '大三元',
+  Suuankou: '四暗刻',
+  'Suuankou tanki': '四暗刻単騎',
+  Tsuuiisou: '字一色',
+  Ryuuiisou: '緑一色',
+  Chinroutou: '清老頭',
+  Shousuushii: '小四喜',
+  Daisuushii: '大四喜',
+  'Chuuren poutou': '九蓮宝燈',
+  'Junsei chuuren poutou': '純正九蓮宝燈',
+  Suukantsu: '四槓子',
+  Tenhou: '天和',
+  Chiihou: '地和',
+  'Kazoe yakuman': '数え役満',
+};
+
+export const cutin = writable<Cutin | null>(null);
 let cutinId = 0;
-export function showCutin(name: string, you: boolean, kind: CutinKind = 'riichi', from?: string): void {
+export function showCutin(
+  name: string,
+  you: boolean,
+  kind: CutinKind = 'riichi',
+  from?: string,
+  big: { tier?: CutinTier; limit?: string; yakuman?: Cutin['yakuman'] } = {},
+): void {
   const id = ++cutinId;
-  cutin.set({ id, name, you, kind, ...(from ? { from } : {}) });
-  haptic([30, 40, 60]);
+  const tier = big.tier ?? 0;
+  cutin.set({ id, name, you, kind, tier, ...(from ? { from } : {}), ...(big.limit ? { limit: big.limit } : {}), ...(big.yakuman ? { yakuman: big.yakuman } : {}) });
+  if (tier === 3) {
+    // a long, rising buzz as the gold lands, then the hand
+    haptic([40, 60, 40, 60, 80, 120, 200]);
+    setTimeout(() => shake(), 1250);
+  } else {
+    haptic(tier ? [30, 40, 60, 80, 120] : [30, 40, 60]);
+    setTimeout(() => shake(), 380);
+    if (tier) setTimeout(() => shake(), 880); // the seal lands
+  }
   if (kind === 'riichi') play('riichi'); // a win has its own sound (Table)
-  setTimeout(() => shake(), 380);
-  setTimeout(() => cutin.update((c) => (c?.id === id ? null : c)), 1700);
+  setTimeout(() => cutin.update((c) => (c?.id === id ? null : c)), CUTIN_MS[tier]);
 }

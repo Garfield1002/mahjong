@@ -70,3 +70,102 @@ Validation: targeted rule tests now; real-log replay once a dataset is provided
 ## Open-source basics
 LICENSE (MIT), mjai log export (also the backbone for log validation later),
 faster shanten tables. npm packaging only after the rules are validated.
+
+## Next — from the 2026-12-03 reviews
+Four reviews (streamer, serious player vs Mahjong Soul/Tenhou, total beginner,
+coach quality) plus a code/test reliability review. Verdicts: a serious pick for
+friend games and the best beginner onboarding around; not streamer-ready; can't
+compete broadly yet (no competitive layer, weak bots); coach advice ≈ Tenhou 1-kyu.
+
+**Priority (owner): satisfying wins, by win type; yakuman must feel special.**
+Today riichi and every win share one 1.7 s torn-paper cut-in; a yakuman only
+adds a gold 役満 stamp on the card.
+
+### Stream
+- Streamer mode: invite link blurred (copy button), table Locked once the game
+  starts (a viewer with the link took a bot's seat mid-game and won).
+- Spectator view: read-only `?watch`, four hands open on a 1–2 hand delay.
+- 720p legibility: result-card text, the cut-in's "off X" line (≥24 px), hub
+  names that fit Twitch handles; a wide layout with bigger ponds (45% of a
+  1920 frame is empty).
+- Keep the game record client-side at game end; replay with all hands open.
+
+### Competing with the incumbents
+- Identity + saved games + a rating (opt-in passkey / magic link); everything
+  competitive builds on it.
+- Stronger bots: let Mortal fill a seat through the existing mjai host path.
+  Today's bot: always riichi (never dama), no placement/oorasu sense, defence
+  reads only the riichi player's own pond, calls only for yakuhai/tanyao.
+- Durability: a Fly volume + the existing Store so games survive deploys.
+- Sanma; Mahjong Soul ruleset options later.
+- Small phones: pond tiles ~15 px at 360×640 — let them grow or hold-to-zoom.
+- Post-game: link the mjai log to mjai-reviewer / Mortal review.
+
+### Beginners
+- From the course back to the friend's table: "Play with friends" opens a new
+  table; pass the invite's table id and say "Back to <friend>'s table". The
+  last card's "turn on Learning table" is host-only: "ask the host to…".
+- Coach ✗ contradicting its own plan ("throw the loners" → throw a lone North
+  → "✗ Faster, but cheaper…"): no value verdicts while the plan is the early
+  one; name the yaku the value comes from.
+- English captions under 栄和 / 碰 / 吃 (the coach says "press Ron/Pon").
+- Terms before they're taught: han/fu + dora on lesson 2's card, pinfu in
+  lesson 4, ura dora before the dora lesson; coach chips in English first
+  ("Red dragons", "Half flush") with the Japanese as subtitle.
+- Show, don't tell: lessons 1, 7 and 10 are cards (10 = five text cards) —
+  make 10 a scripted exhaustive draw with honba.
+- App tour after the practice game, not before. Lesson 10 promises a Hint
+  button that no longer exists. Labels on at normal tables once the course
+  was taken on this device. The fold ✗ that repeats turn after turn should
+  point at the safe tile.
+
+### Coach (≈ 1-kyu; level with the bot on points)
+- Riichi/dama decision: never riichi a dead wait (it does, 0 left); dama a
+  yaku-backed mangan+, bad waits late, oorasu when any win will do; the
+  riichi reason says "gives your closed hand a yaku" even when it has one.
+- Scores and placement: oorasu calls (it pons haku in 4th needing a mangan),
+  deal-in cost by dealer and estimated value (flat 6000 today).
+- Value from the real scorer (tanyao, pinfu, fu count), one yaku-legal
+  shanten throughout (it can steer into a yakuless open hand).
+- "Careful" as a cost, not a veto on every call (it refuses a chun pon that
+  gives yaku + speed).
+- One source for the short reason, "why?" and the verdict (they disagree);
+  "few tiles are left" printed at 55 tiles; dealer "cheap hand: push" wording.
+- The reviewer's 10 positions as regression tests.
+
+### Bugs found
+- "RONOFF MIKA" in the win cut-in (fixed 2026-12-03).
+- Any seated player's "Play again" deletes the finished game's log/replay for
+  everyone.
+- The mjai export doesn't record the rules (length, red fives).
+- No "reconnecting…" notice when the socket dies (no client heartbeat).
+- "1 000" wraps on the Riichi yaku card.
+
+### Reliability (code/test review, 2026-12-03)
+1. **Game-breaking — client UI freezes for good:** `auto.ts` `react()` sends
+   on a CONNECTING socket during a reconnect → `InvalidStateError` thrown in a
+   store subscriber → Svelte's global subscriber queue stalls and no store
+   updates again until reload. Guard every send on `readyState === OPEN`,
+   try/catch `react()`.
+2. **Game-breaking — everyone away, bots finish and the table is deleted:**
+   with no human connected, bots take the seats after 60 s, play the game out,
+   and the sweep drops it. Don't drive bots / clocks / away timers while no
+   human is connected; resume on rejoin.
+3. Rematch marks a gone player present again (`away` reset): ~35 s of clock
+   per rematch. Same on restore.
+4. Dead socket never detected client-side (no ping, no visibilitychange): no
+   "reconnecting…", taps lost; premove `lastKey` swallows the retry after
+   reconnect. Client ping/pong + reconnect on visibility/online; clear
+   `lastKey` on `joined`.
+5. No caps on sockets/tables/message rate (1000 sockets → 1000 tables of bots);
+   a refused join still creates a table.
+6. One exception in a table's timer step freezes that table (no per-step
+   try/catch in `afterChange`/`doAdvance`).
+7. Actions carry no decision id: a late Pass can land on the next window (and
+   forfeit a ron).
+8. Snapshots drop clock preset, coach, lock, bans, session, history.
+9. One Fly machine only (two would split tables): checked 2026-12-03, count 1; keep deploying with `--ha=false`.
+Test gaps: claim-timeout tests exercise `autoPassClaims`, which production
+never calls (production goes through the seat clock); client store safety
+when send throws; all-humans-gone; rematch with an absent seat; fault
+injection; `log.test` flaky with an unpinned random seed.

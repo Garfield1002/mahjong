@@ -8,11 +8,13 @@
   import CoachPanel from './components/CoachPanel.svelte';
   import YakuCard from './components/YakuCard.svelte';
   import { courseLabels } from './lib/ui';
-  import { showCutin } from './lib/fx';
+  import { showCutin, tierOf, YAKUMAN_KANJI } from './lib/fx';
+  import { play as playSound } from './lib/sound';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
+  import { parseHand } from '@mahjong/engine';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
   import { toasts, history } from './lib/net';
   import { handOrder } from './lib/hand';
@@ -22,6 +24,34 @@
     installScale();
     if (!isDemo) installAutoPlay();
     if (demoKind === 'riichi') showCutin('Mika', false);
+    // ?demo=win&w=ron|tsumo|mangan|haneman|baiman|sanbaiman|yakuman|kokushi (&loop):
+    // each size of win's moment, on the demo table
+    if (demoKind === 'win') {
+      const w = params.get('w') ?? 'ron';
+      const T = (s: string) => parseHand(s).tiles.map((kind) => ({ kind, red: false }));
+      const show = () => {
+        if (w === 'ron') showCutin('Mika', false, 'ron', 'Ken');
+        else if (w === 'tsumo') showCutin('You', true, 'tsumo');
+        else if (w === 'yakuman' || w === 'kokushi') {
+          const kokushi = w === 'kokushi';
+          const hand = kokushi ? T('19m19p19s1234567z') : T('555z666z777z234m1p');
+          const win = kokushi ? { kind: 0, red: false, win: true } : { kind: 9, red: false, win: true };
+          const names = kokushi ? ['Kokushi musou'] : ['Daisangen'];
+          playSound('yakuman');
+          showCutin(kokushi ? 'Ken' : 'You', !kokushi, kokushi ? 'ron' : 'tsumo', kokushi ? 'Aya' : undefined, {
+            tier: 3,
+            yakuman: { names, kanji: names.map((n) => YAKUMAN_KANJI[n] ?? '役満'), tiles: [...hand, win] },
+          });
+        } else {
+          const limit = w[0]!.toUpperCase() + w.slice(1);
+          const tier = tierOf(limit, 0);
+          playSound('limit');
+          showCutin('Aya', false, 'ron', 'Mika', { tier, limit });
+        }
+      };
+      show();
+      if (params.has('loop')) setInterval(show, 6000);
+    }
     if (demoKind === 'reacts' || demoKind === 'reactresult') {
       // every seat stamps, over and over: one of each kind
       const you = demoKind === 'reacts' ? demoView.you : demoResult.you;

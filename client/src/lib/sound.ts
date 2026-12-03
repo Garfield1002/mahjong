@@ -68,7 +68,7 @@ function tone(c: AudioContext, at: number, f0: number, f1: number, dur: number, 
   o.stop(at + dur + 0.02);
 }
 
-export type Sound = 'discard' | 'call' | 'riichi' | 'win' | 'tick' | 'dora' | 'beat' | 'offer' | 'hurry' | 'react';
+export type Sound = 'discard' | 'call' | 'riichi' | 'win' | 'limit' | 'yakuman' | 'tick' | 'dora' | 'beat' | 'offer' | 'hurry' | 'react';
 
 export function play(s: Sound): void {
   const c = audio();
@@ -97,6 +97,27 @@ export function play(s: Sound): void {
       tone(c, t + 0.12, 1320, 1320, 0.9, 0.1);
       tone(c, t + 0.24, 1760, 1760, 0.8, 0.07);
       break;
+    case 'limit': // a mangan or more: two taiko strikes and a full bell chord as the seal lands
+      tone(c, t, 115, 50, 0.7, 0.95);
+      noise(c, t, 0.14, 200, 1.2, 0.85);
+      tone(c, t + 0.34, 95, 42, 0.9, 1);
+      noise(c, t + 0.34, 0.18, 170, 1.1, 0.9);
+      for (const [f, g] of [[659, 0.16], [880, 0.14], [1319, 0.1], [1760, 0.07]] as const) tone(c, t + 0.36, f, f, 1.6, g);
+      break;
+    case 'yakuman': {
+      // a temple gong (low, long, a little inharmonic), then a rising bell
+      // phrase in the miyako-bushi scale, and a last shimmer
+      tone(c, t, 62, 58, 3.6, 1);
+      tone(c, t, 124 * 1.01, 118, 3.2, 0.35);
+      tone(c, t, 171, 165, 2.6, 0.2);
+      noise(c, t, 0.35, 140, 0.9, 0.9);
+      const phrase = [659, 698, 880, 988, 1047, 1319];
+      phrase.forEach((f, i) => tone(c, t + 0.9 + i * 0.16, f, f, 1.4, 0.16));
+      for (const [f, g] of [[1319, 0.12], [1976, 0.08], [2637, 0.05]] as const) tone(c, t + 1.95, f, f, 2.2, g);
+      tone(c, t + 1.95, 98, 45, 1.2, 0.8);
+      noise(c, t + 1.95, 0.2, 180, 1.1, 0.7);
+      break;
+    }
     case 'tick': // your turn: a small high woodblock
       tone(c, t, 1500, 1200, 0.05, 0.18, 'triangle');
       break;
