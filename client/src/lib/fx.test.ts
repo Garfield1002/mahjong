@@ -23,3 +23,12 @@ describe('the size of a win’s moment', () => {
     for (const n of names) expect(YAKUMAN_KANJI[n], n).toBeTruthy();
   });
 });
+
+import { handName } from './fx';
+describe('handName', () => {
+  it('names the limit, then the biggest yaku, without dora', () => {
+    expect(handName('', [{ name: 'Yakuhai (haku)', han: 1 }, { name: 'Dora', han: 2 }])).toBe('Yakuhai (haku)');
+    expect(handName('Mangan', [{ name: 'Riichi', han: 1 }, { name: 'Honitsu', han: 3 }, { name: 'Aka dora', han: 1 }])).toBe('Mangan · Honitsu · Riichi');
+    expect(handName('Haneman', [1, 2, 3, 4, 5].map((h) => ({ name: `Y${h}`, han: h })))).toBe('Haneman · Y5 · Y4 · Y3\u00a0+2');
+  });
+});

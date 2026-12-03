@@ -19,7 +19,7 @@
   import { keyHelp } from '../lib/ui';
   import { clocks, away, history, lobby } from '../lib/net';
   import { stats, summary } from '../lib/stats';
-  import { shake, haptic, countUp, showCutin, tierOf, CUTIN_MS, YAKUMAN_KANJI } from '../lib/fx';
+  import { shake, haptic, countUp, showCutin, handName, tierOf, CUTIN_MS, YAKUMAN_KANJI } from '../lib/fx';
   import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
   import { backOut } from 'svelte/easing';
@@ -244,6 +244,7 @@
           : undefined;
       showCutin(w.map((x) => seatOf(x.seat).name).join(' & '), w.some((x) => x.seat === view.you), w[0]!.tsumo ? 'tsumo' : 'ron', from, {
         tier,
+        hand: handName(top.score.limit, top.score.yaku),
         ...(tier === 1 || tier === 2 ? { limit: top.score.limit } : {}),
         ...(yakuman ? { yakuman } : {}),
       });

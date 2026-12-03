@@ -82,6 +82,7 @@
           <span class="who">
             <span class="name">{c.name}</span>
             <span class="word">{c.kind}{#if c.from}<i>off {c.from}</i>{/if}</span>
+            {#if c.hand}<span class="hname">{c.hand}</span>{/if}
           </span>
         </div>
       </div>
@@ -184,6 +185,8 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
+    max-width: min(48vw, 440px);
     animation: brush var(--d) 60ms ease-out both;
   }
   .name {
@@ -203,6 +206,15 @@
     font-style: normal;
     letter-spacing: 2px;
     color: #17130f;
+  }
+  /* the hand's name: what the win was */
+  .hname {
+    margin-top: 3px;
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 1.2;
+    color: #3d352a;
   }
   .word {
     font-size: 15px;
@@ -411,6 +423,7 @@
     .t2 .kanji { font-size: 164px; }
     .name { font-size: 40px; }
     .word { font-size: 22px; }
+    .hname { font-size: 24px; }
     .lseal { transform: scale(1.4); transform-origin: top left; }
     .scroll { width: min(70vw, 680px); padding: 34px 20px 28px; gap: 14px; }
     .mark { width: 280px; height: 250px; }

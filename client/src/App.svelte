@@ -30,8 +30,8 @@
       const w = params.get('w') ?? 'ron';
       const T = (s: string) => parseHand(s).tiles.map((kind) => ({ kind, red: false }));
       const show = () => {
-        if (w === 'ron') showCutin('Mika', false, 'ron', 'Ken');
-        else if (w === 'tsumo') showCutin('You', true, 'tsumo');
+        if (w === 'ron') showCutin('Mika', false, 'ron', 'Ken', { hand: 'Yakuhai (haku)' });
+        else if (w === 'tsumo') showCutin('You', true, 'tsumo', undefined, { hand: 'Riichi · Menzen tsumo · Pinfu' });
         else if (w === 'yakuman' || w === 'kokushi') {
           const kokushi = w === 'kokushi';
           const hand = kokushi ? T('19m19p19s1234567z') : T('555z666z777z234m1p');
@@ -46,7 +46,7 @@
           const limit = w[0]!.toUpperCase() + w.slice(1);
           const tier = tierOf(limit, 0);
           playSound('limit');
-          showCutin('Aya', false, 'ron', 'Mika', { tier, limit });
+          showCutin('Aya', false, 'ron', 'Mika', { tier, limit, hand: `${limit} · Riichi · Tanyao · Iipeikou +2` });
         }
       };
       show();

@@ -82,6 +82,8 @@ export interface Cutin {
   tier: CutinTier;
   /** "Mangan", "Haneman"… (tier 1–2) */
   limit?: string;
+  /** the hand's name: the limit, then its main yaku ("Mangan · Riichi · Tanyao") */
+  hand?: string;
   /** a yakuman: its names, and the hand laid out tile by tile */
   yakuman?: { names: string[]; kanji: string[]; tiles: { kind: number; red: boolean; win?: boolean }[] };
 }
@@ -116,6 +118,14 @@ export const YAKUMAN_KANJI: Record<string, string> = {
   'Kazoe yakuman': '数え役満',
 };
 
+/** the hand's name for the cut-in: its limit, then its biggest yaku (dora aren't yaku) */
+export function handName(limit: string, yaku: { name: string; han: number }[], max = 3): string {
+  const ys = yaku.filter((y) => !/dora$/i.test(y.name)).sort((a, b) => b.han - a.han);
+  const names = ys.slice(0, max).map((y) => y.name);
+  if (ys.length > max) names[max - 1] += `\u00a0+${ys.length - max}`;
+  return [...(limit && !/yakuman/i.test(limit) ? [limit] : []), ...names].join(' · ');
+}
+
 export const cutin = writable<Cutin | null>(null);
 let cutinId = 0;
 export function showCutin(
@@ -123,11 +133,11 @@ export function showCutin(
   you: boolean,
   kind: CutinKind = 'riichi',
   from?: string,
-  big: { tier?: CutinTier; limit?: string; yakuman?: Cutin['yakuman'] } = {},
+  big: { tier?: CutinTier; limit?: string; hand?: string; yakuman?: Cutin['yakuman'] } = {},
 ): void {
   const id = ++cutinId;
   const tier = big.tier ?? 0;
-  cutin.set({ id, name, you, kind, tier, ...(from ? { from } : {}), ...(big.limit ? { limit: big.limit } : {}), ...(big.yakuman ? { yakuman: big.yakuman } : {}) });
+  cutin.set({ id, name, you, kind, tier, ...(from ? { from } : {}), ...(big.limit ? { limit: big.limit } : {}), ...(big.hand ? { hand: big.hand } : {}), ...(big.yakuman ? { yakuman: big.yakuman } : {}) });
   if (tier === 3) {
     // a long, rising buzz as the gold lands, then the hand
     haptic([40, 60, 40, 60, 80, 120, 200]);
