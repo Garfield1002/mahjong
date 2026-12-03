@@ -248,3 +248,30 @@ export const demoStandings: PlayerView = {
     { seat: 1, score: 11000, placement: 4, finalPoints: -39 },
   ],
 };
+
+// four calls: 8p pon, East pon, 2m kan, 5s pon; a 7p wait, and 7p just drawn
+// (the busiest your area gets: 18 discards and four sets)
+const fourHand = [t(15), t(15)];
+export const demoFourCalls: PlayerView = {
+  ...demoView,
+  doraIndicators: [9, 25],
+  wallRemaining: 5,
+  seats: demoView.seats.map((s) =>
+    s.seat !== 0
+      ? s
+      : {
+          ...s,
+          handCount: 2,
+          hand: fourHand,
+          drawnId: fourHand[1]!.id,
+          melds: [
+            { type: 'pon', tiles: [16, 16, 16], low: 16, aka: 0, from: 3, takenKind: 16 },
+            { type: 'pon', tiles: [27, 27, 27], low: 27, aka: 0, from: 2, takenKind: 27 },
+            { type: 'minkan', tiles: [1, 1, 1, 1], low: 1, aka: 0, from: 1, takenKind: 1 },
+            { type: 'pon', tiles: [22, 22, 22], low: 22, aka: 0, from: 1, takenKind: 22 },
+          ],
+          discards: [30, 33, 21, 17, 5, 5, 4, 24, 9, 30, 29, 8, 0, 12, 19, 11, 24, 12].map((k) => d(k)),
+        },
+  ),
+  legal: [{ type: 'tsumo', seat: 0 }, ...fourHand.map((x) => ({ type: 'discard' as const, seat: 0, tileId: x.id }))],
+};

@@ -156,6 +156,15 @@ for (const [w, h] of [[320, 568], [360, 640], [390, 844], [414, 736], [1024, 768
   ok(`demo ${w}x${h}: waits slip on the mat`, fit.inside);
   // wide screens: the hand in one row; phones: two rows of 7
   ok(`demo ${w}x${h}: hand rows`, fit.rows === (w >= 900 ? 1 : 2), String(fit.rows));
+  // four calls and a full pond: every called tile inside your area (the fourth fell off once)
+  await p.goto(`http://localhost:${port}/?demo=fourcalls`, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(500);
+  const calls = await p.evaluate(() => {
+    const a = document.querySelector('.area.you').getBoundingClientRect();
+    const ts = [...document.querySelectorAll('.area.you .meld .tile')].map((e) => e.getBoundingClientRect());
+    return { n: ts.length, out: ts.filter((r) => r.left < a.left - 1 || r.right > a.right + 1 || r.top < a.top - 1 || r.bottom > a.bottom + 1).length };
+  });
+  ok(`demo ${w}x${h}: four calls all on the mat`, calls.n === 13 && calls.out === 0, `${calls.out} of ${calls.n} outside`);
   await p.close();
 }
 

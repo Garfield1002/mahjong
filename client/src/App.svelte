@@ -11,7 +11,7 @@
   import { showCutin, tierOf, YAKUMAN_KANJI } from './lib/fx';
   import { play as playSound } from './lib/sound';
   import { onMount } from 'svelte';
-  import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall } from './lib/demo';
+  import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall, demoFourCalls } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach } from './lib/net';
   import { LIMITS } from '@mahjong/shared';
   import { parseHand } from '@mahjong/engine';
@@ -171,6 +171,8 @@
   <Table view={demoCall} onAct={() => {}} />
 {:else if isDemo && demoKind === 'multicall'}
   <Table view={demoMultiCall} onAct={() => {}} />
+{:else if isDemo && demoKind === 'fourcalls'}
+  <Table view={demoFourCalls} onAct={() => {}} />
 {:else if isDemo && demoKind === 'calls'}
   <Table view={demoView} onAct={() => {}} />
 {:else if isDemo && demoKind === 'late'}
