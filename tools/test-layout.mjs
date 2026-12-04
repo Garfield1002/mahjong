@@ -54,6 +54,8 @@ try {
 // biggest line + the (sorted) slot dimensions
 async function measure(sel) {
   return page.evaluate((s) => {
+    // a tile mid-animation (one settling into its slot) is still scaled up: measure at rest
+    document.getAnimations().forEach((a) => { try { a.finish(); } catch {} });
     const els = [...document.querySelectorAll(s)];
     const rects = els.map((e) => e.getBoundingClientRect());
     const near = (a, b) => Math.abs(a - b) < 8;
@@ -76,15 +78,16 @@ async function measure(sel) {
 }
 
 // wait until every pond has enough discards to test a line of 6 somewhere
+// (the grid only: the newest discard is held big beside it until the next one)
 const t0 = Date.now();
 let m = {};
-while (Date.now() - t0 < 60000) {
+while (Date.now() - t0 < 120000) {
   await page.waitForTimeout(400);
   m = {
-    self: await measure('.area.you .slot'),
-    top: await measure('.area.top .slot'),
-    left: await measure('.area.left .slot'),
-    right: await measure('.area.right .slot'),
+    self: await measure('.area.you .grid .slot'),
+    top: await measure('.area.top .grid .slot'),
+    left: await measure('.area.left .grid .slot'),
+    right: await measure('.area.right .grid .slot'),
   };
   if (m.self.count >= 6 && m.left.count >= 6 && m.right.count >= 6 && m.top.count >= 6) break;
   if (errors.length) break;

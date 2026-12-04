@@ -182,8 +182,12 @@
   $: {
     const sizes = view.seats.map((s) => s.discards.length);
     if (sizes.reduce((a, b) => a + b, 0) < pondSizes.reduce((a, b) => a + b, 0)) latestSeat = -1;
+    // several ponds can grow in one update (a reconnect, bots in a burst): the
+    // newest is the grower nearest behind whose turn it is now
+    let best = 99;
     sizes.forEach((n, i) => {
-      if (n > (pondSizes[i] ?? 0)) latestSeat = i;
+      const back = (view.turn - i + 4) % 4;
+      if (n > (pondSizes[i] ?? 0) && back < best) (best = back), (latestSeat = i);
     });
     pondSizes = sizes;
   }
@@ -300,10 +304,10 @@
       <img class="enso" src="/art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
-      <div class="area you" class:turn={isTurn(you)} role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} furi={furiTiles[you]} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} fit /></div>
-      <div class="area top" class:turn={isTurn(top)} role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} latest={latestSeat === top} furi={furiTiles[top]} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} fit /></div>
-      <div class="area left" class:turn={isTurn(left)} role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} latest={latestSeat === left} furi={furiTiles[left]} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} fit /></div>
-      <div class="area right" class:turn={isTurn(right)} role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} furi={furiTiles[right]} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} fit /></div>
+      <div class="area you" class:turn={isTurn(you)} role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} reserve={seatOf(you).melds.length > 0} furi={furiTiles[you]} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} fit /></div>
+      <div class="area top" class:turn={isTurn(top)} role="group" aria-label="{seatOf(top).name}: discards and calls"><Pond discards={seatOf(top).discards} size={PT} latest={latestSeat === top} reserve={seatOf(top).melds.length > 0} furi={furiTiles[top]} /><MeldRow melds={seatOf(top).melds} owner={top} size={PT} fit /></div>
+      <div class="area left" class:turn={isTurn(left)} role="group" aria-label="{seatOf(left).name}: discards and calls"><Pond discards={seatOf(left).discards} size={PT} latest={latestSeat === left} reserve={seatOf(left).melds.length > 0} furi={furiTiles[left]} /><MeldRow melds={seatOf(left).melds} owner={left} size={PT} fit /></div>
+      <div class="area right" class:turn={isTurn(right)} role="group" aria-label="{seatOf(right).name}: discards and calls"><Pond discards={seatOf(right).discards} size={PT} latest={latestSeat === right} reserve={seatOf(right).melds.length > 0} furi={furiTiles[right]} /><MeldRow melds={seatOf(right).melds} owner={right} size={PT} fit /></div>
 
       <div class="hub" class:compact={sticksInside} style="scale:{hubScale}" bind:offsetHeight={hubH}>
         <div class="pseat t" class:hostable={host} role="button" aria-disabled={!host} tabindex={host ? 0 : -1} on:click={() => openHostMenu(top)} on:keydown={plateKey(top)} class:turn={isTurn(top)} class:riichi={seatOf(top).riichi} class:away={$away.includes(top)}>
