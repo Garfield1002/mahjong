@@ -61,6 +61,21 @@ await sit(b, 'Ben');
 ok('a friend joins over WebRTC', await until(async () => (await names(a))[1] === 'Ben' && (await names(b))[0] === 'Ana'), (await names(a)).join(', '));
 ok('only the host has the host controls', (await b.locator('.addbot').count()) === 0 && (await a.locator('.addbot').count()) === 2);
 
+// a friend whose network lets nothing through, and one with a link to a table nobody has open
+const c = await person('blocked');
+await c.addInitScript(() => { const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(o) { super({ ...o, iceTransportPolicy: 'relay' }); } }; });
+await c.goto(link);
+await sit(c, 'Cat');
+const d = await person('nobody');
+await d.goto(`${url}#nobodyhere1`);
+await sit(d, 'Dan');
+const says = async (p, re) => re.test(await p.locator('.conn').textContent({ timeout: 500 }));
+ok('until it is through, it says Connecting', /Connecting/.test(await c.locator('.big').textContent()));
+ok('a table nobody has open: says so', await until(() => says(d, /host is away/)));
+ok('no path between the networks: says so', await until(() => says(c, /can't reach the host/), 25000));
+await c.close();
+await d.close();
+
 // the broker is only an introduction
 for (let i = 0; i < 2; i++) await a.locator('.addbot').first().click();
 await a.getByRole('button', { name: 'Start game' }).click();

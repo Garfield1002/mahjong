@@ -29,6 +29,8 @@ jobs:
       - run: npm run typecheck
       - run: npx vitest run
       - run: npm run build:pages
+        env:
+          VITE_TURN: ${{ secrets.VITE_TURN }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -137,7 +137,7 @@
     </button>
 
     <button class="btn primary big" class:pin={canStart} disabled={!canStart} on:click={onStart}>
-      {#if lobby?.started}In progress…{:else if isHost}Start game{:else}Waiting for host…{/if}
+      {#if lobby?.started}In progress…{:else if !lobby}Connecting…{:else if isHost}Start game{:else}Waiting for host…{/if}
     </button>
     {#if !lobby?.started}
       <p class="hint"><b>{seated}</b> / 4 seated</p>

@@ -20,8 +20,12 @@ image's address in `client/index.html`.
   broker introduces them by the table's random id, and sees their addresses; the
   game itself doesn't pass through it. A build with `VITE_BROKER=host:port` uses
   another broker.
-- Some networks refuse direct connections. PeerJS then tries its public relays,
-  which carry the (encrypted) traffic; where those fail too, that friend can't join.
+- Some networks refuse direct connections (mobile data, strict routers). Only a TURN
+  relay, which carries the encrypted traffic, gets through those, and PeerJS's free ones
+  no longer exist. Name one in the repository secret `VITE_TURN`, as
+  `turn:host:port[,turns:host:port]|user|password`; it ends up in the published page, so
+  use a key with a limit on it. Without one, that friend is told the network can't
+  reach the host.
 - The table lives in the host's tab. If the host reloads, it comes back as it was
   and friends reconnect. While the host is away, or their phone is asleep, the
   table waits. It is kept in that browser for two days.

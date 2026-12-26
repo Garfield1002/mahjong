@@ -13,7 +13,7 @@
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall, demoFourCalls } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach } from './lib/net';
-  import { claimTable, P2P, reachable } from './lib/p2p';
+  import { claimTable, P2P, reachable, trouble } from './lib/p2p';
   import { LIMITS } from '@mahjong/shared';
   import { parseHand } from '@mahjong/engine';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
@@ -297,8 +297,8 @@
 <CutIn />
 <YakuCard />
 
-{#if $conn === 'closed' && !$closed}
-  <div class="conn" class:down={$unavailable}>{$unavailable ? P2P ? 'the host is away — retrying' : 'server unavailable — retrying' : 'reconnecting…'}</div>
+{#if ($conn === 'closed' || $trouble) && !$closed}
+  <div class="conn" class:down={$unavailable || $trouble}>{$trouble === 'blocked' ? "this network can't reach the host — retrying" : $trouble === 'away' ? 'the host is away — retrying' : $unavailable ? P2P ? 'the host is away — retrying' : 'server unavailable — retrying' : 'reconnecting…'}</div>
 {:else if offline && !$closed}
   <div class="conn">friends can't join yet — retrying</div>
 {/if}

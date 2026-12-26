@@ -27,6 +27,24 @@ export const P2P = import.meta.env.VITE_P2P === '1';
 /** hosting: can friends reach this table right now? null when this tab isn't the host */
 export const reachable = writable<boolean | null>(null);
 
+/** as a guest: why the last try to reach the host failed. 'away': the host's page didn't answer. 'blocked': it did, but no path between the two networks works */
+export const trouble = writable<'away' | 'blocked' | null>(null);
+
+/**
+ * Finding a path between two browsers. STUN tells each its public address; where
+ * that isn't enough (mobile networks, strict routers) only a TURN relay helps.
+ * PeerJS's own relays are gone, so a build names one: VITE_TURN=url[,url]|user|password
+ */
+function ice(): RTCConfiguration {
+  const [urls, username, credential] = (import.meta.env.VITE_TURN ?? '').split('|');
+  return {
+    iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+      ...(urls ? [{ urls: urls.split(','), username, credential }] : []),
+    ],
+  };
+}
+
 const peerId = (table: string) => `riichi-table-${table}`;
 const hostKey = (table: string) => `mahjong.host.${table}`;
 const saveKey = (table: string) => `mahjong.table.${table}`;
@@ -53,7 +71,7 @@ async function newPeer(id?: string): Promise<Peer> {
   const { Peer } = await import('peerjs');
   // tests bring their own broker
   const [host, port] = (import.meta.env.VITE_BROKER ?? '').split(':');
-  const opts = { debug: 0 as const, ...(host ? { host, port: Number(port), path: '/', secure: false } : {}) };
+  const opts = { debug: 0 as const, config: ice(), ...(host ? { host, port: Number(port), path: '/', secure: false } : {}) };
   return id ? new Peer(id, opts) : new Peer(opts);
 }
 
@@ -86,7 +104,11 @@ async function toHost(table: string, link: Link): Promise<() => void> {
   }
   const peer = me;
   let conn: DataConnection | null = null;
-  const fail = () => link.close();
+  const fail = () => {
+    // introduced, but never met: did the host answer?
+    if (link.readyState === CONNECTING && conn) trouble.set(conn.peerConnection?.remoteDescription ? 'blocked' : 'away');
+    link.close();
+  };
   const slow = setTimeout(fail, 15_000);
   const dial = () => {
     if (link.readyState === CLOSED) return;
@@ -94,6 +116,7 @@ async function toHost(table: string, link: Link): Promise<() => void> {
     conn.on('open', () => {
       if (link.readyState === CLOSED) return;
       clearTimeout(slow);
+      trouble.set(null);
       link.send = (d) => void conn!.send(d);
       link.readyState = OPEN;
       link.onopen?.();
