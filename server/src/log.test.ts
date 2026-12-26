@@ -80,4 +80,78 @@ describe('play again', () => {
     ws.close();
     tables.delete('again');
   });
+
+  /** two humans and two bots, at the final standings */
+  async function atTheEnd(id: string) {
+    const { WebSocket } = await import('ws');
+    const join = async (name: string) => {
+      const ws = new WebSocket(BASE.replace('http', 'ws') + '/ws');
+      const msgs: any[] = [];
+      ws.on('message', (d) => msgs.push(JSON.parse(d.toString())));
+      await new Promise((r) => ws.once('open', r));
+      ws.send(JSON.stringify({ t: 'join', table: id, name }));
+      await new Promise((r) => setTimeout(r, 80));
+      return { ws, msgs, send: (o: unknown) => ws.send(JSON.stringify(o)) };
+    };
+    const host = await join('Host');
+    const friend = await join('Friend');
+    host.send({ t: 'addbot' });
+    host.send({ t: 'addbot' });
+    host.send({ t: 'start' });
+    await new Promise((r) => setTimeout(r, 100));
+    const t = tables.get(id)!;
+    const st = t.engine!.getState();
+    st.phase = 'game_end';
+    st.standings = [0, 1, 2, 3].map((seat, i) => ({ seat, score: 25000, placement: i + 1, finalPoints: 0 }));
+    const phase = () => t.engine!.getState().phase;
+    const wait = () => new Promise((r) => setTimeout(r, 120));
+    const done = () => (host.ws.close(), friend.ws.close(), tables.delete(id));
+    return { host, friend, t, phase, wait, done };
+  }
+
+  it('waits for the host and every player', async () => {
+    const { host, friend, t, phase, wait, done } = await atTheEnd('againall');
+    friend.send({ t: 'rematch' });
+    friend.send({ t: 'rematch' }); // twice is still one player
+    await wait();
+    expect(phase()).toBe('game_end');
+    expect(host.msgs.filter((m) => m.t === 'lobby').at(-1).lobby.again).toEqual([1]);
+    host.send({ t: 'rematch' });
+    await wait();
+    expect(phase()).toBe('playing');
+    expect(t.session.games).toBe(1);
+    expect(host.msgs.filter((m) => m.t === 'lobby').at(-1).lobby.again).toBeUndefined();
+    done();
+  });
+
+  it('waits even for a player whose seat a bot was playing', async () => {
+    const { host, t, phase, wait, done } = await atTheEnd('againaway');
+    t.away[1] = true;
+    host.send({ t: 'rematch' });
+    await wait();
+    expect(phase()).toBe('game_end');
+    done();
+  });
+
+  it('stops waiting for a player who leaves, and a bot plays their seat', async () => {
+    const { host, friend, t, phase, wait, done } = await atTheEnd('againgone');
+    host.send({ t: 'rematch' });
+    await wait();
+    expect(phase()).toBe('game_end');
+    friend.ws.close();
+    await wait();
+    expect(phase()).toBe('playing');
+    expect(t.away).toEqual([false, true, false, false]);
+    done();
+  });
+
+  it('stops waiting for a player the host removes', async () => {
+    const { host, phase, wait, done } = await atTheEnd('againkick');
+    host.send({ t: 'rematch' });
+    await wait();
+    host.send({ t: 'kick', seat: 1 });
+    await wait();
+    expect(phase()).toBe('playing');
+    done();
+  });
 });

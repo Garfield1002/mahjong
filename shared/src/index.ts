@@ -27,6 +27,8 @@ export interface LobbyState {
   coach?: boolean;
   /** finished games at this table and each seat's running total */
   session?: { games: number; totals: number[] };
+  /** after the final standings: seats that pressed Play again (it waits for everyone connected) */
+  again?: number[];
 }
 
 // ---- client -> server ----
@@ -68,7 +70,7 @@ export interface ClockMsg {
   t: 'clock';
   preset: ClockPreset;
 }
-/** after the final standings: play again at this table, same seats */
+/** after the final standings: ready to play again at this table, same seats (starts once everyone is) */
 export interface RematchMsg {
   t: 'rematch';
 }

@@ -33,6 +33,9 @@
   export let onNewGame: () => void = () => location.reload();
   /** step through the finished game (offered on the final standings) */
   export let onReplay: (() => void) | null = null;
+  // Play again waits for everyone connected: who's in, and who we're waiting for
+  $: again = review ? [] : ($lobby?.again ?? []);
+  $: waitingFor = ($lobby?.players ?? []).filter((p) => !p.bot && p.connected && !again.includes(p.seat)).map((p) => p.name);
   /** reviewing a finished game: no live controls, the `controls` slot instead */
   export let review = false;
   /** the course: coach mode for the hand bar, and a counter it bumps on a refused move */
@@ -413,7 +416,7 @@
                 {/if}
                 <span class="pn">
                   <span class="nm rname">{seatOf(st.seat).name}</span>
-                  <span class="sc">{st.score.toLocaleString()}</span>
+                  <span class="sc">{st.score.toLocaleString()}{#if again.includes(st.seat)}<span class="in">&nbsp;· ready</span>{/if}</span>
                 </span>
                 <span class="fp" class:neg={st.finalPoints < 0}>{st.finalPoints > 0 ? '+' : ''}{st.finalPoints}</span>
               </li>
@@ -470,7 +473,11 @@
               <button class="loglink" on:click={saveLog}>Game log · mjai</button>
             </div>
           {/if}
-          <button class="btn primary next" on:click={onNewGame}>{review ? 'Close replay' : 'Play again'}</button>
+          {#if again.includes(you)}
+            <button class="btn primary next" disabled>Waiting for {waitingFor.length > 1 ? `${waitingFor.length} players` : waitingFor[0] ?? '…'}</button>
+          {:else}
+            <button class="btn primary next" on:click={onNewGame}>{review ? 'Close replay' : 'Play again'}</button>
+          {/if}
         {:else if view.lastResult}
           {@const r = view.lastResult}
           {#if r.type === 'win'}
@@ -1264,6 +1271,7 @@
   .pn .nm { font-family: var(--serif); font-weight: 800; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p1 .pn .nm { font-size: 22px; }
   .pn .sc { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pn .in { color: var(--good); font-weight: 700; }
   .podium .fp { font-family: var(--serif); font-weight: 800; font-size: 20px; color: var(--good); font-variant-numeric: tabular-nums; }
   .p1 .fp { font-size: 26px; color: var(--gold); }
   .podium .fp.neg { color: var(--bad); }

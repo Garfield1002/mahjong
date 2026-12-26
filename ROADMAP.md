@@ -136,7 +136,7 @@ adds a gold 役満 stamp on the card.
 ### Bugs found
 - "RONOFF MIKA" in the win cut-in (fixed 2026-12-03).
 - Any seated player's "Play again" deletes the finished game's log/replay for
-  everyone.
+  everyone (fixed 2026-12-26: it waits for everyone).
 - The mjai export doesn't record the rules (length, red fives).
 - No "reconnecting…" notice when the socket dies (no client heartbeat).
 - "1 000" wraps on the Riichi yaku card.
@@ -151,8 +151,8 @@ adds a gold 役満 stamp on the card.
    with no human connected, bots take the seats after 60 s, play the game out,
    and the sweep drops it. Don't drive bots / clocks / away timers while no
    human is connected; resume on rejoin.
-3. Rematch marks a gone player present again (`away` reset): ~35 s of clock
-   per rematch. Same on restore.
+3. Restore marks a gone player present again (`away` reset): ~35 s of clock.
+   (Same on rematch: fixed 2026-12-26.)
 4. Dead socket never detected client-side (no ping, no visibilitychange): no
    "reconnecting…", taps lost; premove `lastKey` swallows the retry after
    reconnect. Client ping/pong + reconnect on visibility/online; clear

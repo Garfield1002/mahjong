@@ -96,6 +96,15 @@ export class Table {
   /** games played at this table and each seat's running total (final points) */
   session = { games: 0, totals: [0, 0, 0, 0] };
 
+  /** seats that pressed Play again after the final standings */
+  again = new Set<number>();
+
+  /** someone wants another game, and every human still connected (the host too) has said so */
+  allAgain(): boolean {
+    const here = this.seats.flatMap((s, i) => (s && !s.isBot && s.connected ? [i] : []));
+    return this.engine?.getState().phase === 'game_end' && here.length > 0 && here.every((i) => this.again.has(i));
+  }
+
   /** start the next game at the same table, same seats; adds the last result to the session */
   rematch(): void {
     const st = this.engine?.getState();
@@ -108,7 +117,9 @@ export class Table {
     this.actionLog = [];
     this.history = [];
     this.lastEvents = [];
-    this.away = [false, false, false, false];
+    this.again.clear();
+    // a player who left isn't back: a bot plays until they are
+    this.away = this.seats.map((s) => !!s && !s.isBot && !s.connected);
     this.timeouts = [0, 0, 0, 0];
     this.lastActive = Date.now();
   }
@@ -228,6 +239,7 @@ export class Table {
     const s = this.seats[seat];
     if (!s) return null;
     if (this.started && s.isBot) return null;
+    this.again.delete(seat); // whoever sits here next speaks for themselves
     if (!s.isBot) {
       this.banned.add(s.token);
       if (s.ip) this.bannedIps.add(s.ip);
@@ -543,6 +555,7 @@ export class Table {
       ...(this.locked ? { locked: true } : {}),
       ...(this.coach ? { coach: true } : {}),
       ...(this.session.games ? { session: { games: this.session.games, totals: [...this.session.totals] } } : {}),
+      ...(this.again.size ? { again: [...this.again] } : {}),
     };
   }
 

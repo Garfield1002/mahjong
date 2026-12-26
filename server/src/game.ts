@@ -109,6 +109,15 @@ function checkAdvance(t: Table): void {
   if (!waiting) doAdvance(t);
 }
 
+/** the next game, once every human still connected has pressed Play again */
+function checkRematch(t: Table): void {
+  if (!t.allAgain()) return;
+  t.rematch();
+  t.newHandClocks(bankMs(t));
+  t.broadcastLobby();
+  afterChange(t);
+}
+
 function scheduleHandAdvance(t: Table): void {
   if (handEndTimers.has(t.id) || readyNext.has(t.id)) return;
   readyNext.set(t.id, new Set()); // only explicit Next presses count
@@ -349,6 +358,7 @@ export function connect(ws: Socket, opts: { ip?: string; only?: string } = {}): 
       if (seat === null) return;
       waitFor(b.t, seat);
       if (b.t.started) checkAdvance(b.t); // the result screen may have been waiting only on them
+      checkRematch(b.t); // and so may the next game
     },
   };
 }
@@ -477,15 +487,14 @@ function handle(ws: Socket, msg: ClientMsg): void {
 
     case 'rematch': {
       // after the final standings: the same table again, same seats, with a
-      // running session total
+      // running session total, once everyone here has asked for it
       const b = bound(ws);
       if (!b) return;
-      const { t } = b;
+      const { ctx, t } = b;
       if (t.engine?.getState().phase !== 'game_end') return;
-      t.rematch();
-      t.newHandClocks(bankMs(t));
-      t.broadcastLobby();
-      afterChange(t);
+      t.again.add(ctx.seat);
+      if (t.allAgain()) checkRematch(t);
+      else t.broadcastLobby(); // who's in, and who we're waiting for
       return;
     }
 
@@ -503,6 +512,7 @@ function handle(ws: Socket, msg: ClientMsg): void {
       t.broadcastLobby();
       // in a game the seat is a bot's now: it plays on from here
       if (t.started && t.engine) afterChange(t);
+      checkRematch(t); // the next game may have been waiting only on them
       return;
     }
 

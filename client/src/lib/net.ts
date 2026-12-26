@@ -304,7 +304,7 @@ export function sendBack(): void {
   ws?.send(JSON.stringify({ t: 'back' }));
 }
 
-/** after the final standings: play again here, same seats */
+/** after the final standings: ready to play again here, same seats */
 export function sendRematch(): void {
   ws?.send(JSON.stringify({ t: 'rematch' }));
 }

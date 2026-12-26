@@ -73,7 +73,8 @@ seven-pairs hand: pass declines the pons, auto throws your draw, win takes the r
 - Turn clock (5 s free per decision + 20 s bank per hand, a relaxed 3× for
   teaching, or off); a seat that keeps timing out or drops is played by a bot until its
   player taps *I'm back*. Reloading drops you straight back into your seat.
-- *Play again* keeps the table and seats and shows a running session total; your own
+- *Play again* starts once everyone still connected has pressed it (the standings show who's
+  ready), keeps the table and seats and shows a running session total; your own
   record (games, average place, win and deal-in rates, best hand) is kept on your device.
 - A seat goes back only to the browser that held it (reload, reconnect), never to a
   name: a viewer typing the streamer's name gets "Name taken". A friend arriving late

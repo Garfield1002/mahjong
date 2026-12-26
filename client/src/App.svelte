@@ -169,6 +169,8 @@
 
   // the replay viewer (and the engine it runs) loads only when asked for
   let ReplayView: any = null;
+  // the next game started while the replay was open: it doesn't reopen at its end
+  $: if ($view?.phase !== 'game_end') ReplayView = null;
   async function openReplay() {
     ReplayView = (await import('./components/Replay.svelte')).default;
   }
