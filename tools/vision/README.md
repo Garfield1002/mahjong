@@ -61,6 +61,10 @@ Read that second table with care. The nets never saw those photos, but the rules
 around them (scales, rows, which row is the hand) were adjusted while looking at them,
 so it flatters a little. When 21 of those hands were fresh, 18 came out right.
 
+`bench-kans.ts` reads made-up photos of hands with a kan, laid six ways (two tiles
+down at the ends or in the middle, one down, none down, open, added). Only one kan
+in a real photo is in the bench.
+
 Not measured: real photos of dora indicators (`bench-dora.ts` only checks that a tile
 alone in a small zone reads the same as in the whole photo), and tile sets unlike
 those above. Known to go wrong: a haku in deep shadow (read as face down), novelty

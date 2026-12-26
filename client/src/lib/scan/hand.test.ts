@@ -35,6 +35,27 @@ describe('calls from sideways tiles', () => {
     expect(types("23455m 1'11z 99'9'9s _44_p")).toEqual(['pon', 'minkan', 'ankan']);
     expect(types('123456789m1155p')).toEqual([]);
   });
+  it('reads a closed kan however it lies', () => {
+    for (const kan of ['_44_p', '4__4p', '444_p', '_444p', '4444p'])
+      for (const gap of ['', ' ']) {
+        expect(types(`234m567m678s33s${gap}${kan}`), kan).toEqual(['ankan']);
+        expect(types(`${kan}${gap}234m567m678s33s`), kan).toEqual(['ankan']);
+      }
+    // two of them
+    expect(types('234m678s33s 4444p 777_z')).toEqual(['ankan', 'ankan']);
+    // the winning tile set apart after one
+    expect(readHand(row('234m567m67s33s 4444p 8s')).win).toBe(14);
+  });
+  it('leaves four alike in the hand when they fit there', () => {
+    expect(types('4444p56p 234m678s33s')).toEqual([]);
+    expect(types("4444p56p 678s33s 7'77z")).toEqual(['pon']);
+  });
+  it('scores one: closed, with its fu', () => {
+    const s = score('234m567m678s33s 4444p', { riichi: 1 });
+    expect(s.why).toBe('');
+    expect(s.score!.yaku.map((y) => y.name)).toContain('Riichi');
+    expect(s.score!.fu).toBe(score('234m567m678s33s _44_p', { riichi: 1 }).score!.fu);
+  });
   it('tells the winning tile from a call', () => {
     // photo 187: 8p was won on; the chi and the pon lie apart
     const h = readHand(row("22p406m678'p 3'12p 77'7z"));
@@ -156,6 +177,10 @@ describe('from places in the photo to rows', () => {
   it('takes a lone back for a plain haku, two for a closed kan', () => {
     const back = (x: number) => ({ ...at(x, 0, 0), back: true });
     expect(handRow([at(0, 0, 1), back(3), at(6, 0, 2)]).map((t) => [t.back, t.kind])).toEqual([[false, 1], [false, 31], [false, 2]]);
+    // one back beside three alike, with a tile to spare: a kan too
+    const eleven = Array.from({ length: 11 }, (_, i) => at(i * 3, 0, i));
+    expect(handRow([...eleven, at(33, 0, 20), at(36, 0, 20), at(39, 0, 20), back(42)])[14]!.back).toBe(true);
+    expect(handRow([...eleven.slice(1), at(33, 0, 20), at(36, 0, 20), at(39, 0, 20), back(42)])[13]!.back).toBe(false);
     expect(handRow([back(0), at(3, 0, 5), at(6, 0, 5), back(9)]).map((t) => t.back)).toEqual([true, false, false, true]);
   });
   it('takes the upper line as dora, the lower as ura', () => {

@@ -118,8 +118,12 @@ export function handRow(seen: Seen[]): RowTile[] {
     if (i < 0) break;
     row.splice(i, 1);
   }
-  // a closed kan shows two backs; a lone one is a plain haku in the shade
-  return row.map((t, i) => (t.back && !row.some((u, j) => j !== i && u.back && Math.abs(i - j) <= 3) ? { ...t, back: false, kind: 31, sure: Math.min(t.sure, 0.5) } : t));
+  // a closed kan shows two backs, or one next to three alike when there are tiles to spare;
+  // any other lone one is a plain haku in the shade
+  const pairs = Math.floor(row.filter((t) => t.back).length / 2);
+  const three = (l: RowTile[]) => l.length === 3 && l.every((t) => !t.back && t.kind === l[0]!.kind);
+  const kan = (i: number) => row.length > 14 + four + pairs && (three(row.slice(Math.max(0, i - 3), i)) || three(row.slice(i + 1, i + 4)));
+  return row.map((t, i) => (t.back && !kan(i) && !row.some((u, j) => j !== i && u.back && Math.abs(i - j) <= 3) ? { ...t, back: false, kind: 31, sure: Math.min(t.sure, 0.5) } : t));
 }
 
 /** The dora zone: indicators in the first line, the ura under them in the next. The dead wall's backs don't count. */
@@ -148,7 +152,8 @@ function groupAt(t: RowTile[], at: number, n: 3 | 4): Group | null {
   const same = face.length > 0 && face.every((k) => k === low);
   if (n === 4) {
     if (!same) return null;
-    if (backs === 2 && !side) return { type: 'ankan', at, n, low };
+    // two face down, or one, or (just shown, or the players don't mind) none
+    if (backs <= 2 && !side) return { type: 'ankan', at, n, low };
     return !backs && (side === 1 || side === 2) ? { type: 'minkan', at, n, low } : null;
   }
   if (backs || side !== 1) return null;
@@ -172,7 +177,8 @@ export interface Hand {
  * that makes a finished hand, then the likeliest on a table. A sideways tile
  * is a call or the winning tile: calls lie apart from the hand, and a chi's
  * sideways tile comes first (it's always taken from the left); the winning
- * tile ends the hand.
+ * tile ends the hand. Four alike lying plainly are a closed kan only when the
+ * hand would otherwise hold too many tiles.
  */
 export function readHand(t: RowTile[], winId: number | null = null): Hand {
   let best: Hand | null = null;
@@ -194,7 +200,9 @@ export function readHand(t: RowTile[], winId: number | null = null): Hand {
       if (t.slice(g.at + 1, g.at + g.n).some((x) => x.gap)) odds -= 1;
       if (g.at > 0 && !t[g.at]!.gap && !inGroup.has(g.at - 1)) odds -= 4;
       if (g.type === 'chi' && !t[g.at]!.side) odds -= 3.5;
+      if (g.type === 'ankan' && !t.slice(g.at, g.at + 4).some((x) => x.back)) odds -= 6;
     }
+    odds -= 10 * Math.max(0, closed.length - (14 - 3 * groups.length));
     // a tile a person called the winner isn't in a call
     if (winId !== null && chosen === undefined && t.some((x) => x.id === winId)) odds -= 50;
     let bad = loose.length;
@@ -258,7 +266,7 @@ export function scoreRow(t: RowTile[], winId: number | null, dora: RowTile[], ur
   if (!t.length) return no('');
   const total = new Array<number>(34).fill(0);
   for (const x of t) if (!x.back) total[x.kind]!++;
-  for (const g of hand.groups) if (g.type === 'ankan') total[g.low]! += 2;
+  for (const g of hand.groups) if (g.type === 'ankan') total[g.low]! += t.slice(g.at, g.at + 4).filter((x) => x.back).length;
   for (const x of [...dora, ...(s.riichi ? ura : [])]) total[x.kind]!++;
   const many = total.findIndex((n) => n > 4);
   if (many >= 0) return no(`${total[many]} × ${nameOf(many)}: there are only four`);
