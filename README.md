@@ -22,6 +22,15 @@ engine scores it. It runs in the browser on a 0.5 MB model and 7 KB of WebAssemb
 the photo never leaves the device. How it was trained and how well it reads:
 [tools/vision](tools/vision/README.md).
 
+**Keep the score of a real table** (`/?physical`, linked from the name screen): the
+phone lies in the middle and each side of the screen faces its player, with their wind
+and score. Tap a name for tsumo, ron from someone, chombo or nagashi mangan; tap the
+place in front of it to lay a riichi stick. A win is scored by scanning the hand (the
+table already knows the seat, round, riichi and tsumo) or by han and fu; double and
+triple rons too. Winds, honba and sticks follow. Any earlier round can be corrected,
+added or deleted, and everything after it is worked out again. The game is kept on
+the device. A chombo pays a reversed mangan and the hand is replayed.
+
 **Learn to play** (`/?learn`, linked from the name screen): ten short lessons for
 someone who has never played — tiles, a winning hand, discards, yaku, calls, riichi,
 dora, furiten, playing safe, a whole game — each a fixed deal on the real table

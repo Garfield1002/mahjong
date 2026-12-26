@@ -108,7 +108,11 @@
   const isScan = params.has('scan');
   let ScanView: typeof import('./components/scan/Scan.svelte').default | null = null;
   if (isScan) import('./components/scan/Scan.svelte').then((m) => (ScanView = m.default));
-  const isDemo = params.has('demo') || isLearn || isScan;
+  // /?physical: scores and winds for a game with real tiles, the phone in the middle of the table
+  const isPhysical = params.has('physical');
+  let PhysicalView: typeof import('./components/physical/Physical.svelte').default | null = null;
+  if (isPhysical) import('./components/physical/Physical.svelte').then((m) => (PhysicalView = m.default));
+  const isDemo = params.has('demo') || isLearn || isScan || isPhysical;
   const demoKind = params.get('demo');
   let demoRules = demoLobby.rules;
   const onDemoRules = (r: Record<string, unknown>) => {
@@ -166,6 +170,8 @@
   {#if CourseView}<svelte:component this={CourseView} />{/if}
 {:else if isScan}
   {#if ScanView}<svelte:component this={ScanView} />{/if}
+{:else if isPhysical}
+  {#if PhysicalView}<svelte:component this={PhysicalView} />{/if}
 {:else if isDemo && demoKind === 'lobby'}
   <Lobby
     lobby={{ ...demoLobby, rules: demoRules }}
@@ -228,6 +234,7 @@
       <a class="learn" href="./?learn" target="_blank" rel="noopener">New to mahjong? <b>Learn to play</b></a>
       <a class="learn tour" href="./?learn=app" target="_blank" rel="noopener">Know the game? <b>Tour the app</b></a>
       <a class="learn tour" href="./?scan" target="_blank" rel="noopener">Real tiles? <b>Score a photo</b></a>
+      <a class="learn tour" href="./?physical" target="_blank" rel="noopener">Real table? <b>Keep the score</b></a>
     </div>
   </div>
 {:else if $closed}
@@ -272,8 +279,8 @@
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} onCoach={setCoach} />
 {/if}
 
-<!-- phones held sideways: the table needs portrait (a photo of a row of tiles doesn't) -->
-<div class="rotate" class:off={isScan} aria-hidden="true">
+<!-- phones held sideways: the table needs portrait (a photo of a row of tiles, or a phone lying on the table, doesn't) -->
+<div class="rotate" class:off={isScan || isPhysical} aria-hidden="true">
   <svg viewBox="0 0 100 100" width="112" height="112">
     <g class="phone">
       <rect x="32" y="14" width="36" height="72" rx="7" fill="none" stroke="currentColor" stroke-width="4" />

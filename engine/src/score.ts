@@ -679,7 +679,7 @@ function countDora(input: ScoreInput, ctx: Ctx): { dora: number; aka: number; ur
 
 // ---- points ----
 
-function basePoints(e: Eval): number {
+function basePoints(e: HandValue): number {
   if (e.yakuman > 0) return 8000 * e.yakuman;
   const { han, fu } = e;
   if (han >= 13) return 8000; // kazoe yakuman
@@ -691,7 +691,17 @@ function basePoints(e: Eval): number {
   return Math.min(raw, 2000); // cap at mangan (Tenhou: no kiriage below this)
 }
 
-function limitLabel(e: Eval): string {
+/** what a hand is worth, whatever its tiles */
+export type HandValue = Pick<Eval, 'han' | 'fu' | 'yakuman'>;
+
+/** What each player pays for a hand of this value, honba and sticks apart. */
+export function paymentsFor(v: HandValue, dealer: boolean, tsumo: boolean): Omit<Payments, 'riichiSticks'> {
+  const base = basePoints(v);
+  if (!tsumo) return { ron: ceil100(base * (dealer ? 6 : 4)) };
+  return dealer ? { tsumoEach: ceil100(base * 2) } : { tsumoEach: ceil100(base), tsumoDealer: ceil100(base * 2) };
+}
+
+export function limitLabel(e: HandValue): string {
   if (e.yakuman > 0) {
     const names = ['', 'Yakuman', 'Double yakuman', 'Triple yakuman', 'Quad yakuman'];
     return names[e.yakuman] ?? `${e.yakuman}x yakuman`;
@@ -706,20 +716,11 @@ function limitLabel(e: Eval): string {
 }
 
 function computePayments(e: Eval, input: ScoreInput, dealer: boolean, tsumo: boolean): Payments {
-  const base = basePoints(e);
   const honba = input.honba ?? 0;
-  const sticks = (input.riichiSticks ?? 0) * 1000;
-
-  if (!tsumo) {
-    const mult = dealer ? 6 : 4;
-    const ron = ceil100(base * mult) + honba * 300;
-    return { ron, riichiSticks: sticks };
-  }
-  if (dealer) {
-    const each = ceil100(base * 2) + honba * 100;
-    return { tsumoEach: each, riichiSticks: sticks };
-  }
-  const each = ceil100(base * 1) + honba * 100;
-  const fromDealer = ceil100(base * 2) + honba * 100;
-  return { tsumoEach: each, tsumoDealer: fromDealer, riichiSticks: sticks };
+  const p = paymentsFor(e, dealer, tsumo);
+  const out: Payments = { riichiSticks: (input.riichiSticks ?? 0) * 1000 };
+  if (p.ron !== undefined) out.ron = p.ron + honba * 300;
+  if (p.tsumoEach !== undefined) out.tsumoEach = p.tsumoEach + honba * 100;
+  if (p.tsumoDealer !== undefined) out.tsumoDealer = p.tsumoDealer + honba * 100;
+  return out;
 }

@@ -3,16 +3,28 @@
    * Score a real hand: photograph it, fix what was misread, say how it was won.
    * The photo is read on this device and never leaves it.
    */
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import Landscape from '../Landscape.svelte';
   import Tile from '../Tile.svelte';
   import TileKeys from './TileKeys.svelte';
   import { Reader, type Zone } from '../../lib/scan/reader';
   import { doraRows, handRow, newTile, scoreRow, shortBy, type RowTile, type Situation } from '../../lib/scan/hand';
+  import { pack, unpack, type SavedHand } from '../../lib/physical';
   import type { Seen } from '../../lib/scan/see';
   import { doraFromIndicator, doraKinds, windKanji, windName, yakuEnglish } from '../../lib/tiles';
   import { yakuCard } from '../../lib/ui';
   import { YAKU_CARDS } from '../../lib/course/yakuCards';
+
+  /** scoring for a table: how the hand was won is known, and `use` hands it back */
+  export let at: Pick<Situation, 'tsumo' | 'seat' | 'round' | 'riichi'> | null = null;
+  /** a hand already entered, to change */
+  export let saved: SavedHand | null = null;
+  const dispatch = createEventDispatcher<{ use: SavedHand; close: void }>();
+  const leave = (e: Event) => {
+    if (!at) return; // the link leads home
+    e.preventDefault();
+    dispatch('close');
+  };
 
   type Where = 'hand' | 'dora';
   type RowName = 'hand' | 'dora' | 'ura';
@@ -56,7 +68,8 @@
   }
   onMount(() => {
     reader = new Reader();
-    void openCamera();
+    if (saved) step = 'edit';
+    else void openCamera();
   });
   onDestroy(() => {
     gone = true;
@@ -237,8 +250,9 @@
   }
 
   // ---- the tiles ----
-  let rowsOf: Record<RowName, RowTile[]> = { hand: [], dora: [], ura: [] };
-  let winId: number | null = null;
+  const old = saved && unpack(saved);
+  let rowsOf: Record<RowName, RowTile[]> = old ? { hand: old.hand, dora: old.dora, ura: old.ura } : { hand: [], dora: [], ura: [] };
+  let winId: number | null = old ? old.winId : null;
   /** the tile being edited, or (id null) the place where new ones go */
   let picked: { row: RowName; id: number | null; at: number } | null = null;
 
@@ -304,7 +318,7 @@
   }
 
   // ---- how it was won ----
-  let s: Situation = { tsumo: false, seat: 27, round: 27, riichi: 0, ippatsu: false, last: false, kan: false, first: false, honba: 0, sticks: 0 };
+  let s: Situation = { tsumo: false, seat: 27, round: 27, riichi: 0, ippatsu: false, last: false, kan: false, first: false, honba: 0, sticks: 0, ...saved?.s, ...(saved && at && saved.s.tsumo !== at.tsumo ? { kan: false, first: false } : {}), ...at };
   // what can't happen together: the tile after a kan is no last discard, and a kan ends ippatsu
   function toggle(k: 'ippatsu' | 'last' | 'kan') {
     const v = !s[k];
@@ -368,7 +382,7 @@
     {#if photo || rowsOf.hand.length}
       <button class="leave" aria-label="Back to the hand" on:click={() => (closeCamera(), (trouble = ''), (step = 'edit'))}>←</button>
     {:else}
-      <a class="leave" href="./" aria-label="close">×</a>
+      <a class="leave" href="./" aria-label="close" on:click={leave}>×</a>
     {/if}
     {#if trouble}<p class="trouble">{trouble}</p>{/if}
     <div class="bar">
@@ -382,7 +396,7 @@
     <header>
       <h1 class="serif">Score a hand</h1>
       <button class="btn small" on:click={openCamera}>{photo ? 'Retake' : 'Camera'}</button>
-      <a class="btn small" href="./">Close</a>
+      <a class="btn small" href="./" on:click={leave}>{at ? 'Cancel' : 'Close'}</a>
     </header>
 
     {#if photo}
@@ -446,6 +460,7 @@
     </section>
 
     <section class="paper how">
+      {#if !at}
       <div class="rrow">
         <span>Won by</span>
         <div class="seg">
@@ -461,6 +476,7 @@
         <span>Round</span>
         <div class="seg winds">{#each WINDS as w}<button class:on={s.round === w} aria-label={windName(w)} on:click={() => (s.round = w)}>{windKanji(w)}</button>{/each}</div>
       </div>
+      {/if}
       <div class="rrow">
         <span>Riichi</span>
         <div class="seg">
@@ -473,6 +489,7 @@
         {#if !s.tsumo || hasKan}<button class:on={s.kan} aria-pressed={s.kan} on:click={() => toggle('kan')}>{s.tsumo ? 'After a kan' : 'Robbing a kan'}</button>{/if}
         {#if s.tsumo && !hand.groups.length && !riichi}<button class:on={s.first} aria-pressed={s.first} on:click={() => (s.first = !s.first)}>First draw</button>{/if}
       </div>
+      {#if !at}
       {#each COUNTERS as [label, k]}
         <div class="rrow">
           <span>{label}</span>
@@ -481,6 +498,7 @@
           </div>
         </div>
       {/each}
+      {/if}
     </section>
 
     {#if score}
@@ -507,6 +525,7 @@
           <span class="pay">{pay}</span>
         </div>
         <strong class="serif">{score.points.toLocaleString()}</strong>
+        {#if at}<button class="btn primary" disabled={reading > 0} on:click={() => dispatch('use', pack(rowsOf, winId, { ...s, riichi: at?.riichi ? s.riichi : riichi }))}>Use</button>{/if}
       {:else}
         <p class="why">{result.why}</p>
       {/if}
