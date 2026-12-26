@@ -4,7 +4,7 @@
  * from replaying the rounds, so a corrected round corrects everything after it.
  */
 import { limitLabel, paymentsFor, type HandValue } from '@mahjong/engine';
-import { newTile, scoreRow, type RowTile, type Situation } from './scan/hand';
+import { newTile, readHand, scoreRow, type RowTile, type Situation } from './scan/hand';
 
 export const SEATS = [0, 1, 2, 3] as const;
 
@@ -51,6 +51,8 @@ export interface Round {
 }
 
 export interface Game {
+  /** which game it is, among those finished */
+  id: string;
   names: string[];
   rules: Rules;
   rounds: Round[];
@@ -90,7 +92,8 @@ export interface Step {
 }
 
 export const newRound = (type: RoundType, more: Partial<Round> = {}): Round => ({ type, riichi: [], from: null, wins: [], tenpai: [], nagashi: [], seat: 0, deltas: [0, 0, 0, 0], ...more });
-export const newGame = (names: string[], rules: Rules): Game => ({ names, rules, rounds: [], riichi: [], ended: false, goOn: false });
+const newId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+export const newGame = (names: string[], rules: Rules): Game => ({ id: newId(), names, rules, rounds: [], riichi: [], ended: false, goOn: false });
 export const DEFAULTS: Rules = { length: 'hanchan', start: 25000, uma: [20, 10], bust: true };
 
 export const seatWind = (seat: number, dealer: number): number => 27 + ((seat - dealer + 4) % 4);
@@ -122,6 +125,16 @@ export function valueIn(w: Win, r: Round, p: Pos) {
   // after a kan or on the first draw means something else, or nothing, once ron and tsumo change over
   const how = tsumo === s.tsumo ? {} : { kan: false, first: false };
   return valueOf(w.hand, { tsumo, ...how, seat: seatWind(w.seat, p.dealer), round: p.wind, riichi: !r.riichi.includes(w.seat) ? 0 : s.riichi === 2 ? 2 : 1 });
+}
+
+/** a scanned hand to lay out: its winning tile last, a closed kan face up */
+export function tilesOf(h: SavedHand): { kind: number; red: boolean; win?: boolean }[] {
+  const { hand, winId } = unpack(h);
+  const read = readHand(hand, winId);
+  const kan = (i: number) => read.groups.find((g) => g.type === 'ankan' && i >= g.at && i < g.at + g.n);
+  const tiles = hand.map((t, i) => ({ kind: kan(i)?.low ?? t.kind, red: t.red }));
+  const win = read.win === null ? [] : tiles.splice(read.win, 1).map((t) => ({ ...t, win: true }));
+  return [...tiles, ...win];
 }
 
 /** the fu a hand of so many han can have */
@@ -252,7 +265,7 @@ export function load(): Game | null {
     const g = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Game | null;
     if (!g || g.names.length !== 4) return null;
     play(g); // a broken one throws
-    return g;
+    return g.id ? g : { ...g, id: newId() };
   } catch {
     return null;
   }

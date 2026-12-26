@@ -86,6 +86,10 @@ export interface Cutin {
   hand?: string;
   /** a yakuman: its names, and the hand laid out tile by tile */
   yakuman?: { names: string[]; kanji: string[]; tiles: { kind: number; red: boolean; win?: boolean }[] };
+  /** two or three winners, a line each */
+  names?: string[];
+  /** a phone lying on the table: degrees to turn it, to face the player */
+  turn?: number;
 }
 
 /** how long each tier holds the table (the result card waits for it) */
@@ -133,11 +137,11 @@ export function showCutin(
   you: boolean,
   kind: CutinKind = 'riichi',
   from?: string,
-  big: { tier?: CutinTier; limit?: string; hand?: string; yakuman?: Cutin['yakuman'] } = {},
+  big: { tier?: CutinTier; limit?: string; hand?: string; yakuman?: Cutin['yakuman']; turn?: number; names?: string[] } = {},
 ): void {
   const id = ++cutinId;
   const tier = big.tier ?? 0;
-  cutin.set({ id, name, you, kind, tier, ...(from ? { from } : {}), ...(big.limit ? { limit: big.limit } : {}), ...(big.hand ? { hand: big.hand } : {}), ...(big.yakuman ? { yakuman: big.yakuman } : {}) });
+  cutin.set({ id, name, you, kind, tier, ...(from ? { from } : {}), ...(big.limit ? { limit: big.limit } : {}), ...(big.hand ? { hand: big.hand } : {}), ...(big.yakuman ? { yakuman: big.yakuman } : {}), ...(big.turn === undefined ? {} : { turn: big.turn }), ...(big.names && big.names.length > 1 ? { names: big.names } : {}) });
   if (tier === 3) {
     // a long, rising buzz as the gold lands, then the hand
     haptic([40, 60, 40, 60, 80, 120, 200]);

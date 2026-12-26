@@ -29,7 +29,17 @@ place in front of it to lay a riichi stick. A win is scored by scanning the hand
 table already knows the seat, round, riichi and tsumo) or by han and fu; double and
 triple rons too. Winds, honba and sticks follow. Any earlier round can be corrected,
 added or deleted, and everything after it is worked out again. The game is kept on
-the device. A chombo pays a reversed mangan and the hand is replayed.
+the device. A chombo pays a reversed mangan and the hand is replayed. Riichi and wins get
+the online game's cut-ins, turned to face their player, then point sticks slide across to
+whoever is paid.
+
+**Players** (`/?players`, linked from the name screen): Elo, places, head-to-heads and
+graphs for the people you usually play with, from every finished game this device saw,
+online or at a real table. A player is their name; bots and unnamed seats aren't rated.
+Everyone starts at 1500 and each pair at the table counts as a match (four even players:
++20, +7, −7, −20). Ratings are worked out from the games each time, so correcting or
+deleting one corrects them all. Nothing leaves the browser, so two devices that saw
+different games show different ratings.
 
 **Learn to play** (`/?learn`, linked from the name screen): ten short lessons for
 someone who has never played — tiles, a winning hand, discards, yaku, calls, riichi,

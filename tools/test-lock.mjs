@@ -23,14 +23,14 @@ const open = async (name, w = 1280, h = 720, ctx = null) => {
 };
 const join = async (p, url) => {
   await p.goto(url, { waitUntil: 'networkidle' });
-  await p.locator('button', { hasText: 'Join' }).click({ timeout: 1500 }).catch(() => {});
+  await p.locator('button', { hasText: /^(Join|Open a table)$/ }).click({ timeout: 1500 }).catch(() => {});
   await p.waitForTimeout(600);
 };
 const table = () => [...tables.values()].at(-1);
 
 const { p: host, c: hostCtx } = await open('Streamer');
 await host.goto(base + '/', { waitUntil: 'networkidle' });
-await host.locator('button', { hasText: 'Join' }).click({ timeout: 1500 }).catch(() => {});
+await host.locator('button', { hasText: /^(Join|Open a table)$/ }).click({ timeout: 1500 }).catch(() => {});
 await host.waitForSelector('.addbot');
 const url = host.url();
 await host.click('.addbot');
@@ -46,7 +46,7 @@ ok('a locked table turns a newcomer away', (await raider.locator('h1').innerText
 await host.locator('.segbtn', { hasText: 'Open' }).click();
 await host.waitForTimeout(150);
 await raider.reload({ waitUntil: 'networkidle' });
-await raider.locator('button', { hasText: 'Join' }).click({ timeout: 1500 }).catch(() => {});
+await raider.locator('button', { hasText: /^(Join|Open a table)$/ }).click({ timeout: 1500 }).catch(() => {});
 await raider.waitForTimeout(600);
 ok('opened again, they sit down', table().seats.some((s) => s?.name === 'Raider'));
 
@@ -80,7 +80,7 @@ ok('and stays put (no tug of war)', (await tab2.locator('.board').count()) === 1
 {
   const { p } = await open('Learner');
   await p.goto(base + '/', { waitUntil: 'networkidle' });
-  await p.locator('button', { hasText: 'Join' }).click({ timeout: 1500 }).catch(() => {});
+  await p.locator('button', { hasText: /^(Join|Open a table)$/ }).click({ timeout: 1500 }).catch(() => {});
   await p.waitForSelector('.addbot');
   for (let i = 0; i < 3; i++) { await p.click('.addbot'); await p.waitForTimeout(80); }
   await p.locator('.rrow', { hasText: 'Learning' }).locator('.segbtn', { hasText: 'On' }).click();

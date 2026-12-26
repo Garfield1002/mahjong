@@ -43,7 +43,7 @@ const person = async (label) => {
   page.on('dialog', (d) => d.accept());
   return page;
 };
-const sit = async (p, name) => { await p.getByPlaceholder('Your name').fill(name); await p.getByRole('button', { name: 'Join', exact: true }).click(); };
+const sit = async (p, name) => { await p.getByPlaceholder('Your name').fill(name); await p.getByRole('button', { name: /^(Join|Open a table)$/ }).click(); };
 const names = (p) => p.locator('.seats .nm').allTextContents();
 const until = async (f, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 100))) if (await f().catch(() => false)) return true; return false; };
 const tiles = (p) => p.locator('.hand .slot').count();

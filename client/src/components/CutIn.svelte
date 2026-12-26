@@ -25,9 +25,13 @@
   $: lk = c?.limit ? LIMIT_KANJI[c.limit] : undefined;
   // the yakuman's hand: as big as the scroll allows
   $: tiles = c?.yakuman?.tiles ?? [];
-  $: tileW = Math.max(16, Math.min(44, Math.floor(((typeof innerWidth === 'number' ? (innerWidth >= 1000 ? Math.min(innerWidth * 0.7, 680) : Math.min(innerWidth * 0.88, 560)) : 400) - 40) / Math.max(1, tiles.length)) - 2));
+  $: tileW = Math.max(16, Math.min(44, Math.floor(((typeof innerWidth === 'number' ? (across ? Math.min(innerHeight * 0.88, 560) : innerWidth >= 1000 ? Math.min(innerWidth * 0.7, 680) : Math.min(innerWidth * 0.88, 560)) : 400) - 40) / Math.max(1, tiles.length)) - 2));
   $: wide = typeof innerWidth === 'number' && innerWidth >= 1000 && innerHeight >= 640;
   $: nameKanji = c?.yakuman?.kanji.join('・') ?? '';
+  // turned to face its player: the frame swaps its sides, and the scroll fits the way it now runs
+  $: across = !!c?.turn && c.turn % 180 !== 0;
+  $: tight = c?.turn !== undefined && (across ? innerHeight : innerWidth) < 480;
+  $: frame = c?.turn === undefined ? '' : `;--fit:${Math.min(1, ((across ? innerWidth : innerHeight) - 16) / (c.yakuman?.tiles.length ? 520 : 440))};transform:translate(-50%,-50%) rotate(${c.turn}deg)`;
   // gold leaf: a few flakes, each its own path
   const LEAF = Array.from({ length: 16 }, (_, i) => ({
     x: (i * 37 + 11) % 100,
@@ -41,7 +45,7 @@
 {#if c}
   {#key c.id}
     {#if c.tier === 3 && c.yakuman}
-      <div class="yakuman" class:mine={c.you} style="--d:{ms}ms" aria-live="polite" aria-label="Yakuman: {c.yakuman.names.join(', ')}, {c.name}">
+      <div class="yakuman" class:mine={c.you} class:turned={c.turn !== undefined} class:across style={`--d:${ms}ms${frame}`} aria-live="polite" aria-label="Yakuman: {[...c.yakuman.names, c.name].join(', ')}">
         <div class="night"></div>
         <div class="scroll">
           <div class="leaf" aria-hidden="true">
@@ -51,14 +55,17 @@
             <img class="enso" src="{BASE}art/enso.svg" alt="" />
             <span class="big">役満</span>
           </div>
-          <div class="named">
-            {#if nameKanji.length <= 4}
-              <Seal text={nameKanji} tone="gold" size={wide ? 124 : 92} slam delay={Math.round(ms * 0.36)} />
-            {:else}
-              <span class="kname">{nameKanji}</span>
-            {/if}
-            <span class="ename">{c.yakuman.names.join(' · ')}</span>
-          </div>
+          {#if nameKanji}
+            <!-- one entered by hand has no name -->
+            <div class="named">
+              {#if nameKanji.length <= 4}
+                <Seal text={nameKanji} tone="gold" size={wide ? 124 : 92} slam delay={Math.round(ms * 0.36)} />
+              {:else}
+                <span class="kname">{nameKanji}</span>
+              {/if}
+              <span class="ename">{c.yakuman.names.join(' · ')}</span>
+            </div>
+          {/if}
           <div class="who2">
             <b>{c.name}</b>
             <span>{c.kind}{#if c.from}<i>off {c.from}</i>{/if}</span>
@@ -71,7 +78,7 @@
         </div>
       </div>
     {:else}
-      <div class="cutin" class:mine={c.you} class:t1={c.tier === 1} class:t2={c.tier === 2} style="--d:{ms}ms" aria-live="polite">
+      <div class="cutin" class:mine={c.you} class:t1={c.tier === 1} class:t2={c.tier === 2} class:tight class:many={c.names} class:turned={c.turn !== undefined} class:across style={`--d:${ms}ms${frame}`} aria-live="polite">
         <div class="dim"></div>
         <div class="strip">
           <span class="kanji">
@@ -81,7 +88,7 @@
             {/if}
           </span>
           <span class="who">
-            <span class="name">{c.name}</span>
+            {#each c.names ?? [c.name] as n}<span class="name">{n}</span>{/each}
             <span class="word">{c.kind}{#if c.from}<i>off {c.from}</i>{/if}</span>
             {#if c.hand}<span class="hname">{c.hand}</span>{/if}
           </span>
@@ -104,6 +111,49 @@
     display: grid;
     align-content: center;
     overflow: hidden;
+  }
+  .turned {
+    inset: auto;
+    left: 50%;
+    top: 50%;
+    width: 100vw;
+    height: 100vh;
+    overflow: visible;
+  }
+  .turned.across {
+    width: 100vh;
+    height: 100vw;
+  }
+  .turned .strip {
+    margin-top: 0;
+  }
+  .turned.across .who {
+    max-width: min(48vh, 440px);
+  }
+  .turned.across .name {
+    max-width: 48vh;
+  }
+  .many .name {
+    font-size: 20px;
+    line-height: 1.15;
+  }
+  .cutin .word,
+  .hname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .turned.tight .strip {
+    gap: 26px;
+  }
+  .turned.tight .kanji {
+    font-size: 78px;
+  }
+  .turned .scroll {
+    zoom: var(--fit);
+  }
+  .turned.across .scroll {
+    width: min(88vh, 560px);
   }
   /* the table dims while the strip passes */
   .dim {

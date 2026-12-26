@@ -18,8 +18,10 @@
   import Reacts from './Reacts.svelte';
   import KeyHelp from './KeyHelp.svelte';
   import { keyHelp } from '../lib/ui';
-  import { clocks, away, history, lobby, fetchRecord, errorMsg } from '../lib/net';
+  import { clocks, away, gameId, history, lobby, fetchRecord, errorMsg } from '../lib/net';
   import { stats, summary } from '../lib/stats';
+  import { keyOf, ratings } from '../lib/players';
+  import ScoreGraph from './ScoreGraph.svelte';
   import { shake, haptic, countUp, showCutin, handName, tierOf, CUTIN_MS, YAKUMAN_KANJI } from '../lib/fx';
   import { play } from '../lib/sound';
   import { fly } from 'svelte/transition';
@@ -224,6 +226,11 @@
   };
   const PLACE_KANJI = ['一', '二', '三', '四'];
 
+  // the end of a game: what it did to each player's Elo, and its scores hand by hand
+  $: elo = !review && view.standings && $gameId ? $ratings.change.get($gameId) : undefined;
+  let follow: number | null = null;
+  $: scores = $history.length > 1 && $history.every((h) => h.scores) ? [Array(4).fill($lobby?.rules.startPoints ?? 25000), ...$history.map((h) => h.scores ?? [])] : null;
+
   // the moment a hand ends: jolt the table (harder for a win), buzz the phone
   let lastEndKey = '';
   /** a win's cut-in is on: the result card waits for it */
@@ -252,6 +259,7 @@
           : undefined;
       showCutin(w.map((x) => seatOf(x.seat).name).join(' & '), w.some((x) => x.seat === view.you), w[0]!.tsumo ? 'tsumo' : 'ron', from, {
         tier,
+        names: w.map((x) => seatOf(x.seat).name),
         hand: handName(top.score.limit, top.score.yaku),
         ...(tier === 1 || tier === 2 ? { limit: top.score.limit } : {}),
         ...(yakuman ? { yakuman } : {}),
@@ -408,7 +416,8 @@
           <ol class="podium">
             {#each view.standings as st, i}
               {@const n = view.standings?.length ?? 4}
-              <li class="p{st.placement}" data-seat={st.seat} in:fly={{ y: 24, duration: 420, delay: 250 + (n - 1 - i) * 160, easing: backOut }}>
+              <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+              <li class="p{st.placement}" data-seat={st.seat} on:click={() => (follow = st.seat)} in:fly={{ y: 24, duration: 420, delay: 250 + (n - 1 - i) * 160, easing: backOut }}>
                 {#if st.placement === 1}
                   <Seal text="一位" tone="gold" size={54} slam delay={250 + (n - 1) * 160 + 200} />
                 {:else}
@@ -416,7 +425,11 @@
                 {/if}
                 <span class="pn">
                   <span class="nm rname">{seatOf(st.seat).name}</span>
-                  <span class="sc">{st.score.toLocaleString()}{#if again.includes(st.seat)}<span class="in">&nbsp;· ready</span>{/if}</span>
+                  <span class="sc">{st.score.toLocaleString()}{#if again.includes(st.seat)}<span class="in">&nbsp;· ready</span>{/if}
+                  {#if elo?.get(keyOf(seatOf(st.seat).name))}
+                    {@const c = elo.get(keyOf(seatOf(st.seat).name))}
+                    <span class="elo">Elo {c?.elo} <b class:neg={(c?.by ?? 0) < 0}>{(c?.by ?? 0) < 0 ? '−' : '+'}{Math.abs(c?.by ?? 0)}</b></span>
+                  {/if}</span>
                 </span>
                 <span class="fp" class:neg={st.finalPoints < 0}>{st.finalPoints > 0 ? '+' : ''}{st.finalPoints}</span>
               </li>
@@ -444,6 +457,11 @@
               {#if $stats.best}
                 <span class="sv">best <i>{$stats.best.yakuman ? 'yakuman' : $stats.best.limit || `${$stats.best.han}·${$stats.best.fu}`} {$stats.best.points.toLocaleString()}</i></span>
               {/if}
+            </div>
+          {/if}
+          {#if scores}
+            <div class="graph">
+              <ScoreGraph names={[0, 1, 2, 3].map((s) => seatOf(s).name)} {scores} rounds={$history} focus={follow ?? you} />
             </div>
           {/if}
           {#if $history.length}
@@ -1271,6 +1289,10 @@
   .pn .nm { font-family: var(--serif); font-weight: 800; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p1 .pn .nm { font-size: 22px; }
   .pn .sc { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .elo { display: inline-block; margin-left: 8px; }
+  .elo b { color: var(--good); }
+  .elo b.neg { color: var(--bad); }
+  .graph { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
   .pn .in { color: var(--good); font-weight: 700; }
   .podium .fp { font-family: var(--serif); font-weight: 800; font-size: 20px; color: var(--good); font-variant-numeric: tabular-nums; }
   .p1 .fp { font-size: 26px; color: var(--gold); }

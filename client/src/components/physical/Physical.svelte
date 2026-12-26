@@ -3,19 +3,32 @@
    * The score of a game with real tiles: the phone lies in the middle of the
    * table, and each side of the screen faces its player.
    */
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { cubicOut } from 'svelte/easing';
+  import { tweened } from 'svelte/motion';
+  import { scale } from 'svelte/transition';
   import Seal from '../Seal.svelte';
   import Setup from './Setup.svelte';
   import Rounds from './Rounds.svelte';
   import RoundEditor from './RoundEditor.svelte';
   import Final from './Final.svelte';
-  import { load, newRound, play, save, seatWind, SEATS, type Game, type Round } from '../../lib/physical';
+  import { load, newRound, play, save, seatWind, SEATS, standings, tilesOf, valueIn, type Game, type Pos, type Round, type Step } from '../../lib/physical';
+  import { cutin, CUTIN_MS, haptic, handName, reducedMotion, shake, showCutin, tierOf, YAKUMAN_KANJI } from '../../lib/fx';
+  import { keepGame, dropGame } from '../../lib/players';
+  import { play as sound } from '../../lib/sound';
   import { windKanji, windName } from '../../lib/tiles';
 
   let game: Game | null = load();
+  const opened = game;
   $: if (game) save(game);
   $: state = game && play(game);
   $: now = state?.now;
+  // a finished game goes into everyone's ratings; played on or corrected, it follows
+  $: if (game && state && game !== opened) rateIt(game, state);
+  function rateIt(g: Game, s: NonNullable<typeof state>) {
+    if (!s.over || !g.rounds.length) return dropGame(g.id);
+    keepGame({ id: g.id, where: 'table', seats: standings(g, s.now).map((p) => ({ name: g.names[p.seat]!, score: p.score, final: Math.round(p.final * 10) / 10 })) });
+  }
 
   let setup: 'new' | 'edit' | null = null;
   let rounds = false;
@@ -26,6 +39,8 @@
   /** the round being entered or corrected; `at` is its place in the game */
   let editing: { round: Round; at: number; how: 'new' | 'insert' | 'edit' } | null = null;
   let final = !!game && play(game).over;
+  /** the places were shown before */
+  let quiet = true;
 
   // ---- the screen stays on ----
   onMount(() => {
@@ -60,12 +75,97 @@
     // taken back from where it was entered
     if (rounds) (before = game.rounds), (last = null);
     else last = game;
+    const laid = game.riichi;
     game = { ...game, rounds: [...game.rounds, round], riichi: round.type === 'adjust' ? game.riichi : [] };
     const p = play(game);
-    flash(p.steps[p.steps.length - 1]!.deltas);
-    final = p.over;
+    const step = p.steps[p.steps.length - 1]!;
+    // from the list of rounds, or with motion off: no show
+    if (rounds || reducedMotion()) {
+      if (!rounds) moment(step);
+      flash(step.deltas);
+      quiet = !!rounds;
+      final = p.over;
+      return;
+    }
+    // the table holds still for the moment, then the points move
+    held = { pos: step.before, riichi: laid };
+    clearTimeout(beat);
+    beat = setTimeout(() => {
+      held = null;
+      flash(step.deltas);
+      pay(step.deltas);
+      if (!p.over) return;
+      ending = true;
+      beat = setTimeout(() => ((ending = false), (quiet = false), (final = true)), 2200);
+    }, moment(step));
   }
+
+  // ---- the punch ----
+  let held: { pos: Pos; riichi: number[] } | null = null;
+  /** the last hand is paid: the places come next */
+  let ending = false;
+  let beat: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(beat));
+  /** what just happened, facing whoever did it; how long it holds the table (ms) */
+  function moment({ round: r, wins, before: at }: Step): number {
+    if (!game) return 0;
+    if (r.type === 'chombo') {
+      haptic([60, 60, 60]);
+      shake();
+      sound('beat');
+      return 0;
+    }
+    if (r.type === 'draw' || r.type === 'abort') {
+      sound('call');
+      haptic(40);
+      return 1300;
+    }
+    if (r.type !== 'win' || !wins.length) return 0;
+    const top = wins.reduce((a, w) => (tierOf(w.limit, w.yakuman) > tierOf(a.limit, a.yakuman) ? w : a));
+    const tier = tierOf(top.limit, top.yakuman);
+    const won = r.wins.find((w) => w.seat === top.seat);
+    const yaku = (won && valueIn(won, r, at)?.yaku) ?? [];
+    const names = tier === 3 ? (top.yakuman ? yaku : ['Kazoe yakuman']) : [];
+    showCutin(wins.map((w) => game!.names[w.seat]).join(' & '), false, r.from === null ? 'tsumo' : 'ron', r.from === null ? undefined : game.names[r.from], {
+      tier,
+      turn: TURN[top.seat],
+      names: wins.map((w) => game!.names[w.seat]!),
+      hand: yaku.length ? handName(top.limit, yaku.map((name) => ({ name, han: 0 }))) : top.limit || `${top.han} han ${top.fu} fu`,
+      ...(tier === 1 || tier === 2 ? { limit: top.limit } : {}),
+      ...(tier === 3 ? { yakuman: { names, kanji: names.map((n) => YAKUMAN_KANJI[n] ?? '役満'), tiles: won?.hand ? tilesOf(won.hand) : [] } } : {}),
+    });
+    setTimeout(() => sound(tier === 3 ? 'yakuman' : tier ? 'limit' : 'win'), tier === 3 ? 60 : 200);
+    return CUTIN_MS[tier] - 150;
+  }
+  /** point sticks slide from who pays to who is paid */
+  let sticks: { id: number; from: number; to: number; i: number }[] = [];
+  let stickId = 0;
+  function pay(deltas: number[]) {
+    const from = SEATS.filter((s) => deltas[s]! < 0), to = SEATS.filter((s) => deltas[s]! > 0);
+    if (!from.length || !to.length) return;
+    sticks = from.flatMap((f) => to.flatMap((t) => Array.from({ length: to.length > 1 ? 1 : Math.min(5, 1 + Math.floor(-deltas[f]! / 3000)) }, (_, i) => ({ id: ++stickId, from: f, to: t, i }))));
+    sound('discard');
+    setTimeout(() => (sticks = []), 1400);
+  }
+  function riichi(s: number) {
+    if (!game) return;
+    const on = !game.riichi.includes(s);
+    game = { ...game, riichi: has(game.riichi, s) };
+    if (on) showCutin(game.names[s]!, false, 'riichi', undefined, { turn: TURN[s] });
+  }
+  // what the cards show: the scores less the sticks laid, counting to each new value
+  $: seen = held?.pos ?? now;
+  $: laid = held?.riichi ?? game?.riichi ?? [];
+  $: points = SEATS.map((s) => (seen?.scores[s] ?? 0) - (laid.includes(s) ? 1000 : 0));
+  const count = tweened([0, 0, 0, 0], { duration: 0 });
+  let counted = false;
+  $: {
+    void count.set(points, { duration: counted && !reducedMotion() ? 800 : 0, easing: cubicOut });
+    counted = !!game;
+  }
+  const shownAt = (v: number, end: number) => (v === end ? end : Math.round(v / 100) * 100).toLocaleString();
   function win(seat: number, from: number | null) {
+    cutin.set(null);
     menu = null;
     editing = { round: newRound('win', { from, riichi: game!.riichi, wins: [{ seat, han: 0, fu: 30, yakuman: 0 }] }), at: game!.rounds.length, how: 'new' };
   }
@@ -102,6 +202,7 @@
   function closeRounds() {
     rounds = false;
     before = null;
+    quiet = true;
     final = !!state?.over;
   }
 
@@ -115,6 +216,7 @@
   $: flat = H - 2 * thick < 260;
   // you 0°, then around the table against the clock
   const TURN = [0, -90, 180, 90];
+  $: centre = [[W / 2, H - thick / 2 - 6], [W - thick / 2 - 6, H / 2], [W / 2, thick / 2 + 6], [thick / 2 + 6, H / 2]] as const;
   $: place = [
     `left:${W / 2}px;top:${H - thick / 2 - 6}px`,
     `left:${W - thick / 2 - 6}px;top:${H / 2}px`,
@@ -146,39 +248,39 @@
     on:adjust={() => (editing = { round: newRound('adjust'), at: game?.rounds.length ?? 0, how: 'new' })}
     on:undo={() => before && game && ((game = { ...game, rounds: before }), (before = null), (last = null), (shown = null))}
     on:setup={() => (setup = 'edit')}
-    on:end={() => game && ((game = { ...game, ended: true }), (rounds = false), (final = true))}
+    on:end={() => game && ((game = { ...game, ended: true }), (rounds = false), (quiet = false), (final = true))}
     on:close={closeRounds}
   />
 {:else if final && state}
   <Final
     {game}
-    now={state.now}
+    {state}
+    {quiet}
     on:rounds={() => ((final = false), (rounds = true))}
     on:on={() => game && ((game = { ...game, ended: false, goOn: game.goOn || play({ ...game, ended: false }).over }), (final = false))}
     on:new={() => (setup = 'new')}
   />
-{:else if now}
-  <div class="board" bind:clientWidth={W} bind:clientHeight={H}>
+{:else if now && seen}
+  <div class="board" inert={!!held || ending} bind:clientWidth={W} bind:clientHeight={H}>
     {#each SEATS as s}
-      {@const wind = seatWind(s, now.dealer)}
-      {@const riichi = game.riichi.includes(s)}
-      {@const points = (now.scores[s] ?? 0) - (riichi ? 1000 : 0)}
+      {@const wind = seatWind(s, seen.dealer)}
+      {@const down = laid.includes(s)}
       {@const delta = shown?.[s] ?? 0}
       <div class="side" style="{place[s]};width:{s % 2 ? along : across}px;height:{thick}px;transform:translate(-50%,-50%) rotate({TURN[s]}deg);--t:{thick}px" data-seat={s}>
         {#if draw}
-          <button class="slot say" class:on={draw.tenpai.includes(s)} aria-pressed={draw.tenpai.includes(s)} disabled={riichi} on:click={() => draw && (draw = { ...draw, tenpai: has(draw.tenpai, s) })}>
+          <button class="slot say" class:on={draw.tenpai.includes(s)} aria-pressed={draw.tenpai.includes(s)} disabled={down} on:click={() => draw && (draw = { ...draw, tenpai: has(draw.tenpai, s) })}>
             {draw.tenpai.includes(s) ? 'Tenpai' : 'Noten'}{draw.nagashi.includes(s) ? ' · nagashi' : ''}
           </button>
         {:else}
-          <button class="slot" class:laid={riichi} disabled={!riichi && game.rules.bust && points < 1000} aria-pressed={riichi} aria-label="Riichi, {game.names[s]}" on:click={() => game && (game = { ...game, riichi: has(game.riichi, s) })}>
-            {#if riichi}<i class="stick dep"></i>{:else}Riichi{/if}
+          <button class="slot" class:laid={down} disabled={!down && game.rules.bust && (points[s] ?? 0) < 1000} aria-pressed={down} aria-label="Riichi, {game.names[s]}" on:click={() => riichi(s)}>
+            {#if down}<i class="stick dep"></i>{:else}Riichi{/if}
           </button>
         {/if}
         <button class="card paper" disabled={!!draw} on:click={() => (menu = s)}>
-          {#if wind === 27}<Seal text="東" size={thick * 0.43} />{:else}<span class="w" role="img" aria-label={windName(wind)}>{windKanji(wind)}</span>{/if}
+          {#if wind === 27}<Seal text="東" size={thick * 0.43} slam />{:else}<span class="w" role="img" aria-label={windName(wind)}>{windKanji(wind)}</span>{/if}
           <span class="who">
             <b class="serif">{game.names[s]}</b>
-            <span class="pts serif" class:neg={points < 0}>{points.toLocaleString()}</span>
+            <span class="pts serif" class:neg={(points[s] ?? 0) < 0}>{shownAt($count[s] ?? 0, points[s] ?? 0)}</span>
           </span>
           {#if delta}<em class:up={delta > 0}>{signed(delta)}</em>{/if}
         </button>
@@ -194,10 +296,10 @@
         <button class="btn quiet" on:click={() => (draw = null)}>Cancel</button>
         </div>
       {:else}
-        <h1 class="serif">{windName(now.wind)} {now.kyoku}</h1>
+        {#key `${seen.wind} ${seen.kyoku}`}<h1 class="serif" in:scale={{ start: 1.5, duration: reducedMotion() ? 0 : 420, easing: cubicOut }}>{windName(seen.wind)} {seen.kyoku}</h1>{/key}
         <div class="piles">
-          <span class="pile" role="img" aria-label="{now.honba} honba"><i class="stick honba"></i><b>{now.honba}</b></span>
-          <span class="pile" role="img" aria-label="{now.sticks + game.riichi.length} riichi sticks"><i class="stick dep"></i><b>{now.sticks + game.riichi.length}</b></span>
+          <span class="pile" role="img" aria-label="{seen.honba} honba"><i class="stick honba"></i><b>{seen.honba}</b></span>
+          <span class="pile" role="img" aria-label="{seen.sticks + laid.length} riichi sticks"><i class="stick dep"></i><b>{seen.sticks + laid.length}</b></span>
         </div>
         <div class="acts">
         <button class="btn quiet" on:click={() => startDraw()}>Draw</button>
@@ -206,6 +308,15 @@
         </div>
       {/if}
     </div>
+
+    {#each sticks as k (k.id)}
+      {@const [x, y] = centre[k.from] ?? [0, 0]}
+      {@const [tx, ty] = centre[k.to] ?? [0, 0]}
+      <i class="stick dep fly" style="left:{x}px;top:{y}px;--dx:{tx - x}px;--dy:{ty - y}px;--r:{TURN[k.from]}deg;animation-delay:{k.i * 80}ms"></i>
+    {/each}
+    {#if held || ending}
+      <div class="hold">{#if held && ['draw', 'abort'].includes(game.rounds[game.rounds.length - 1]?.type ?? '')}<Seal text="流局" tone="sumi" size={Math.min(W, H) * 0.42} slam />{/if}</div>
+    {/if}
 
     {#if menu !== null}
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -232,7 +343,9 @@
     inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     overflow: hidden;
     box-shadow: 0 0 0 60px var(--felt);
-    background: var(--felt);
+    background:
+      url('/art/cloth.svg') 0 0 / 400px 400px,
+      var(--felt);
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
@@ -267,6 +380,13 @@
   .slot.laid .stick {
     width: 100%;
     height: 11px;
+  }
+  .slot.laid .stick {
+    animation: laid 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  }
+  /* pushed out from the player's side */
+  @keyframes laid {
+    from { transform: translateY(calc(var(--t) * 0.5)) rotate(-7deg); opacity: 0; }
   }
   .slot.say {
     border-style: solid;
@@ -332,11 +452,45 @@
     background: var(--panel);
     font-style: normal;
     font-weight: 700;
-    font-size: calc(var(--t) * 0.14);
+    font-size: calc(var(--t) * 0.2);
+    font-family: var(--serif);
     color: var(--bad);
+    animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.3, 1) both;
+  }
+  @keyframes pop {
+    from { transform: scale(0.4); opacity: 0; }
   }
   .card em.up {
     color: var(--good);
+  }
+
+  .fly {
+    position: absolute;
+    z-index: 3;
+    width: 62px;
+    height: 9px;
+    margin: -4px 0 0 -31px;
+    pointer-events: none;
+    opacity: 0;
+    animation: fly 0.75s cubic-bezier(0.5, 0, 0.2, 1) both;
+  }
+  @keyframes fly {
+    0% { transform: rotate(var(--r)); opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--r) + 180deg)); opacity: 0; }
+  }
+  /* nothing to tap while the moment lasts */
+  .hold {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slot.laid .stick,
+    .card em { animation: none; }
   }
 
   /* ---- the middle ---- */

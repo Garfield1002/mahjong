@@ -4,6 +4,7 @@ import { get, writable } from 'svelte/store';
 import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, GameRecord, ClosedMsg, ClockPreset } from '@mahjong/shared';
 import { newBucket, takeReact } from '@mahjong/shared';
 import { recordGame } from './stats';
+import { keepGame, keyOf } from './players';
 import { showCutin } from './fx';
 import { play } from './sound';
 import { openLink, P2P, trouble, type Link } from './p2p';
@@ -32,6 +33,8 @@ export interface LocalClock {
 export const clocks = writable<Record<number, LocalClock>>({});
 /** every finished hand of this game (arrives between hands and at the end) */
 export const history = writable<HandSummary[]>([]);
+/** the finished game's id in this device's records */
+export const gameId = writable<string | null>(null);
 /** seats a bot is playing while their player is away */
 export const away = writable<number[]>([]);
 /** a short notice shown over the lobby (e.g. after the table was reset) */
@@ -240,10 +243,20 @@ function handle(m: ServerMsg): void {
       if (m.history) history.set(m.history);
       soundsFor(get(view), m.view);
       view.set(m.view);
-      // a finished game goes into your record on this device (once: the id is
-      // this table and how many games it played before this one)
+      // a finished game goes into your record on this device (once)
       if (m.view.phase === 'game_end' && m.view.standings && m.history?.length) {
-        recordGame(`${table}:${get(lobby)?.session?.games ?? 0}`, m.view.you, m.view.standings, m.history);
+        const { you, standings } = m.view;
+        const id = m.ended?.id ?? `${table}:${get(lobby)?.session?.games ?? 0}`;
+        const at = m.ended?.seats;
+        gameId.set(id);
+        // someone who took a seat after the end didn't play it
+        if (at && (at[you]?.bot || keyOf(at[you]?.name ?? '') !== keyOf(m.view.seats.find((s) => s.seat === you)?.name ?? ''))) break;
+        recordGame(id, you, standings, m.history);
+        // and into everyone's ratings (a bot has none)
+        if (at) {
+          const seats = [...standings].sort((a, b) => a.placement - b.placement).map((s) => ({ name: at[s.seat]?.name ?? '', score: s.score, final: s.finalPoints, ...(at[s.seat]?.bot ? { guest: true } : {}) }));
+          keepGame({ id, where: 'online', seats });
+        }
       }
       break;
     }

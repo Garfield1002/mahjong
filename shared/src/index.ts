@@ -131,6 +131,8 @@ export interface HandSummary {
   tenpai?: number[];
   nagashi?: number[];
   deltas: number[];
+  /** the scores after it (absent from an older host) */
+  scores?: number[];
 }
 
 /** a seat that is deciding right now, and how long it has left (ms, as sent) */
@@ -155,6 +157,12 @@ export interface ViewMsg {
   away?: number[];
   /** every finished hand so far (sent between hands and at the end) */
   history?: HandSummary[];
+  /** a finished game: its own id, and who sat where as it ended (seats may change hands after) */
+  ended?: EndedGame;
+}
+export interface EndedGame {
+  id: string;
+  seats: { name: string; bot?: boolean }[];
 }
 export interface EventMsg {
   t: 'event';

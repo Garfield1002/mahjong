@@ -5,6 +5,7 @@
    * a wide screen sees the whole range and a phone its middle. Plain paths, no
    * live SVG filter: a filter stretched across a big screen renders blocky.
    */
+  export let sun = true;
   const W = 1200;
   const H = 260;
 
@@ -42,7 +43,7 @@
      sun low in the sky. -->
 <div class="land" aria-hidden="true">
   <svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax slice">
-    <circle class="sun" cx="660" cy="130" r="19" />
+    {#if sun}<circle class="sun" cx="660" cy="130" r="19" />{/if}
     {#each ridges as d, i}<path class="r{i + 1}" {d} />{/each}
   </svg>
 </div>

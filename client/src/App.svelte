@@ -20,6 +20,7 @@
   import { toasts, history } from './lib/net';
   import { handOrder } from './lib/hand';
   import { installScale } from './lib/ui';
+  import { keyOf, ratings } from './lib/players';
 
   onMount(() => {
     installScale();
@@ -112,7 +113,11 @@
   const isPhysical = params.has('physical');
   let PhysicalView: typeof import('./components/physical/Physical.svelte').default | null = null;
   if (isPhysical) import('./components/physical/Physical.svelte').then((m) => (PhysicalView = m.default));
-  const isDemo = params.has('demo') || isLearn || isScan || isPhysical;
+  // /?players: Elo, graphs and every game of the people you play with
+  const isPlayers = params.has('players');
+  let PlayersView: typeof import('./components/Players.svelte').default | null = null;
+  if (isPlayers) import('./components/Players.svelte').then((m) => (PlayersView = m.default));
+  const isDemo = params.has('demo') || isLearn || isScan || isPhysical || isPlayers;
   const demoKind = params.get('demo');
   let demoRules = demoLobby.rules;
   const onDemoRules = (r: Record<string, unknown>) => {
@@ -124,11 +129,17 @@
     Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => '0123456789abcdefghijklmnopqrstuvwxyz'[b % 36]).join('');
 
   let tableId = location.hash.replace(/^#/, '').toLowerCase();
+  /** came by a link to someone's table (a table made here stays ours through a reload) */
+  let invited = true;
   if (!isDemo && !LIMITS.tableId.test(tableId)) {
     tableId = randomId();
     location.hash = tableId;
+    sessionStorage.setItem('mahjong.mine', tableId);
     if (P2P) claimTable(tableId);
   }
+  invited = sessionStorage.getItem('mahjong.mine') !== tableId;
+  // an invite link stays open in this tab
+  const target = invited ? '_blank' : undefined;
 
   let name = localStorage.getItem('mahjong.name') ?? '';
   let nameInput = name;
@@ -149,6 +160,8 @@
   // the site may live in a folder (GitHub Pages)
   const home = `${location.origin}${location.pathname}`;
   $: shareUrl = `${home}#${tableId}`;
+
+  $: mine = $ratings.players.find((p) => p.key === keyOf(nameInput));
 
   let copied = false;
   function copyLink() {
@@ -182,6 +195,8 @@
   {#if ScanView}<svelte:component this={ScanView} />{/if}
 {:else if isPhysical}
   {#if PhysicalView}<svelte:component this={PhysicalView} />{/if}
+{:else if isPlayers}
+  {#if PlayersView}<svelte:component this={PlayersView} />{/if}
 {:else if isDemo && demoKind === 'lobby'}
   <Lobby
     lobby={{ ...demoLobby, rules: demoRules }}
@@ -227,25 +242,25 @@
 {:else if isDemo}
   <Table view={demoView} onAct={() => {}} />
 {:else if !joined}
-  <Landscape />
-  <div class="gate">
-    <div class="card paper">
-      <Seal text="麻雀" size={64} slam />
-      <h1 class="serif">Riichi</h1>
-      <p>Your name at the table</p>
-      <input
-        bind:value={nameInput}
-        placeholder="Your name"
-        maxlength="16"
-        on:keydown={(e) => e.key === 'Enter' && join()}
-      />
-      <button class="btn primary" on:click={join} disabled={!nameInput.trim()}>Join</button>
-      <!-- a new tab: an invite link stays open in this one -->
-      <a class="learn" href="./?learn" target="_blank" rel="noopener">New to mahjong? <b>Learn to play</b></a>
-      <a class="learn tour" href="./?learn=app" target="_blank" rel="noopener">Know the game? <b>Tour the app</b></a>
-      <a class="learn tour" href="./?scan" target="_blank" rel="noopener">Real tiles? <b>Score a photo</b></a>
-      <a class="learn tour" href="./?physical" target="_blank" rel="noopener">Real table? <b>Keep the score</b></a>
-    </div>
+  <Landscape sun={false} />
+  <div class="gate home">
+    <main>
+      <div class="title">
+        <Seal text="麻雀" size={92} slam />
+        <h1 class="serif">Riichi</h1>
+      </div>
+      <form class="sit paper" on:submit|preventDefault={join}>
+        <input bind:value={nameInput} placeholder="Your name" aria-label="Your name" maxlength="16" autocomplete="nickname" />
+        <button class="btn primary" disabled={!nameInput.trim()}>{invited ? 'Join' : 'Open a table'}</button>
+      </form>
+      <nav>
+        <a class="paper" href="./?physical" {target}><i aria-hidden="true">卓</i><span><b class="serif">Real table</b>Keep the score</span></a>
+        <a class="paper" href="./?scan" {target}><i aria-hidden="true">役</i><span><b class="serif">Real tiles</b>Score a photo</span></a>
+        <a class="paper" href="./?learn" {target}><i aria-hidden="true">一</i><span><b class="serif">Learn</b>From the first tile</span></a>
+        <a class="paper" href="./?learn=app" {target}><i aria-hidden="true">局</i><span><b class="serif">Tour</b>Around the app</span></a>
+        <a class="paper wide" href="./?players" {target}><i aria-hidden="true">位</i><span><b class="serif">Players</b>Elo and graphs</span>{#if mine}<strong class="serif">{Math.round(mine.elo)}</strong>{/if}</a>
+      </nav>
+    </main>
   </div>
 {:else if $closed}
   <!-- our place at this table ended: say why, offer the way back -->
@@ -308,7 +323,7 @@
 {/if}
 
 <!-- phones held sideways: the table needs portrait (a photo of a row of tiles, or a phone lying on the table, doesn't) -->
-<div class="rotate" class:off={isScan || isPhysical} aria-hidden="true">
+<div class="rotate" class:off={isScan || isPhysical || isPlayers} aria-hidden="true">
   <svg viewBox="0 0 100 100" width="112" height="112">
     <g class="phone">
       <rect x="32" y="14" width="36" height="72" rx="7" fill="none" stroke="currentColor" stroke-width="4" />
@@ -386,18 +401,116 @@
     z-index: 50;
     box-shadow: 0 8px 24px #0007;
   }
-  .learn {
-    display: block;
-    margin-top: 14px;
-    color: var(--muted);
-    font-size: 14px;
-    text-decoration: none;
+  /* ---- the main menu ---- */
+  .gate.home {
+    display: flex;
+    overflow-y: auto;
+    padding: 24px 18px max(24px, env(safe-area-inset-bottom));
   }
-  .learn b {
+  main {
+    width: 100%;
+    max-width: 400px;
+    margin: auto;
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin-bottom: 30px;
+  }
+  .title h1 {
+    margin: 0;
+    font-size: 58px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.5px;
+  }
+  .sit {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 16px;
+  }
+  .sit input {
+    width: 100%;
+    height: 50px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-2);
     color: var(--text);
+    font-family: var(--serif);
+    font-size: 19px;
   }
-  .learn.tour {
-    margin-top: 6px;
+  .sit .btn {
+    min-height: 50px;
+    font-size: 16px;
+  }
+  nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  nav a {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    min-height: 66px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    box-shadow: none;
+    color: var(--text);
+    text-decoration: none;
+    transition: transform 0.08s ease, border-color 0.15s ease;
+  }
+  nav a:hover,
+  nav a:focus-visible {
+    border-color: var(--accent);
+  }
+  nav a:active {
+    transform: scale(0.98);
+  }
+  nav .wide {
+    grid-column: 1 / -1;
+  }
+  nav i {
+    flex: none;
+    width: 30px;
+    font-family: var(--brush);
+    font-size: 31px;
+    font-style: normal;
+    line-height: 1;
+    text-align: center;
+    color: var(--accent);
+  }
+  nav span {
+    flex: 1;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  nav b {
+    display: block;
+    color: var(--text);
+    font-size: 16px;
+    line-height: 1.25;
+  }
+  nav strong {
+    color: var(--gold);
+    font-size: 24px;
+  }
+  @media (max-width: 359px) {
+    nav a { gap: 7px; padding: 6px 9px; }
+    nav i { width: 24px; font-size: 25px; }
+    nav b { font-size: 14px; }
+  }
+  @media (max-height: 640px) {
+    .title { margin-bottom: 16px; }
+    .title h1 { font-size: 46px; }
+    nav a { min-height: 58px; }
   }
   .ended p {
     color: var(--muted);

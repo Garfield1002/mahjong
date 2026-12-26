@@ -49,6 +49,30 @@ describe('game log', () => {
   });
 });
 
+describe('a finished game', () => {
+  it('keeps who played it, whoever sits there after, and has its own id', () => {
+    const t = new Table('ended');
+    for (let i = 0; i < 4; i++) t.addBot();
+    t.seats[0] = { token: 'a', name: 'Ana', ws: null, connected: true };
+    t.start();
+    const over = () => {
+      const st = t.engine!.getState();
+      st.phase = 'game_end';
+      st.standings = [0, 1, 2, 3].map((seat, i) => ({ seat, score: 25000, placement: i + 1, finalPoints: 0 }));
+      return (t.viewMsg(0) as { ended?: { id: string; seats: { name: string; bot?: boolean }[] } }).ended!;
+    };
+    expect(t.viewMsg(0)).not.toHaveProperty('ended');
+    const first = over();
+    expect(first.seats[0]).toEqual({ name: 'Ana' });
+    expect(first.seats[1]).toEqual({ name: 'Bot 2', bot: true });
+    t.seats[0] = { token: 'b', name: 'Late', ws: null, connected: true };
+    expect(over()).toEqual(first);
+    expect(Table.restore(t.snapshot()).ended).toEqual(first);
+    t.rematch();
+    expect(over().id).not.toBe(first.id);
+  });
+});
+
 describe('play again', () => {
   it('rematch restarts the same table with a running session total', async () => {
     const { WebSocket } = await import('ws');

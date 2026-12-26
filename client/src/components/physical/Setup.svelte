@@ -4,6 +4,8 @@
   import Landscape from '../Landscape.svelte';
   import { DEFAULTS, newGame, type Game, type Rules } from '../../lib/physical';
   import { windKanji, windName } from '../../lib/tiles';
+  import { keyOf, knownNames, played } from '../../lib/players';
+  import { soundOn, toggleSound } from '../../lib/sound';
 
   export let game: Game | null;
   /** a new game, or the one being played */
@@ -15,6 +17,12 @@
   let rules: Rules = { ...(game?.rules ?? DEFAULTS) };
   const UMA: [number, number][] = [[20, 10], [30, 10], [10, 5], [0, 0]];
   const STARTS = [25000, 30000];
+
+  // people who played before: a tap seats them
+  $: seated = names.map(keyOf);
+  $: known = knownNames($played).filter((n) => !seated.includes(keyOf(n))).slice(0, 8);
+  $: free = names.findIndex((n) => !n.trim());
+  const seat = (n: string) => (names = names.map((x, i) => (i === free ? n : x)));
 
   function start() {
     const named = names.map((n, i) => n.trim() || windName(27 + i));
@@ -39,6 +47,9 @@
         {#if fresh && i}<button type="button" class="swap" aria-label="Swap {windName(27 + i)} and {windName(26 + i)}" on:click={() => swap(i)}>↑</button>{/if}
       </div>
     {/each}
+    {#if known.length && free >= 0}
+      <div class="known">{#each known as n (n)}<button type="button" on:click={() => seat(n)}>{n}</button>{/each}</div>
+    {/if}
     <div class="rows">
       <div class="rrow">
         <span>Length</span>
@@ -60,6 +71,13 @@
         <div class="seg">
           <button type="button" class:on={rules.bust} on:click={() => (rules.bust = true)}>Yes</button>
           <button type="button" class:on={!rules.bust} on:click={() => (rules.bust = false)}>No</button>
+        </div>
+      </div>
+      <div class="rrow">
+        <span>Sound</span>
+        <div class="seg">
+          <button type="button" class:on={$soundOn} aria-label="Sound on" on:click={() => $soundOn || toggleSound()}>On</button>
+          <button type="button" class:on={!$soundOn} aria-label="Sound off" on:click={() => $soundOn && toggleSound()}>Off</button>
         </div>
       </div>
     </div>
@@ -129,6 +147,25 @@
     background: none;
     color: var(--muted);
     font-size: 17px;
+  }
+  .known {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0 0 38px;
+  }
+  .known button {
+    max-width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: none;
+    color: var(--text);
+    font-family: var(--serif);
+    font-size: 15px;
   }
   .rows {
     display: grid;

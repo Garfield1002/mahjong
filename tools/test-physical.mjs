@@ -14,15 +14,15 @@ const browser = await chromium.launch({
 });
 const SHOTS = process.env.SHOTS;
 const errors = [];
-async function open(size = { width: 390, height: 844 }, light = false) {
-  const ctx = await browser.newContext({ viewport: size, hasTouch: true, deviceScaleFactor: 2, permissions: ['camera'], colorScheme: light ? 'light' : 'dark' });
+async function open(size = { width: 390, height: 844 }, light = false, motion = false) {
+  const ctx = await browser.newContext({ viewport: size, hasTouch: true, deviceScaleFactor: 2, reducedMotion: motion ? 'no-preference' : 'reduce', permissions: ['camera'], colorScheme: light ? 'light' : 'dark' });
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
   p.on('pageerror', (e) => errors.push(String(e.message)));
   await p.goto(url);
   return p;
 }
-const shot = async (p, n) => SHOTS && (await p.screenshot({ path: `${SHOTS}/${n}.png` }));
+const shot = async (p, n) => SHOTS && (await p.locator('.cutin, .yakuman').waitFor({ state: 'detached' }), await p.screenshot({ path: `${SHOTS}/${n}.png` }));
 const btn = (p, name, exact = true) => p.getByRole('button', { name, exact });
 const table = (p) => p.locator('.side').evaluateAll((els) => els.map((e) => `${e.querySelector('.seal, .w').getAttribute('aria-label')} ${e.querySelector('.pts').textContent.replace(/\D/g, '')}`).join(' | '));
 const mid = (p) => p.locator('.mid h1').textContent();
@@ -200,8 +200,8 @@ await btn(p, 'Save').click();
 ok('played on after an early end, South 4 ends it', (await p.locator('ol li').count()) === 4);
 
 // other screens: the four cards never meet, nor the middle
-for (const [w, h] of [[320, 568], [844, 390], [768, 1024], [1280, 800]]) {
-  p = await open({ width: w, height: h }, true);
+const screens = [[320, 568], [844, 390], [768, 1024], [1280, 800]].map(async ([w, h]) => {
+  const p = await open({ width: w, height: h }, true);
   await btn(p, 'Start').click();
   const r = await p.locator('.side, .mid').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
   const meet = r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
@@ -220,7 +220,73 @@ for (const [w, h] of [[320, 568], [844, 390], [768, 1024], [1280, 800]]) {
   await btn(p, 'Tsumo').click();
   await btn(p, '2 han').click();
   await shot(p, `editor-${w}`);
+});
+// with motion: the win faces its winner, the table waits for it, then the points move
+async function punch() {
+const p = await open(undefined, false, true);
+for (const [i, n] of ['Aya', 'Ken', 'Mika', 'Jo'].entries()) await p.locator('.seat input').nth(i).fill(n);
+await btn(p, 'Start').click();
+await p.waitForTimeout(600);
+const snap = async (n) => SHOTS && (await p.screenshot({ path: `${SHOTS}/${n}.png` }));
+const calm = async () => (await p.locator('.cutin, .yakuman, .hold').first().waitFor({ state: 'detached', timeout: 12000 }), await p.waitForTimeout(900));
+await slot(p, 2).click();
+const called = await p.locator('.cutin').evaluate((e) => `${e.style.transform} ${e.textContent}`);
+ok('a riichi is called out, facing its player', /rotate\(180deg\)/.test(called) && called.includes('Mika'), called.replace(/\s+/g, ' '));
+await p.waitForTimeout(500);
+await snap('punch-riichi');
+await calm();
+await card(p, 1).click();
+await p.locator('.menu button', { hasText: 'Aya' }).click();
+await btn(p, 'Haneman').click();
+await btn(p, 'Save').click();
+await p.locator('.cutin.t1.across').waitFor();
+const still = await table(p);
+ok('a haneman: its cut-in, the old scores until it ends', still.startsWith('東 25000'), still);
+await p.waitForTimeout(1000);
+await snap('punch-haneman');
+await p.locator('.fly').first().waitFor();
+await p.waitForTimeout(350);
+await snap('punch-pay');
+await calm();
+ok('then the points move', (await table(p)) === 'North 13000 | 東 38000 | South 24000 | West 25000', await table(p));
+await card(p, 3).click();
+await btn(p, 'Tsumo').click();
+await btn(p, 'Yakuman').click();
+await btn(p, 'Save').click();
+await p.waitForTimeout(2600);
+await snap('punch-yakuman');
+ok('a yakuman has its scene, on the screen', await p.locator('.yakuman .scroll').evaluate((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }));
+await calm();
+await btn(p, 'Draw').click();
+await btn(p, 'Save').click();
+await p.waitForTimeout(700);
+await snap('punch-draw');
+await calm();
+await btn(p, 'Rounds').click();
+await btn(p, 'End the game').click();
+await p.waitForTimeout(2600);
+await snap('punch-final');
+const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('mahjong.games') ?? '[]'));
+ok('the game is in the ratings', (await saved()).length === 1 && (await p.locator('.elo').count()) === 4 && (await p.locator('.chart path').count()) === 4);
+await btn(p, 'Play on').click();
+ok('played on, it is not', (await saved()).length === 0);
+await btn(p, 'Rounds').click();
+await btn(p, 'End the game').click();
+await p.getByRole('link', { name: 'Players' }).click();
+await p.locator('.ranks .row').nth(1).waitFor();
+ok('Players: Jo leads', /^1\s*Jo/.test(await p.locator('.ranks .row').nth(1).innerText()), await p.locator('.ranks .row').nth(1).innerText());
+await p.getByRole('button', { name: /^Delete the game/ }).click();
+ok('a game deleted', (await saved()).length === 0);
+await btn(p, 'Undo').click();
+ok('and back', (await saved()).length === 1);
+await p.goto(url);
+await btn(p, 'New game').click();
+await p.locator('.seat input').nth(3).fill('');
+ok('a known player is one tap away', (await p.locator('.known button').allTextContents()).join() === 'Jo');
+await btn(p, 'Jo').click();
+ok('and sits down', (await p.locator('.seat input').nth(3).inputValue()) === 'Jo');
 }
+await Promise.all([...screens, punch()]); // each on its own page
 ok('no page errors', !errors.length, errors.join(' | '));
 await browser.close();
 server.close();

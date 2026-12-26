@@ -11,7 +11,7 @@ import {
   type Action,
   type GameEvent,
 } from '@mahjong/engine';
-import type { ServerMsg, GameRecord, LobbyState, SeatClock, HandSummary, Bucket, ClockPreset } from '@mahjong/shared';
+import type { ServerMsg, GameRecord, LobbyState, SeatClock, HandSummary, Bucket, ClockPreset, EndedGame } from '@mahjong/shared';
 import { newBucket, takeReact } from '@mahjong/shared';
 import type { Socket } from './socket.js';
 import { matchLegal } from './validate.js';
@@ -42,6 +42,7 @@ export interface TableSnapshot {
   locked?: boolean;
   coach?: boolean;
   history?: HandSummary[];
+  ended?: EndedGame | null;
   session?: { games: number; totals: number[] };
   banned?: string[];
 }
@@ -86,6 +87,8 @@ export class Table {
   bankTotal = 0;
   /** every finished hand, in order */
   history: HandSummary[] = [];
+  /** once the game is over: which game it was, and who played it */
+  ended: EndedGame | null = null;
   /** turn clock preset chosen in the lobby */
   clockPreset: ClockPreset = 'normal';
   /** reacts: each seat's rate bucket, and reacts held back during a claim window */
@@ -116,6 +119,7 @@ export class Table {
     this.engine = GameEngine.newGame(this.seed, this.rules);
     this.actionLog = [];
     this.history = [];
+    this.ended = null;
     this.lastEvents = [];
     this.again.clear();
     // a player who left isn't back: a bot plays until they are
@@ -124,9 +128,15 @@ export class Table {
     this.lastActive = Date.now();
   }
 
+  /** the finished game, its players fixed the first time it is asked for */
+  private endedGame(): EndedGame {
+    return (this.ended ??= { id: randomUUID(), seats: this.seats.map((s, i) => ({ name: s?.name ?? `Seat ${i + 1}`, ...(s?.isBot || !s ? { bot: true } : {}) })) });
+  }
+
   /** add the hand that just ended to the history (once) */
   recordHand(): void {
     const st = this.engine?.getState();
+    if (st?.phase === 'game_end') this.endedGame();
     const r = st?.lastResult;
     if (!st || !r || (st.phase !== 'hand_end' && st.phase !== 'game_end')) return;
     const last = this.history.at(-1);
@@ -149,6 +159,7 @@ export class Table {
       ...(r.tenpai ? { tenpai: r.tenpai } : {}),
       ...(r.nagashi ? { nagashi: r.nagashi } : {}),
       deltas: [...r.deltas],
+      scores: [...st.scores],
     });
   }
   /** free time per decision, as last used by syncClock (for views) */
@@ -580,6 +591,7 @@ export class Table {
       locked: this.locked,
       coach: this.coach,
       history: this.history,
+      ended: this.ended,
       session: this.session,
       banned: [...this.banned],
     };
@@ -596,6 +608,7 @@ export class Table {
     t.locked = !!snap.locked;
     t.coach = !!snap.coach;
     t.history = snap.history ?? [];
+    t.ended = snap.ended ?? null;
     if (snap.session) t.session = snap.session;
     t.banned = new Set(snap.banned);
     t.seats = snap.seats.map((s) =>
@@ -641,6 +654,7 @@ export class Table {
       clocks: this.clockPreset === 'off' ? [] : claim ? all.filter((c) => c.seat === seat) : all,
       away: this.away.flatMap((a, i) => (a ? [i] : [])),
       ...(this.engine!.getState().phase !== 'playing' ? { history: this.history } : {}),
+      ...(this.engine!.getState().phase === 'game_end' ? { ended: this.endedGame() } : {}),
     };
   }
 

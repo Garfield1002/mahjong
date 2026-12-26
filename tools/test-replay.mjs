@@ -24,6 +24,8 @@ for (let n = 0; n < 8000 && t.engine.getState().phase !== 'game_end'; n++) {
 }
 const token = crypto.randomUUID();
 t.seats[0] = { token, name: 'Jack', ws: null, connected: false };
+t.seats[1] = { token: crypto.randomUUID(), name: 'Mira', ws: null, connected: false };
+t.recordHand(); // the game ends with these two at the table
 
 const browser = await chromium.launch({ executablePath: '/home/2020royerj/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell' });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -38,8 +40,14 @@ ok('the final standings offer a replay', true);
 ok('your record shows on the standings', (await page.locator('.record').count()) === 1);
 const games = () => page.evaluate(() => JSON.parse(localStorage.getItem('mahjong.stats') ?? '{}').games);
 ok('the game is in your record', (await games()) === 1, String(await games()));
+ok('Elo for the two people, none for the bots', (await page.locator('.podium .elo').count()) === 2, (await page.locator('.podium .elo').allInnerTexts()).join(' | '));
+const ends = await page.evaluate(() => JSON.parse(localStorage.getItem('mahjong.games'))[0].seats.map((s) => s.score).join());
+ok('the scores as a graph, one line each, down to the final scores', (await page.locator('.graph path').count()) === 4 && ends === [...t.engine.getState().standings].sort((a, b) => a.placement - b.placement).map((s) => s.score).join());
+await page.waitForTimeout(1500);
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/online-end.png` });
 await page.reload();
 await page.waitForSelector('.replaybtn', { timeout: 8000 });
+ok('nor rate it again', (await page.evaluate(() => JSON.parse(localStorage.getItem('mahjong.games')).length)) === 1);
 ok('a reload does not count it again', (await games()) === 1, String(await games()));
 await page.click('.replaybtn');
 await page.waitForSelector('.rctl', { timeout: 8000 });
