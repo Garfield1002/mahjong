@@ -27,8 +27,10 @@ export const P2P = import.meta.env.VITE_P2P === '1';
 /** hosting: can friends reach this table right now? null when this tab isn't the host */
 export const reachable = writable<boolean | null>(null);
 
-/** as a guest: why the last try to reach the host failed. 'away': the host's page didn't answer. 'blocked': it did, but no path between the two networks works */
-export const trouble = writable<'away' | 'blocked' | null>(null);
+/** as a guest: why the last try to reach the host failed. 'away': the host's page didn't answer. 'blocked': it did, but no path between the two networks works. 'unsupported': this browser has no direct connections at all. 'tab': nor does it need them, another tab of it hosts the table. 'offline': the broker that introduces us can't be reached */
+export const trouble = writable<'away' | 'blocked' | 'unsupported' | 'tab' | 'offline' | null>(null);
+/** some in-app browsers, and iPhones in Lockdown Mode, have no WebRTC */
+export const canConnect = (): boolean => typeof RTCPeerConnection === 'function' && 'createDataChannel' in RTCPeerConnection.prototype;
 
 /**
  * Finding a path between two browsers. STUN tells each its public address; where
@@ -98,6 +100,11 @@ export function openLink(table: string): Link {
 let me: Peer | null = null;
 
 async function toHost(table: string, link: Link): Promise<() => void> {
+  if (!canConnect()) {
+    trouble.set(localStorage.getItem(hostKey(table)) ? 'tab' : 'unsupported');
+    link.close();
+    return () => {};
+  }
   if (!me || me.destroyed || me.disconnected) {
     me?.destroy();
     me = await newPeer();
@@ -106,7 +113,7 @@ async function toHost(table: string, link: Link): Promise<() => void> {
   let conn: DataConnection | null = null;
   const fail = () => {
     // introduced, but never met: did the host answer?
-    if (link.readyState === CONNECTING && conn) trouble.set(conn.peerConnection?.remoteDescription ? 'blocked' : 'away');
+    if (link.readyState === CONNECTING) trouble.set(!conn ? 'offline' : conn.peerConnection?.remoteDescription ? 'blocked' : 'away');
     link.close();
   };
   const slow = setTimeout(fail, 15_000);
@@ -182,6 +189,7 @@ async function toSelf(table: string, link: Link): Promise<() => void> {
     },
     { only: table },
   );
+  trouble.set(null); // the tab that had it is gone
   link.send = (d) => end.message(d);
   if (link.readyState !== CLOSED) {
     link.readyState = OPEN;
@@ -238,7 +246,7 @@ async function run(table: string): Promise<Game> {
   document.addEventListener('visibilitychange', awake);
   awake();
   reachable.set(false);
-  void listen(table, game);
+  if (canConnect()) void listen(table, game);
   return game;
 }
 

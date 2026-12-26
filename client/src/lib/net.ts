@@ -6,7 +6,7 @@ import { newBucket, takeReact } from '@mahjong/shared';
 import { recordGame } from './stats';
 import { showCutin } from './fx';
 import { play } from './sound';
-import { openLink, P2P, type Link } from './p2p';
+import { openLink, P2P, trouble, type Link } from './p2p';
 
 export const conn = writable<'idle' | 'connecting' | 'open' | 'closed'>('idle');
 export const lobby = writable<LobbyState | null>(null);
@@ -163,6 +163,7 @@ export function connect(tableId: string, playerName: string): void {
     if (sock !== ws) return; // an old connection this tab already replaced
     conn.set('closed');
     if (get(closed)) return; // the server ended our place: don't knock again
+    if (get(trouble) === 'unsupported') return; // it won't be any different next time
     // reconnect with backoff (1.5s, 3s, 6s … capped at 15s); after a few
     // misses, say the server is unavailable rather than "reconnecting" forever
     retries++;

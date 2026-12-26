@@ -72,7 +72,30 @@ await sit(d, 'Dan');
 const says = async (p, re) => re.test(await p.locator('.conn').textContent({ timeout: 500 }));
 ok('until it is through, it says Connecting', /Connecting/.test(await c.locator('.big').textContent()));
 ok('a table nobody has open: says so', await until(() => says(d, /host is away/)));
-ok('no path between the networks: says so', await until(() => says(c, /can't reach the host/), 25000));
+ok('no path between the networks: says so', await until(() => c.getByRole('heading', { name: "Can't reach the host" }).isVisible(), 25000));
+ok('it shows each new try', await until(() => c.getByRole('button', { name: 'Trying…' }).isVisible(), 20000));
+await c.screenshot({ path: `${ROOT}.shots/p2p-blocked.png` });
+// a browser with no WebRTC, as a guest and as a host
+const e = await person('no webrtc');
+await e.context().addInitScript(() => { delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; });
+await e.goto(link);
+await sit(e, 'Eve');
+ok('a browser that cannot connect: says so', await until(() => e.getByText("doesn't support direct connections").isVisible(), 5000));
+await e.screenshot({ path: `${ROOT}.shots/p2p-unsupported.png` });
+await e.waitForTimeout(2500);
+ok('and it stays said', (await e.getByText("doesn't support direct connections").isVisible()) && (await e.locator('.conn').count()) === 0);
+await e.goto('about:blank');
+await e.goto(url);
+await until(async () => (await names(e))[0] === 'Eve' || (await e.getByPlaceholder('Your name').isVisible()));
+if (await e.getByPlaceholder('Your name').isVisible()) await sit(e, 'Eve');
+ok('hosting from one: told that friends cannot join', (await until(() => e.getByText("Friends can't join.").isVisible())) && (await e.locator('.share').count()) === 0);
+await e.screenshot({ path: `${ROOT}.shots/p2p-host-unsupported.png` });
+const e2 = await e.context().newPage();
+await e2.goto(e.url());
+ok('its second tab: open in another tab', await until(() => says(e2, /another tab/), 20000));
+await e.close();
+ok('and takes the table over once that one closes', await until(async () => (await names(e2))[0] === 'Eve', 25000));
+await e2.close();
 await c.close();
 await d.close();
 
@@ -108,7 +131,7 @@ ok('and nobody is dropped', (await b.locator('.conn').count()) === 0 && (await t
 
 // the host leaves: said so
 await a.close({ runBeforeUnload: false });
-ok('the friend is told when the host is gone', await until(async () => /reconnecting|host is away/.test(await b.locator('.conn').textContent({ timeout: 500 })), 40000));
+ok('the friend is told when the host is gone', await until(async () => /reconnecting|host is away|to find the host/.test(await b.locator('.conn').textContent({ timeout: 500 })), 40000));
 ok('no page errors', !errors.length, errors.join(' | '));
 await browser.close();
 site.close();

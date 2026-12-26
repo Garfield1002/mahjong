@@ -13,7 +13,7 @@
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall, demoFourCalls } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach } from './lib/net';
-  import { claimTable, P2P, reachable, trouble } from './lib/p2p';
+  import { canConnect, claimTable, P2P, reachable, trouble } from './lib/p2p';
   import { LIMITS } from '@mahjong/shared';
   import { parseHand } from '@mahjong/engine';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
@@ -150,6 +150,14 @@
   const home = `${location.origin}${location.pathname}`;
   $: shareUrl = `${home}#${tableId}`;
 
+  let copied = false;
+  function copyLink() {
+    navigator.clipboard?.writeText(shareUrl).then(() => {
+      copied = true;
+      setTimeout(() => (copied = false), 1500);
+    });
+  }
+
   // hosting, but friends can't reach us (a blip shows nothing)
   let offline = false;
   let blip: ReturnType<typeof setTimeout> | undefined;
@@ -270,13 +278,31 @@
       {/if}
     </div>
   </div>
+{:else if !$view && !$lobby && ($trouble === 'unsupported' || $trouble === 'blocked')}
+  <!-- never got to the table, and waiting won't help -->
+  <Landscape />
+  <div class="gate">
+    <div class="card paper ended" role="alert">
+      <Seal text="否" tone="sumi" size={58} />
+      {#if $trouble === 'unsupported'}
+        <h1 class="serif">Can't connect</h1>
+        <p>This browser doesn't support direct connections to other players. Open the link in another browser.</p>
+        <input readonly value={shareUrl} aria-label="Link to the table" on:focus={(e) => e.currentTarget.select()} />
+        <button class="btn primary" on:click={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
+      {:else}
+        <h1 class="serif">Can't reach the host</h1>
+        <p>No direct connection gets through between your network and the host's. Try another network, or the same Wi‑Fi as the host.</p>
+        <button class="btn primary" disabled={$conn === 'connecting'} on:click={rejoin}>{$conn === 'connecting' ? 'Trying…' : 'Try again'}</button>
+      {/if}
+    </div>
+  </div>
 {:else if $view && ReplayView && $view.phase === 'game_end'}
   <svelte:component this={ReplayView} startSeat={$view.you} onClose={() => (ReplayView = null)} />
 {:else if $view}
   <Table view={$view} onAct={(a) => (liveCoach?.judgeAct(a), sendAction(a))} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} onKick={kick} onLock={setLock} />
   {#if $lobby?.coach}<CoachPanel bind:this={liveCoach} view={$view} />{/if}
 {:else}
-  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} onCoach={setCoach} />
+  <Lobby lobby={$lobby} you={$mySeat} {shareUrl} alone={P2P && !canConnect()} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} onCoach={setCoach} />
 {/if}
 
 <!-- phones held sideways: the table needs portrait (a photo of a row of tiles, or a phone lying on the table, doesn't) -->
@@ -297,9 +323,9 @@
 <CutIn />
 <YakuCard />
 
-{#if ($conn === 'closed' || $trouble) && !$closed}
-  <div class="conn" class:down={$unavailable || $trouble}>{$trouble === 'blocked' ? "this network can't reach the host — retrying" : $trouble === 'away' ? 'the host is away — retrying' : $unavailable ? P2P ? 'the host is away — retrying' : 'server unavailable — retrying' : 'reconnecting…'}</div>
-{:else if offline && !$closed}
+{#if ($conn === 'closed' || $trouble) && !$closed && ($view || $lobby || ($trouble !== 'blocked' && $trouble !== 'unsupported'))}
+  <div class="conn" class:down={$unavailable || $trouble}>{$trouble === 'blocked' ? "this network can't reach the host — retrying" : $trouble === 'away' ? 'the host is away — retrying' : $trouble === 'tab' ? 'this table is open in another tab' : $trouble === 'offline' ? "can't get online to find the host — retrying" : $unavailable ? P2P ? 'the host is away — retrying' : 'server unavailable — retrying' : 'reconnecting…'}</div>
+{:else if offline && !$closed && canConnect()}
   <div class="conn">friends can't join yet — retrying</div>
 {/if}
 {#if $errorMsg}

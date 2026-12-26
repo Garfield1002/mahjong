@@ -9,6 +9,8 @@
   export let lobby: LobbyState | null;
   export let you: number | null;
   export let shareUrl: string;
+  /** this browser can't take connections: a table for one, with bots */
+  export let alone = false;
   export let onStart: () => void;
   export let onRules: (r: Record<string, unknown>) => void = () => {};
   export let onAddBot: () => void = () => {};
@@ -43,10 +45,14 @@
       </div>
     </header>
 
+    {#if alone}
+      <p class="alone" role="alert"><b>Friends can't join.</b> This browser doesn't support direct connections. To host, open the site in another browser.</p>
+    {:else}
     <div class="share">
       <input readonly value={shareUrl} />
       <button class="btn primary" on:click={copy}>{copied ? 'Copied' : 'Copy link'}</button>
     </div>
+    {/if}
 
     <ul class="seats">
       {#each [0, 1, 2, 3] as i}
@@ -220,6 +226,17 @@
   }
   .me .wk {
     color: var(--accent);
+  }
+  .alone {
+    margin: 0 0 18px;
+    padding: 10px 12px;
+    border: 1px solid var(--bad);
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .alone b {
+    color: var(--bad);
   }
   .share {
     display: flex;
