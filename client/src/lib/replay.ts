@@ -1,17 +1,13 @@
 /**
- * Step through a finished game: the server's record (seed, rules, actions,
+ * Step through a finished game: the table's record (seed, rules, actions,
  * names) is replayed with the engine, so every frame is the exact table one
  * seat saw at that moment. A frame follows each move that changes the table
  * (passes are folded into the move before them).
  */
-import { GameEngine, type Action, type PlayerView, type RuleConfig } from '@mahjong/engine';
+import { GameEngine, type PlayerView } from '@mahjong/engine';
+import type { GameRecord } from '@mahjong/shared';
 
-export interface GameRecord {
-  seed: string;
-  rules: Partial<RuleConfig>;
-  actions: Action[];
-  names: string[];
-}
+export type { GameRecord };
 
 export class Replay {
   /** frame i shows the table after `cuts[i]` actions */

@@ -6,11 +6,21 @@ look, and an engine you can use on its own.
 
 **Play:** open the site, pick a name, share the link (or fill seats with bots).
 
-MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL.
+MIT licensed. Tile art is CC0 (FluffyStuff); fonts are OFL. The tile reader was trained
+on the photo sets credited in [tools/vision](tools/vision/README.md).
 
 ---
 
 ## What's in it
+
+**Score a hand of real tiles** (`/?scan`, linked from the name screen): photograph a
+won hand with the dora in one frame and the hand in the other, and two small neural
+nets find each tile, name it (red fives too) and see which way it lies: a sideways
+tile marks a call or the winning tile, two face down a closed kan. Fix anything
+misread (add, remove, rotate, turn over, move, change), say how it was won, and the
+engine scores it. It runs in the browser on a 0.5 MB model and 7 KB of WebAssembly;
+the photo never leaves the device. How it was trained and how well it reads:
+[tools/vision](tools/vision/README.md).
 
 **Learn to play** (`/?learn`, linked from the name screen): ten short lessons for
 someone who has never played — tiles, a winning hand, discards, yaku, calls, riichi,
@@ -96,7 +106,8 @@ folding to genbutsu / suji / kabe against riichi. ~0.4 ms per decision.
 **Speed** (one core, Node): ~45 000 engine moves/s with random legal play, ~4 bot
 hanchan/s, ~0.5 M shanten/s (random hands).
 
-**Server** — one Node process, authoritative. Every frame is shape-checked, every
+**Tables** (`server/src/game.ts`) run in the host's browser, over WebRTC, or in one Node
+process, over WebSockets: the same code. Every frame is shape-checked, every
 action matched against the engine's legal list; heartbeat, seat recovery by token,
 lobby seat release, host kick (and hand-to-bot mid-game), table lock, idle-table eviction, a "table closed" notice and
 same-link rejoin across deploys, build-id reload for stale clients.
@@ -132,7 +143,8 @@ on scripted walls, `engine/src/score.test.ts`). The scorer also matched the Pyth
 engine/   pure game logic: tiles, wall (seeded), shanten, agari, scoring, the
           state machine (legalActions / apply / publicView / replay), bot, mjai export
 shared/   wire protocol shared by server and client
-server/   Node + ws: tables, turn clock, bots, validation, static hosting
+server/   tables, turn clock, bots, validation (game.ts, also run by a hosting browser);
+          index.ts wraps it for Node + ws, with static hosting
 client/   Svelte 4 + Vite
 corpus/   mjai parser + an independent replayer that re-scores every win in a log
 tools/    browser test harnesses, benchmarks, simulations
@@ -186,6 +198,7 @@ npm run test:ui           # a real game in a headless browser
 npm run test:layout       # measures the ponds (rows of 6, symmetry, sizes)
 npm run test:discard      # real-pointer drag discards
 npm run test:away         # turn clock and bot takeover in the browser
+npm run test:p2p          # two browsers over WebRTC, one hosting, from a static folder
 npm run test:quick        # double-tap and keyboard discards, reload-rejoin
 npm run test:restart      # SIGTERM -> "table closed" -> same-link rejoin
 npm run test:replay       # the replay viewer on a finished game
@@ -261,7 +274,6 @@ yourself and point the tool at it.
 
 ## Deploy
 
-`fly deploy` (see `fly.toml`, `DEPLOY.md`). One container serves the client and the
-WebSocket. Games live in memory; set `DATA_DIR` to persist snapshots where the disk
-survives restarts. Tunables via env: `CLOCK_BASE_MS`, `CLOCK_BANK_MS`, `AWAY_AFTER`,
-`AWAY_DISCONNECT_MS`, `RESULT_MS`, `BOT_MIN_MS`.
+GitHub Pages serves the site; each table runs in its host's browser and friends connect
+to it directly. How that works, what it can't do, and how to run a server instead:
+[DEPLOY.md](DEPLOY.md).

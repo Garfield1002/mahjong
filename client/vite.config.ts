@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 const engineSrc = fileURLToPath(new URL('../engine/src/index.ts', import.meta.url));
+const serverSrc = fileURLToPath(new URL('../server/src', import.meta.url));
 const sharedSrc = fileURLToPath(new URL('../shared/src/index.ts', import.meta.url));
 
 // Resolve NodeNext-style `./foo.js` specifiers to the sibling `./foo.ts` source.
@@ -37,6 +38,8 @@ export default defineConfig({
     alias: {
       '@mahjong/engine': engineSrc,
       '@mahjong/shared': sharedSrc,
+      // hosting a table in the browser runs the server's own game code
+      '@mahjong/server': serverSrc,
     },
   },
   server: {

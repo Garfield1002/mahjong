@@ -83,7 +83,7 @@
           </button>
         </li>
       </ol>
-      <a class="home" href="/">Play with friends ▸</a>
+      <a class="home" href="./">Play with friends ▸</a>
     </div>
   </div>
 {/if}

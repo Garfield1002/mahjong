@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BASE } from '../lib/base';
   import Pond from './Pond.svelte';
   import MeldRow from './MeldRow.svelte';
   import HandBar from './HandBar.svelte';
@@ -17,7 +18,7 @@
   import Reacts from './Reacts.svelte';
   import KeyHelp from './KeyHelp.svelte';
   import { keyHelp } from '../lib/ui';
-  import { clocks, away, history, lobby } from '../lib/net';
+  import { clocks, away, history, lobby, fetchRecord, errorMsg } from '../lib/net';
   import { stats, summary } from '../lib/stats';
   import { shake, haptic, countUp, showCutin, handName, tierOf, CUTIN_MS, YAKUMAN_KANJI } from '../lib/fx';
   import { play } from '../lib/sound';
@@ -292,6 +293,21 @@
   }
   // only draw the pond's frame once a seat has something in it, so the opening
   // board isn't a ring of empty outlined pills
+
+  /** the finished game as an mjai log (JSON lines) */
+  async function saveLog() {
+    try {
+      const [r, { toMjaiLog }] = await Promise.all([fetchRecord(), import('@mahjong/engine')]);
+      const lines = toMjaiLog(r.seed, r.rules, r.actions, r.names).map((e) => JSON.stringify(e)).join('\n') + '\n';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([lines], { type: 'application/x-ndjson' }));
+      a.download = `riichi-${location.hash.slice(1)}.mjai.jsonl`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    } catch (e) {
+      errorMsg.set((e as Error).message);
+    }
+  }
 </script>
 
 <div class="wrap">
@@ -301,7 +317,7 @@
     <!-- discards around a central scoreboard hub -->
     <div class="square" style="--wm:{wm}px;--hm:{HM}px">
       <!-- an ensō brushed on the cloth around the hub (pre-baked image) -->
-      <img class="enso" src="/art/enso.svg" alt="" />
+      <img class="enso" src="{BASE}art/enso.svg" alt="" />
       <!-- one identical play area per seat; sides are the same rectangle rotated
            90, toimen 180. Discards sit top-right with melds inline to their right. -->
       <div class="area you" class:turn={isTurn(you)} role="group" aria-label="{seatOf(you).name}: discards and calls"><Pond discards={seatOf(you).discards} size={PT} latest={latestSeat === you} reserve={seatOf(you).melds.length > 0} furi={furiTiles[you]} /><MeldRow melds={seatOf(you).melds} owner={you} size={PT} fit /></div>
@@ -451,7 +467,7 @@
           {#if !review}
             <div class="afterlinks">
               {#if onReplay}<button class="btn ghost replaybtn" on:click={onReplay}>Replay the game</button>{/if}
-              <a class="loglink" href={`/log/${location.hash.slice(1)}.mjai.jsonl`} download>Game log · mjai</a>
+              <button class="loglink" on:click={saveLog}>Game log · mjai</button>
             </div>
           {/if}
           <button class="btn primary next" on:click={onNewGame}>{review ? 'Close replay' : 'Play again'}</button>
@@ -1440,6 +1456,9 @@
   }
   .loglink {
     display: block;
+    margin: 0 auto;
+    border: 0;
+    background: none;
     text-align: center;
     font-size: 12px;
     letter-spacing: 1px;

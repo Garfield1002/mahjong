@@ -4,8 +4,6 @@
  * socket and is reclaimed by token.
  */
 
-import { randomUUID } from 'node:crypto';
-import type { WebSocket } from 'ws';
 import {
   GameEngine,
   DEFAULT_RULES,
@@ -13,15 +11,18 @@ import {
   type Action,
   type GameEvent,
 } from '@mahjong/engine';
-import type { ServerMsg, LobbyState, SeatClock, HandSummary, Bucket, ClockPreset } from '@mahjong/shared';
+import type { ServerMsg, GameRecord, LobbyState, SeatClock, HandSummary, Bucket, ClockPreset } from '@mahjong/shared';
 import { newBucket, takeReact } from '@mahjong/shared';
+import type { Socket } from './socket.js';
 import { matchLegal } from './validate.js';
 import { newMemory } from './botreact.js';
+
+const randomUUID = () => crypto.randomUUID();
 
 export interface Seat {
   token: string;
   name: string;
-  ws: WebSocket | null;
+  ws: Socket | null;
   connected: boolean;
   isBot?: boolean;
   /** the client address, when a proxy vouches for it (Fly-Client-IP): kicks bar it too */
@@ -36,6 +37,13 @@ export interface TableSnapshot {
   started: boolean;
   seats: ({ token: string; name: string; isBot?: boolean } | null)[];
   actionLog: Action[];
+  // absent from older saves
+  clock?: ClockPreset;
+  locked?: boolean;
+  coach?: boolean;
+  history?: HandSummary[];
+  session?: { games: number; totals: number[] };
+  banned?: string[];
 }
 
 
@@ -150,7 +158,7 @@ export class Table {
    * a server restart: given back when free. Returns the seat + token, or null
    * if there's no seat for them (or the host removed them: see isBanned).
    */
-  join(name: string, ws: WebSocket, token?: string, preferSeat?: number, ip?: string): { seat: number; token: string; took?: boolean; replaced?: string } | null {
+  join(name: string, ws: Socket, token?: string, preferSeat?: number, ip?: string): { seat: number; token: string; took?: boolean; replaced?: string } | null {
     this.lastActive = Date.now();
     if (this.isBanned(token, ip)) return null;
     if (token) {
@@ -181,7 +189,7 @@ export class Table {
   }
 
   /** a running game: a friend arriving late takes a bot's seat (unless the table is locked) */
-  private takeBotSeat(name: string, ws: WebSocket, token?: string, ip?: string): { seat: number; token: string; took: true; replaced: string } | null {
+  private takeBotSeat(name: string, ws: Socket, token?: string, ip?: string): { seat: number; token: string; took: true; replaced: string } | null {
     const seat = this.seats.findIndex((s) => !!s?.isBot);
     if (seat < 0) return null;
     const old = this.seats[seat]!;
@@ -216,7 +224,7 @@ export class Table {
    * where known). Before the start the seat empties; in a game a bot takes it.
    * Returns the removed socket.
    */
-  kick(seat: number): WebSocket | null {
+  kick(seat: number): Socket | null {
     const s = this.seats[seat];
     if (!s) return null;
     if (this.started && s.isBot) return null;
@@ -399,7 +407,7 @@ export class Table {
   }
 
   /** a socket closed: returns the seat it held (if any) */
-  disconnect(ws: WebSocket): number | null {
+  disconnect(ws: Socket): number | null {
     for (let i = 0; i < 4; i++) {
       const s = this.seats[i];
       if (s?.ws === ws) {
@@ -538,6 +546,11 @@ export class Table {
     };
   }
 
+  /** the game as it can be replayed: it shows every hand, so only for a finished one */
+  record(): GameRecord {
+    return { seed: this.seed, rules: this.rules, actions: this.actionLog, names: this.names() };
+  }
+
   /** Serializable snapshot for persistence (no live sockets). */
   snapshot(): TableSnapshot {
     return {
@@ -550,6 +563,12 @@ export class Table {
         s ? { token: s.token, name: s.name, ...(s.isBot ? { isBot: true } : {}) } : null,
       ),
       actionLog: this.actionLog,
+      clock: this.clockPreset,
+      locked: this.locked,
+      coach: this.coach,
+      history: this.history,
+      session: this.session,
+      banned: [...this.banned],
     };
   }
 
@@ -560,6 +579,12 @@ export class Table {
     t.rules = snap.rules;
     t.hostToken = snap.hostToken;
     t.actionLog = snap.actionLog;
+    t.clockPreset = snap.clock ?? 'normal';
+    t.locked = !!snap.locked;
+    t.coach = !!snap.coach;
+    t.history = snap.history ?? [];
+    if (snap.session) t.session = snap.session;
+    t.banned = new Set(snap.banned);
     t.seats = snap.seats.map((s) =>
       s
         ? { token: s.token, name: s.name, ws: null, connected: !!s.isBot, ...(s.isBot ? { isBot: true } : {}) }

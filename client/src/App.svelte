@@ -13,6 +13,7 @@
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall, demoFourCalls } from './lib/demo';
   import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach } from './lib/net';
+  import { claimTable, P2P, reachable } from './lib/p2p';
   import { LIMITS } from '@mahjong/shared';
   import { parseHand } from '@mahjong/engine';
   import { installAutoPlay, auto, queuedDiscard } from './lib/auto';
@@ -103,7 +104,11 @@
   if (isLearn) import('./components/course/Course.svelte').then((m) => (CourseView = m.default));
   // a learning table labels every tile, as the course does
   $: if (!isLearn) courseLabels.set(!!$lobby?.coach);
-  const isDemo = params.has('demo') || isLearn;
+  // /?scan: score a hand of real tiles from a photo, on this device (loaded only when opened)
+  const isScan = params.has('scan');
+  let ScanView: typeof import('./components/scan/Scan.svelte').default | null = null;
+  if (isScan) import('./components/scan/Scan.svelte').then((m) => (ScanView = m.default));
+  const isDemo = params.has('demo') || isLearn || isScan;
   const demoKind = params.get('demo');
   let demoRules = demoLobby.rules;
   const onDemoRules = (r: Record<string, unknown>) => {
@@ -118,6 +123,7 @@
   if (!isDemo && !LIMITS.tableId.test(tableId)) {
     tableId = randomId();
     location.hash = tableId;
+    if (P2P) claimTable(tableId);
   }
 
   let name = localStorage.getItem('mahjong.name') ?? '';
@@ -136,7 +142,18 @@
     joined = true;
   }
 
-  $: shareUrl = `${location.origin}/#${tableId}`;
+  // the site may live in a folder (GitHub Pages)
+  const home = `${location.origin}${location.pathname}`;
+  $: shareUrl = `${home}#${tableId}`;
+
+  // hosting, but friends can't reach us (a blip shows nothing)
+  let offline = false;
+  let blip: ReturnType<typeof setTimeout> | undefined;
+  $: {
+    clearTimeout(blip);
+    if ($reachable === false) blip = setTimeout(() => (offline = true), 5000);
+    else offline = false;
+  }
 
   // the replay viewer (and the engine it runs) loads only when asked for
   let ReplayView: any = null;
@@ -147,11 +164,13 @@
 
 {#if isLearn}
   {#if CourseView}<svelte:component this={CourseView} />{/if}
+{:else if isScan}
+  {#if ScanView}<svelte:component this={ScanView} />{/if}
 {:else if isDemo && demoKind === 'lobby'}
   <Lobby
     lobby={{ ...demoLobby, rules: demoRules }}
     you={0}
-    shareUrl={`${location.origin}/#${demoLobby.table}`}
+    shareUrl={`${home}#${demoLobby.table}`}
     onStart={() => {}}
     onRules={onDemoRules}
   />
@@ -206,8 +225,9 @@
       />
       <button class="btn primary" on:click={join} disabled={!nameInput.trim()}>Join</button>
       <!-- a new tab: an invite link stays open in this one -->
-      <a class="learn" href="/?learn" target="_blank" rel="noopener">New to mahjong? <b>Learn to play</b></a>
-      <a class="learn tour" href="/?learn=app" target="_blank" rel="noopener">Know the game? <b>Tour the app</b></a>
+      <a class="learn" href="./?learn" target="_blank" rel="noopener">New to mahjong? <b>Learn to play</b></a>
+      <a class="learn tour" href="./?learn=app" target="_blank" rel="noopener">Know the game? <b>Tour the app</b></a>
+      <a class="learn tour" href="./?scan" target="_blank" rel="noopener">Real tiles? <b>Score a photo</b></a>
     </div>
   </div>
 {:else if $closed}
@@ -223,15 +243,15 @@
       {:else if $closed === 'kicked'}
         <h1 class="serif">Removed</h1>
         <p>The host removed you from this table.</p>
-        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+        <button class="btn primary" on:click={() => (location.href = home)}>New table</button>
       {:else if $closed === 'seated'}
         <h1 class="serif">Name taken</h1>
         <p>Someone at this table already goes by {name}.</p>
-        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+        <button class="btn primary" on:click={() => (location.href = home)}>New table</button>
       {:else if $closed === 'locked'}
         <h1 class="serif">Table locked</h1>
         <p>The host locked this table.</p>
-        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+        <button class="btn primary" on:click={() => (location.href = home)}>New table</button>
       {:else if $closed === 'elsewhere'}
         <h1 class="serif">Playing elsewhere</h1>
         <p>Your seat is open in another tab or window.</p>
@@ -239,12 +259,12 @@
       {:else}
         <h1 class="serif">Table full</h1>
         <p>Every seat at this table is taken.</p>
-        <button class="btn primary" on:click={() => (location.href = location.origin)}>New table</button>
+        <button class="btn primary" on:click={() => (location.href = home)}>New table</button>
       {/if}
     </div>
   </div>
 {:else if $view && ReplayView && $view.phase === 'game_end'}
-  <svelte:component this={ReplayView} {tableId} startSeat={$view.you} onClose={() => (ReplayView = null)} />
+  <svelte:component this={ReplayView} startSeat={$view.you} onClose={() => (ReplayView = null)} />
 {:else if $view}
   <Table view={$view} onAct={(a) => (liveCoach?.judgeAct(a), sendAction(a))} onNext={sendNext} onNewGame={sendRematch} onReplay={openReplay} onReact={sendReact} onKick={kick} onLock={setLock} />
   {#if $lobby?.coach}<CoachPanel bind:this={liveCoach} view={$view} />{/if}
@@ -252,8 +272,8 @@
   <Lobby lobby={$lobby} you={$mySeat} {shareUrl} onStart={startGame} onRules={setRules} onAddBot={addBot} onKick={kick} onClock={setClock} onLock={setLock} onCoach={setCoach} />
 {/if}
 
-<!-- phones held sideways: the table needs portrait -->
-<div class="rotate" aria-hidden="true">
+<!-- phones held sideways: the table needs portrait (a photo of a row of tiles doesn't) -->
+<div class="rotate" class:off={isScan} aria-hidden="true">
   <svg viewBox="0 0 100 100" width="112" height="112">
     <g class="phone">
       <rect x="32" y="14" width="36" height="72" rx="7" fill="none" stroke="currentColor" stroke-width="4" />
@@ -271,7 +291,9 @@
 <YakuCard />
 
 {#if $conn === 'closed' && !$closed}
-  <div class="conn" class:down={$unavailable}>{$unavailable ? 'server unavailable — retrying' : 'reconnecting…'}</div>
+  <div class="conn" class:down={$unavailable}>{$unavailable ? P2P ? 'the host is away — retrying' : 'server unavailable — retrying' : 'reconnecting…'}</div>
+{:else if offline && !$closed}
+  <div class="conn">friends can't join yet — retrying</div>
 {/if}
 {#if $errorMsg}
   <div class="toast">{$errorMsg}</div>
@@ -387,6 +409,9 @@
       place-items: center;
       background: var(--bg);
       color: var(--text);
+    }
+    .rotate.off {
+      display: none;
     }
   }
   .conn.down {

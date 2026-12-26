@@ -1,4 +1,6 @@
-<script lang="ts"></script>
+<script lang="ts">
+  import { BASE } from '../lib/base';
+</script>
 
 <!-- The mat's printed/painted layer: a seigaiha (wave) border band, the dyer's
      uneven colour, and two sumi-e bamboo sprigs in opposite corners (baked images). -->
@@ -28,8 +30,8 @@
   <div class="rule"></div>
 
   <!-- brushed bamboo (pre-baked art/bamboo.svg: drawn once, no live filters) -->
-  <img class="bamboo tr" src="/art/bamboo.svg" alt="" />
-  <img class="bamboo bl" src="/art/bamboo.svg" alt="" />
+  <img class="bamboo tr" src="{BASE}art/bamboo.svg" alt="" />
+  <img class="bamboo bl" src="{BASE}art/bamboo.svg" alt="" />
 </div>
 
 <style>

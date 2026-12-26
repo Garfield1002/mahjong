@@ -1,12 +1,12 @@
 <script lang="ts">
   // Step through the game that just ended, on the real table. The record comes
-  // from the server once the game is over; the engine rebuilds every move.
+  // from the table once the game is over; the engine rebuilds every move.
   import { onMount } from 'svelte';
   import Table from './Table.svelte';
-  import { Replay, type GameRecord } from '../lib/replay';
+  import { Replay } from '../lib/replay';
+  import { fetchRecord } from '../lib/net';
   import type { PlayerView } from '@mahjong/engine';
 
-  export let tableId: string;
   export let startSeat = 0;
   export let onClose: () => void;
 
@@ -18,9 +18,7 @@
 
   onMount(async () => {
     try {
-      const res = await fetch(`/log/${tableId}.json`);
-      if (!res.ok) throw new Error('This game is no longer on the server.');
-      rp = new Replay((await res.json()) as GameRecord);
+      rp = new Replay(await fetchRecord());
     } catch (e) {
       failed = (e as Error).message;
     }

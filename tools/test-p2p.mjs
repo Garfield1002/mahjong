@@ -1,0 +1,102 @@
+// Playing without a server: two browsers, one hosting, over real WebRTC, from a
+// static folder served under a sub-path as GitHub Pages does. Brings its own
+// broker, so nothing here touches the public one. Run: npm run test:p2p
+import { chromium } from 'playwright-core';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { extname } from 'node:path';
+import { PeerServer } from 'peer';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const checks = [];
+const ok = (n, c, x = '') => { checks.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${x !== '' ? '  — ' + x : ''}`); };
+
+const broker = await new Promise((r) => { const s = PeerServer({ port: 0, host: '127.0.0.1', path: '/' }, (srv) => r(srv)); s.on('error', console.error); });
+const sockets = new Set();
+broker.on('connection', (s) => (sockets.add(s), s.on('close', () => sockets.delete(s))));
+const env = { ...process.env, VITE_P2P: '1', VITE_BROKER: `127.0.0.1:${broker.address().port}` };
+execFileSync('npm', ['-w', '@mahjong/client', 'run', 'build', '--', '--base', './', '--outDir', 'dist-p2p-test'], { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'inherit'] });
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const missing = [];
+const site = createServer(async (q, r) => {
+  const path = new URL(q.url, 'http://x').pathname;
+  try {
+    if (!path.startsWith('/mahjong/') || path.includes('..')) throw 0;
+    const f = path.slice(9) || 'index.html';
+    const body = await readFile(`${ROOT}client/dist-p2p-test/${f}`);
+    r.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream' }).end(body);
+  } catch {
+    if (!path.includes('favicon')) missing.push(path);
+    r.writeHead(404).end();
+  }
+});
+await new Promise((r) => site.listen(0, r));
+const url = `http://localhost:${site.address().port}/mahjong/`;
+const browser = await chromium.launch({ executablePath: '/home/2020royerj/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell' });
+const errors = [];
+const person = async (label) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  page.on('dialog', (d) => d.accept());
+  return page;
+};
+const sit = async (p, name) => { await p.getByPlaceholder('Your name').fill(name); await p.getByRole('button', { name: 'Join', exact: true }).click(); };
+const names = (p) => p.locator('.seats .nm').allTextContents();
+const until = async (f, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 100))) if (await f().catch(() => false)) return true; return false; };
+const tiles = (p) => p.locator('.hand .slot').count();
+
+const a = await person('host');
+await a.goto(url);
+await sit(a, 'Ana');
+ok('the host sits at their own table', await until(async () => (await names(a))[0] === 'Ana'));
+const link = await a.locator('.share input').inputValue();
+ok('the link points into the folder', link.startsWith(`${url}#`), link);
+
+const b = await person('guest');
+await b.goto(link);
+await sit(b, 'Ben');
+ok('a friend joins over WebRTC', await until(async () => (await names(a))[1] === 'Ben' && (await names(b))[0] === 'Ana'), (await names(a)).join(', '));
+ok('only the host has the host controls', (await b.locator('.addbot').count()) === 0 && (await a.locator('.addbot').count()) === 2);
+
+// the broker is only an introduction
+for (let i = 0; i < 2; i++) await a.locator('.addbot').first().click();
+await a.getByRole('button', { name: 'Start game' }).click();
+ok('both are dealt in', await until(async () => (await tiles(a)) >= 13 && (await tiles(b)) >= 13), `${await tiles(a)}, ${await tiles(b)}`);
+await b.screenshot({ path: `${ROOT}.shots/p2p-guest.png` });
+const seen = async (p) => p.locator('img[src*="tiles/"]').evaluateAll((e) => e.every((i) => i.complete && i.naturalWidth > 0));
+ok('tile art loads from the folder', (await seen(b)) && !missing.length, missing.slice(0, 3).join(' '));
+
+// the host reloads: the table comes back as it was, and the friend finds it again
+await a.reload();
+ok('the host reloads into the same game', await until(async () => (await tiles(a)) >= 13));
+ok('the friend is reconnected', await until(async () => (await b.locator('.conn').count()) === 0 && (await tiles(b)) >= 13, 40000));
+await b.reload();
+ok('the friend reloads back to their seat', await until(async () => (await tiles(b)) >= 13, 30000));
+
+// a second tab of the host's doesn't open a second table
+const a2 = await a.context().newPage();
+await a2.goto(link);
+ok('the host in a second tab: same table, same seat', await until(async () => (await tiles(a2)) >= 13, 20000));
+await a2.close();
+
+// the broker goes away: the game goes on
+await b.waitForTimeout(500);
+broker.closeAllConnections?.();
+for (const s of sockets) s.destroy();
+broker.close();
+const wall = (p) => p.evaluate(() => document.body.innerText.match(/(\d+)\s*left|×\s*(\d+)/)?.[0] ?? document.querySelectorAll('img').length);
+ok('without the broker, moves still arrive', await until(async () => { const w = await wall(b); await b.waitForTimeout(3000); return (await wall(b)) !== w; }, 30000));
+ok('and nobody is dropped', (await b.locator('.conn').count()) === 0 && (await tiles(b)) >= 1);
+
+// the host leaves: said so
+await a.close({ runBeforeUnload: false });
+ok('the friend is told when the host is gone', await until(async () => /reconnecting|host is away/.test(await b.locator('.conn').textContent({ timeout: 500 })), 40000));
+ok('no page errors', !errors.length, errors.join(' | '));
+await browser.close();
+site.close();
+const bad = checks.filter((c) => !c).length;
+console.log(bad ? `${bad} FAILED` : 'all good');
+process.exit(bad ? 1 : 0);

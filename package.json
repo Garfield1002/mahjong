@@ -27,13 +27,17 @@
     "dev:client": "npm -w @mahjong/client run dev",
     "build:client": "npm -w @mahjong/client run build",
     "start": "node --import tsx server/src/index.ts",
+    "build:pages": "VITE_P2P=1 npm -w @mahjong/client run build -- --base ./ --outDir dist-pages",
+    "test:p2p": "tsx tools/test-p2p.mjs",
     "test:react": "npm run build:client && tsx tools/test-react.mjs",
     "test:course": "npm run build:client && tsx tools/test-course.mjs",
     "test:keys": "npm run build:client && tsx tools/test-keys.mjs",
+    "test:scan": "npm run build:client && tsx tools/test-scan.mjs",
     "test:lock": "npm run build:client && tsx tools/test-lock.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "peer": "^1.0.2",
     "playwright-core": "1.49",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

@@ -1,13 +1,14 @@
 <script lang="ts" context="module">
+  import { BASE } from '../lib/base';
 
   // Map an engine tile `kind` (+red flag) to a composited tile image under /tiles.
   // 0-8 man, 9-17 pin, 18-26 sou, 27-33 honors (E S W N, haku hatsu chun).
   export function tileSrc(kind: number, red: boolean): string {
-    if (kind >= 27) return `/tiles/z${kind - 26}.png`;
+    if (kind >= 27) return `${BASE}tiles/z${kind - 26}.png`;
     const suit = kind < 9 ? 'm' : kind < 18 ? 'p' : 's';
     const rank = (kind % 9) + 1;
     const r = red && rank === 5 ? 'r' : '';
-    return `/tiles/${suit}${rank}${r}.png`;
+    return `${BASE}tiles/${suit}${rank}${r}.png`;
   }
 </script>
 
@@ -34,7 +35,7 @@
   const dispatch = createEventDispatcher();
   $: f = face(kind);
   $: h = size * (4 / 3); // native tile art is 3:4
-  $: src = back ? '/tiles/back.png' : tileSrc(kind, red);
+  $: src = back ? `${BASE}tiles/back.png` : tileSrc(kind, red);
   // easter egg: red fives and the current dora catch the light
   // each holo tile glints on its own beat, not in lockstep
   const glintDelay = new URLSearchParams(location.search).has('glint0') ? '0' : (Math.random() * 4).toFixed(2);

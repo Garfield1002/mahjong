@@ -9,7 +9,8 @@
     "types": ["svelte", "vite/client"],
     "paths": {
       "@mahjong/engine": ["../engine/src/index.ts"],
-      "@mahjong/shared": ["../shared/src/index.ts"]
+      "@mahjong/shared": ["../shared/src/index.ts"],
+      "@mahjong/server/*": ["../server/src/*.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.svelte"]

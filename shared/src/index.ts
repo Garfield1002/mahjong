@@ -94,7 +94,12 @@ export interface ReactMsg {
   r: number;
 }
 
-export type ClientMsg = JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg | ReactMsg | LockMsg | CoachMsg;
+/** after the final standings: the game's record, for the replay and the log */
+export interface AskRecordMsg {
+  t: 'record';
+}
+
+export type ClientMsg = AskRecordMsg | JoinMsg | StartMsg | RulesMsg | ActionMsg | NextMsg | AddBotMsg | PingMsg | KickMsg | BackMsg | ClockMsg | RematchMsg | ReactMsg | LockMsg | CoachMsg;
 
 // ---- server -> client ----
 
@@ -182,7 +187,19 @@ export interface ReactedMsg {
   r: number;
 }
 
-export type ServerMsg = JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg | ClosedMsg | ReactedMsg;
+/** a finished game: the engine rebuilds every move from it */
+export interface GameRecord {
+  seed: string;
+  rules: Partial<RuleConfig>;
+  actions: Action[];
+  names: string[];
+}
+export interface RecordMsg {
+  t: 'record';
+  record: GameRecord;
+}
+
+export type ServerMsg = RecordMsg | JoinedMsg | LobbyMsg | ViewMsg | EventMsg | ErrorMsg | PongMsg | ClosedMsg | ReactedMsg;
 
 /** the react stamps, in flick order: up, right, down, left */
 export const REACTS = ['love', 'laugh', 'shocked', 'angry'] as const;

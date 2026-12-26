@@ -1,66 +1,37 @@
 # Deploy
 
-The app is one Node process that serves the built client and the game WebSocket.
-It is deploy-ready; everything below the final `fly deploy` has been verified
-in-sandbox (served client loads over WS with zero console errors; the live server
-plays a full game to completion). The only steps that need *your* account/machine
-are the three commands in step 2.
+The site is static: GitHub Pages serves it, and tables run in the browsers of the
+people playing. `.github/workflows/pages.yml` checks, builds and publishes it on
+every push to `main` (or by hand from the Actions tab).
 
-## 0. One-time: install the Fly CLI
+Once, in the repository's Settings → Pages: set **Source** to **GitHub Actions**.
+Pages needs a public repository, or a paid GitHub plan for a private one.
 
-```bash
-curl -L https://fly.io/install.sh | sh     # adds flyctl to ~/.fly/bin
-export FLYCTL_INSTALL="$HOME/.fly"
-export PATH="$FLYCTL_INSTALL/bin:$PATH"     # add to your shell profile too
-fly version                                 # confirm
-```
+`npm run build:pages` makes the same site in `client/dist-pages`; any static host
+with https will do, in a folder or at the root. If it moves, change the preview
+image's address in `client/index.html`.
 
-## 1. Authenticate (interactive — only you can do this)
+## How a table works without a server
 
-```bash
-fly auth login        # opens a browser; sign up / log in to your Fly account
-```
+- The browser that made the link **hosts**: it runs the server's own game code
+  (`server/src/game.ts`) and holds the deal. Friends' browsers connect to it over
+  WebRTC (`client/src/lib/p2p.ts`).
+- Browsers can't find each other alone. The public [PeerJS](https://peerjs.com)
+  broker introduces them by the table's random id, and sees their addresses; the
+  game itself doesn't pass through it. A build with `VITE_BROKER=host:port` uses
+  another broker.
+- Some networks refuse direct connections. PeerJS then tries its public relays,
+  which carry the (encrypted) traffic; where those fail too, that friend can't join.
+- The table lives in the host's tab. If the host reloads, it comes back as it was
+  and friends reconnect. While the host is away, or their phone is asleep, the
+  table waits. It is kept in that browser for two days.
+- The host's browser knows every tile, so a host who goes looking can cheat. Play
+  with people you trust to host.
+- Players' addresses are visible to the host, as in any direct connection.
 
-## 2. Launch + deploy
+## With a server instead
 
-```bash
-cd /path/to/mahjong
-fly launch --no-deploy   # detects fly.toml + Dockerfile; pick an app name/region
-fly deploy               # builds the image on Fly's REMOTE builders (no local Docker needed)
-```
-
-`fly deploy` reads `Dockerfile` (multi-stage: `npm ci` → `npm run build:client` →
-start) and `fly.toml` (internal port 8080, one warm machine so paused in-memory
-games survive). When it finishes:
-
-```bash
-fly open                 # opens https://<app>.fly.dev
-fly logs                 # tail server logs
-```
-
-Share `https://<app>.fly.dev/#<anything>` with three friends — the game starts
-when four join.
-
-## Notes / troubleshooting
-
-- **WebSockets:** `[http_service]` on port 8080 handles WS automatically on Fly;
-  the client connects to `wss://<host>/ws` based on `window.location`, so no extra
-  config is needed.
-- **Keep games alive:** `fly.toml` sets `auto_stop_machines = false` +
-  `min_machines_running = 1` so a paused game isn't lost when idle. If you prefer
-  scale-to-zero (cheaper, but drops in-memory games on stop), flip those — SQLite
-  persistence would be the follow-up to make scale-to-zero safe.
-- **Env vars** (optional): `CLAIM_MS` (claim-window timeout, default 8000),
-  `HAND_END_MS` (result pause, default 7000), `DATA_DIR` (snapshot dir). Set with
-  `fly secrets set KEY=value` or in `fly.toml [env]`.
-- **Build fails on `npm ci`:** ensure `package-lock.json` is committed (it is) and
-  matches `package.json`.
-- **Paste me any error** from `fly deploy` and I'll fix it with you.
-
-## Verifying locally first (optional)
-
-```bash
-npm ci && npm run build:client
-npm start                                   # serves on :8787
-node tools/verify-prod.mjs http://localhost:8787    # browser smoke (needs chromium)
-```
+`npm run build:client && npm start` still runs everything from one Node process over
+WebSockets (`Dockerfile` does the same). There the server holds the deal, so nobody
+can look. Set `DATA_DIR` to keep tables across restarts. Tunables: `CLOCK_BASE_MS`,
+`CLOCK_BANK_MS`, `AWAY_AFTER`, `AWAY_DISCONNECT_MS`, `RESULT_MS`, `BOT_MIN_MS`.

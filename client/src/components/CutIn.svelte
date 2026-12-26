@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BASE } from '../lib/base';
   /**
    * The moment on the table before the card, sized to what happened:
    *  - a riichi or a plain win: a torn strip of washi swept across (立直 / 栄和
@@ -14,7 +15,7 @@
   import Tile from './Tile.svelte';
 
   // fetch the paper now: a first riichi mustn't sweep across bare, waiting for it
-  if (typeof Image !== 'undefined') for (const f of ['torn.svg', 'torn-mine.svg', 'enso.svg']) new Image().src = `/art/${f}`;
+  if (typeof Image !== 'undefined') for (const f of ['torn.svg', 'torn-mine.svg', 'enso.svg']) new Image().src = `${BASE}art/${f}`;
 
   const KANJI = { riichi: '立直', ron: '栄和', tsumo: '自摸' } as const;
   const LIMIT_KANJI: Record<string, string> = { Mangan: '満貫', Haneman: '跳満', Baiman: '倍満', Sanbaiman: '三倍満' };
@@ -47,7 +48,7 @@
             {#each LEAF as f}<i style="left:{f.x}%;--r:{f.r}deg;--s:{f.s}px;--dx:{f.drift}px;animation-delay:calc(var(--d) * 0.3 + {f.d}ms)"></i>{/each}
           </div>
           <div class="mark">
-            <img class="enso" src="/art/enso.svg" alt="" />
+            <img class="enso" src="{BASE}art/enso.svg" alt="" />
             <span class="big">役満</span>
           </div>
           <div class="named">

@@ -1,11 +1,12 @@
 /** WebSocket client: connection + stores for lobby/view, and action senders. */
 
 import { get, writable } from 'svelte/store';
-import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, ClosedMsg, ClockPreset } from '@mahjong/shared';
+import type { PlayerView, LobbyState, Action, ServerMsg, GameEvent, HandSummary, GameRecord, ClosedMsg, ClockPreset } from '@mahjong/shared';
 import { newBucket, takeReact } from '@mahjong/shared';
 import { recordGame } from './stats';
 import { showCutin } from './fx';
 import { play } from './sound';
+import { openLink, P2P, type Link } from './p2p';
 
 export const conn = writable<'idle' | 'connecting' | 'open' | 'closed'>('idle');
 export const lobby = writable<LobbyState | null>(null);
@@ -131,7 +132,7 @@ function pushEvent(ev: GameEvent): void {
   }
 }
 
-let ws: WebSocket | null = null;
+let ws: Link | null = null;
 let table = '';
 let name = '';
 
@@ -146,7 +147,7 @@ export function connect(tableId: string, playerName: string): void {
   name = playerName;
   closed.set(null);
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const sock = new WebSocket(`${proto}://${location.host}/ws`);
+  const sock: Link = P2P ? openLink(tableId) : (new WebSocket(`${proto}://${location.host}/ws`) as Link);
   ws = sock;
   conn.set('connecting');
 
@@ -211,7 +212,7 @@ function handle(m: ServerMsg): void {
       // the server forgot our game (restart): drop the frozen table and say so
       if (!m.lobby.started && get(view)) {
         view.set(null);
-        notice.set('The table was reset by a server update.');
+        notice.set('The table was reset.');
         setTimeout(() => notice.set(null), 6000);
       }
       lobby.set(m.lobby);
@@ -252,6 +253,9 @@ function handle(m: ServerMsg): void {
       showReact(m.seat, m.r);
       play('react');
       break;
+    case 'record':
+      for (const f of waitingRecord.splice(0)) f(m.record);
+      break;
     case 'error':
       {
         // each error clears only itself, never a newer one
@@ -261,6 +265,17 @@ function handle(m: ServerMsg): void {
       }
       break;
   }
+}
+
+const waitingRecord: ((r: GameRecord) => void)[] = [];
+/** the finished game, to replay it or keep its log */
+export function fetchRecord(): Promise<GameRecord> {
+  return new Promise((ok, no) => {
+    if (ws?.readyState !== WebSocket.OPEN) return no(new Error('Not connected to the table.'));
+    waitingRecord.push(ok);
+    ws.send(JSON.stringify({ t: 'record' }));
+    setTimeout(() => no(new Error('This game is no longer at the table.')), 10_000);
+  });
 }
 
 export function startGame(): void {

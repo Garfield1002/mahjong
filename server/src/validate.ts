@@ -134,6 +134,7 @@ export function parseClientMsg(raw: string): Result<ClientMsg> {
     case 'addbot':
     case 'back':
     case 'rematch':
+    case 'record':
       return ok({ t: x.t });
     case 'join': {
       if (typeof x.table !== 'string' || !LIMITS.tableId.test(x.table)) return bad('bad table id');

@@ -164,7 +164,7 @@ adds a gold 役満 stamp on the card.
 7. Actions carry no decision id: a late Pass can land on the next window (and
    forfeit a ron).
 8. Snapshots drop clock preset, coach, lock, bans, session, history.
-9. One Fly machine only (two would split tables): checked 2026-12-03, count 1; keep deploying with `--ha=false`.
+9. Fly is retired: the site is static (GitHub Pages) and tables run in the host's browser over WebRTC. See DEPLOY.md.
 Test gaps: claim-timeout tests exercise `autoPassClaims`, which production
 never calls (production goes through the seat clock); client store safety
 when send throws; all-humans-gone; rematch with an absent seat; fault
