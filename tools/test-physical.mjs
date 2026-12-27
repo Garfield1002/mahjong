@@ -286,7 +286,35 @@ ok('a known player is one tap away', (await p.locator('.known button').allTextCo
 await btn(p, 'Jo').click();
 ok('and sits down', (await p.locator('.seat input').nth(3).inputValue()) === 'Jo');
 }
-await Promise.all([...screens, punch()]); // each on its own page
+// what a hand changed stays by the scores until the next one is in
+async function changes() {
+  const p = await open();
+  for (const [i, n] of ['Aya', 'Ken', 'Mika', 'Bartholomew-Jo'].entries()) await p.locator('.seat input').nth(i).fill(n);
+  await btn(p, 'Start').click();
+  await p.clock.install();
+  const by = () => p.locator('.card em').allTextContents().then((l) => l.map((t) => t.replace(/[^\d+−]/g, '')).join(' '));
+  ok('nothing changed yet', (await by()) === '');
+  await card(p, 3).click();
+  await btn(p, 'Tsumo').click();
+  await btn(p, 'Mangan').click();
+  await btn(p, 'Save').click();
+  const won = '−4000 −2000 −2000 +8000';
+  ok('a mangan by the scores', (await by()) === won, await by());
+  await p.clock.runFor(10 * 60_000);
+  ok('still there ten minutes on, Undo gone', (await by()) === won && !(await btn(p, 'Undo').count()), await by());
+  await shot(p, 'changes');
+  await slot(p, 0).click();
+  await btn(p, 'Draw').click();
+  await btn(p, 'Cancel').click();
+  ok('and after a riichi and a draw called off', (await by()) === won, await by());
+  await p.reload();
+  await card(p, 0).waitFor();
+  ok('and when the page is opened again', (await by()) === won, await by());
+  await btn(p, 'Draw').click();
+  await btn(p, 'Save').click();
+  ok('until the next hand is in', (await by()) === '+2000 −1000 −1000 −1000', await by());
+}
+await Promise.all([...screens, punch(), changes()]); // each on its own page
 ok('no page errors', !errors.length, errors.join(' | '));
 await browser.close();
 server.close();

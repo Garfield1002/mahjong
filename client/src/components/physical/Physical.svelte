@@ -57,13 +57,13 @@
     };
   });
 
-  // ---- what the last round changed, shown by each score for a while ----
-  let shown: number[] | null = null;
+  // ---- what the last round changed, shown by each score until the next one is in ----
+  $: shown = held ? null : (state?.steps[state.steps.length - 1]?.deltas ?? null);
+  /** Undo is there for a while only */
   let hide: ReturnType<typeof setTimeout> | undefined;
-  function flash(deltas: number[]) {
+  function undoFor(ms: number) {
     clearTimeout(hide);
-    shown = deltas;
-    hide = setTimeout(() => ((shown = null), (last = null)), 8000);
+    hide = setTimeout(() => (last = null), ms);
   }
 
   const has = (l: number[], s: number) => (l.includes(s) ? l.filter((x) => x !== s) : [...l, s]);
@@ -82,7 +82,7 @@
     // from the list of rounds, or with motion off: no show
     if (rounds || reducedMotion()) {
       if (!rounds) moment(step);
-      flash(step.deltas);
+      undoFor(8000);
       quiet = !!rounds;
       final = p.over;
       return;
@@ -92,7 +92,7 @@
     clearTimeout(beat);
     beat = setTimeout(() => {
       held = null;
-      flash(step.deltas);
+      undoFor(8000);
       pay(step.deltas);
       if (!p.over) return;
       ending = true;
@@ -105,7 +105,7 @@
   /** the last hand is paid: the places come next */
   let ending = false;
   let beat: ReturnType<typeof setTimeout> | undefined;
-  onDestroy(() => clearTimeout(beat));
+  onDestroy(() => (clearTimeout(beat), clearTimeout(hide)));
   /** what just happened, facing whoever did it; how long it holds the table (ms) */
   function moment({ round: r, wins, before: at }: Step): number {
     if (!game) return 0;
@@ -175,7 +175,6 @@
   }
   function startDraw(nagashi: number[] = []) {
     menu = null;
-    shown = null;
     last = null;
     draw = { tenpai: [...game!.riichi], nagashi };
   }
@@ -234,7 +233,7 @@
     game={setup === 'edit' || !game ? game : { ...game, rounds: [] }}
     fresh={setup !== 'edit'}
     back={!!game}
-    on:start={(e) => ((game = e.detail), (setup = null), (rounds = false), (final = play(e.detail).over), (draw = null), (shown = null), (last = null), (before = null))}
+    on:start={(e) => ((game = e.detail), (setup = null), (rounds = false), (final = play(e.detail).over), (draw = null), (last = null), (before = null))}
     on:back={() => (setup = null)}
   />
 {:else if editing}
@@ -246,7 +245,7 @@
     undo={!!before}
     on:open={(e) => (editing = { round: game?.rounds[e.detail] ?? newRound('draw'), at: e.detail, how: 'edit' })}
     on:adjust={() => (editing = { round: newRound('adjust'), at: game?.rounds.length ?? 0, how: 'new' })}
-    on:undo={() => before && game && ((game = { ...game, rounds: before }), (before = null), (last = null), (shown = null))}
+    on:undo={() => before && game && ((game = { ...game, rounds: before }), (before = null), (last = null))}
     on:setup={() => (setup = 'edit')}
     on:end={() => game && ((game = { ...game, ended: true }), (rounds = false), (quiet = false), (final = true))}
     on:close={closeRounds}
@@ -279,7 +278,7 @@
         <button class="card paper" disabled={!!draw} on:click={() => (menu = s)}>
           {#if wind === 27}<Seal text="東" size={thick * 0.43} slam />{:else}<span class="w" role="img" aria-label={windName(wind)}>{windKanji(wind)}</span>{/if}
           <span class="who">
-            <b class="serif">{game.names[s]}</b>
+            <b class="serif" class:beside={delta}>{game.names[s]}</b>
             <span class="pts serif" class:neg={(points[s] ?? 0) < 0}>{shownAt($count[s] ?? 0, points[s] ?? 0)}</span>
           </span>
           {#if delta}<em class:up={delta > 0}>{signed(delta)}</em>{/if}
@@ -304,7 +303,7 @@
         <div class="acts">
         <button class="btn quiet" on:click={() => startDraw()}>Draw</button>
         <button class="btn quiet" on:click={() => (rounds = true)}>Rounds</button>
-        {#if last}<button class="btn quiet undo" on:click={() => ((game = last), (last = null), (shown = null))}>Undo</button>{/if}
+        {#if last}<button class="btn quiet undo" on:click={() => ((game = last), (last = null))}>Undo</button>{/if}
         </div>
       {/if}
     </div>
@@ -432,6 +431,10 @@
     white-space: nowrap;
     font-size: calc(var(--t) * 0.15);
     line-height: 1.25;
+  }
+  /* room for what the last hand changed */
+  .who b.beside {
+    margin-right: calc(var(--t) * 0.9);
   }
   .pts {
     display: block;
