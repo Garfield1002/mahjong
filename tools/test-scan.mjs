@@ -46,7 +46,13 @@ await p.getByRole('button', { name: 'Add a dora indicator' }).click();
 await key('2s');
 await p.getByRole('button', { name: 'Done' }).click();
 ok('the dora counts: 5 han', (await total(p)) === '12000', await total(p));
+ok('Houtei by ron, Haitei by tsumo', (await p.locator('.chips button').first().textContent()) === 'Houteilast discard');
+await p.getByRole('button', { name: 'Tsumo' }).click();
+await p.locator('.chips button', { hasText: 'Haitei' }).click();
+ok('and it counts', (await p.locator('.score li b').allTextContents()).includes('Haitei'));
 await shot(p, 'byhand');
+await p.locator('.chips button', { hasText: 'Haitei' }).click();
+await p.getByRole('button', { name: 'Ron' }).click();
 await p.locator('.tiles[data-row=hand] .slot .tile').nth(12).click();
 await shot(p, 'sheet');
 await p.getByRole('button', { name: 'Rotate' }).click();
@@ -64,11 +70,19 @@ await p.locator('.shutter:not([disabled])').waitFor();
 ok('two zones over the camera', (await p.locator('.zone.guide').count()) === 2);
 await p.waitForTimeout(500);
 await shot(p, 'camera');
+{
+  const [d, h] = await p.locator('.zone.guide').evaluateAll((l) => l.map((e) => e.getBoundingClientRect().toJSON()));
+  ok('upright, it frames for a phone on its side', h.height > 2.5 * h.width && d.left > h.right - 1 && h.top >= 0 && h.bottom <= 844);
+}
 await p.locator('.shutter').click();
 await p.locator('.shot img').waitFor();
 await p.locator('.wait').waitFor({ state: 'detached', timeout: 30000 });
 ok('the hand zone reads right', (await row(p, 'hand')) === "2p 2p 4m 0m 6m 6p 7p 8p' 3p' 1p 2p 7z 7z' 7z", await row(p, 'hand'));
 ok('the dora zone reads right', (await row(p, 'dora')) === '0m', await row(p, 'dora'));
+{
+  const b = await p.locator('.shot').boundingBox();
+  ok('the picture stands the right way up', b.width > 1.5 * b.height);
+}
 await shot(p, 'taken');
 ok('no trouble reading', (await p.locator('.trouble').count()) === 0);
 

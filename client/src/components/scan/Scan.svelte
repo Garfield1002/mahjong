@@ -33,11 +33,14 @@
   let reader: Reader | null = null;
 
   // ---- the camera ----
+  // a row of fourteen tiles is long: a phone takes it on its side, whether or not its screen turns too
   const UPRIGHT: Record<Where, Zone> = { dora: { x: 0.04, y: 0.16, w: 0.56, h: 0.17 }, hand: { x: 0.02, y: 0.42, w: 0.96, h: 0.26 } };
   const FLAT: Record<Where, Zone> = { dora: { x: 0.04, y: 0.13, w: 0.38, h: 0.3 }, hand: { x: 0.03, y: 0.54, w: 0.8, h: 0.42 } };
-  /** a phone on its side */
   let vw = 390, vh = 844;
-  $: FRAME = vw > vh && vh <= 500 ? FLAT : UPRIGHT;
+  /** an upright screen: everything over the camera is drawn a quarter turn round, to read with the phone's top to the left */
+  $: turned = vh > vw && vw < 600 && camera !== 'off';
+  $: flat = turned || (vw > vh && vh <= 500);
+  $: FRAME = flat ? FLAT : UPRIGHT;
   let video: HTMLVideoElement;
   let stream: MediaStream | null = null;
   let camera: 'asking' | 'on' | 'off' = 'asking';
@@ -91,12 +94,15 @@
   /** each reading of a zone; an older one that comes back late is dropped */
   const turn: Record<Where, number> = { hand: 0, dora: 0 };
 
-  function keep(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number) {
+  /** `quarter`: the picture was taken on its side, so stand it up */
+  function keep(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, quarter = false) {
     const k = Math.min(1, 3600 / Math.max(sw, sh));
     const c = document.createElement('canvas');
-    c.width = Math.round(sw * k);
-    c.height = Math.round(sh * k);
-    c.getContext('2d', { willReadFrequently: true })!.drawImage(source, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    const w = Math.round(sw * k), h = Math.round(sh * k);
+    [c.width, c.height] = quarter ? [h, w] : [w, h];
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    if (quarter) g.setTransform(0, -1, 1, 0, 0, w);
+    g.drawImage(source, sx, sy, sw, sh, 0, 0, w, h);
     photo = c;
     photoUrl = c.toDataURL('image/jpeg', 0.8);
     closeCamera();
@@ -118,7 +124,10 @@
     const sw = cw / k, sh = ch / k;
     // only the part the frames are in
     const top = FRAME.dora.y - 0.06, tall = Math.min(1, FRAME.hand.y + FRAME.hand.h + 0.04) - top;
-    keep(video, (pw - sw) / 2, (ph - sh) / 2 + top * sh, sw, tall * sh);
+    const x = (pw - sw) / 2, y = (ph - sh) / 2;
+    // turned, the frames' top is the screen's right
+    if (turned) keep(video, x + (1 - top - tall) * sw, y, tall * sw, sh, true);
+    else keep(video, x, y + top * sh, sw, tall * sh);
     const cut = (z: Zone): Zone => ({ ...z, y: (z.y - top) / tall, h: z.h / tall });
     zones = { hand: cut(FRAME.hand), dora: cut(FRAME.dora) };
     void read('dora');
@@ -372,11 +381,15 @@
     {#if camera === 'on'}
       <!-- svelte-ignore a11y-media-has-caption -->
       <video bind:this={video} playsinline muted autoplay></video>
+    {:else if camera === 'off'}
+      <Landscape />
+    {/if}
+    <div class="over" class:flat class:turned style={turned ? `width:${vh}px;height:${vw}px` : ''}>
+    {#if camera === 'on'}
       {#each ZONES as w}
         <div class="zone guide" style="left:{FRAME[w].x * 100}%;top:{FRAME[w].y * 100}%;width:{FRAME[w].w * 100}%;height:{FRAME[w].h * 100}%"><span class="zl">{w === 'hand' ? 'Hand' : 'Dora'}</span></div>
       {/each}
     {:else if camera === 'off'}
-      <Landscape />
       <p class="nocam serif">No camera</p>
     {/if}
     {#if photo || rowsOf.hand.length}
@@ -389,6 +402,7 @@
       <label class="btn">Photo<input type="file" accept="image/*" on:change={choose} /></label>
       <button class="shutter" aria-label="Take the picture" disabled={camera !== 'on'} on:click={shoot}></button>
       <button class="btn" on:click={() => (closeCamera(), (photo = null), (photoUrl = ''), (trouble = ''), (again = null), (before = null), (step = 'edit'), (picked = { row: 'hand', id: null, at: rowsOf.hand.length }))}>By hand</button>
+    </div>
     </div>
   </div>
 {:else}
@@ -485,9 +499,9 @@
       </div>
       <div class="chips">
         {#if riichi}<button class:on={s.ippatsu} aria-pressed={s.ippatsu} on:click={() => toggle('ippatsu')}>Ippatsu</button>{/if}
-        <button class:on={s.last} aria-pressed={s.last} on:click={() => toggle('last')}>{s.tsumo ? 'Last draw' : 'Last discard'}</button>
-        {#if !s.tsumo || hasKan}<button class:on={s.kan} aria-pressed={s.kan} on:click={() => toggle('kan')}>{s.tsumo ? 'After a kan' : 'Robbing a kan'}</button>{/if}
-        {#if s.tsumo && !hand.groups.length && !riichi}<button class:on={s.first} aria-pressed={s.first} on:click={() => (s.first = !s.first)}>First draw</button>{/if}
+        <button class:on={s.last} aria-pressed={s.last} on:click={() => toggle('last')}>{s.tsumo ? 'Haitei' : 'Houtei'}<small>{s.tsumo ? 'last draw' : 'last discard'}</small></button>
+        {#if !s.tsumo || hasKan}<button class:on={s.kan} aria-pressed={s.kan} on:click={() => toggle('kan')}>{s.tsumo ? 'Rinshan' : 'Chankan'}<small>{s.tsumo ? 'after a kan' : 'robbing a kan'}</small></button>{/if}
+        {#if s.tsumo && !hand.groups.length && !riichi}<button class:on={s.first} aria-pressed={s.first} on:click={() => (s.first = !s.first)}>{s.seat === 27 ? 'Tenhou' : 'Chiihou'}<small>first draw</small></button>{/if}
       </div>
       {#if !at}
       {#each COUNTERS as [label, k]}
@@ -568,6 +582,16 @@
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+  .over {
+    position: absolute;
+    inset: 0;
+  }
+  .over.turned {
+    inset: auto;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) rotate(90deg);
   }
   .nocam {
     position: absolute;
@@ -670,6 +694,28 @@
     right: 0;
     bottom: 130px;
     background: var(--panel);
+  }
+
+  /* on its side: the buttons down the right */
+  .flat .bar {
+    left: auto;
+    top: 0;
+    width: 15%;
+    padding: 60px 8px 12px;
+    grid-template: 1fr auto 1fr / 1fr;
+  }
+  .flat .bar .btn {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  .flat .leave {
+    top: 10px;
+    right: calc(7.5% - 22px);
+    z-index: 1;
+  }
+  .shoot .flat .trouble {
+    right: 15%;
+    bottom: 0;
   }
 
   /* ---- the result ---- */
@@ -942,6 +988,11 @@
     font-size: 13px;
     font-weight: 600;
   }
+  .chips small {
+    margin-left: 6px;
+    font-size: 12px;
+    font-weight: 400;
+  }
   .chips button.on {
     border-color: var(--accent);
     color: var(--text);
@@ -1098,25 +1149,6 @@
 
   /* ---- a phone on its side: the photo and tiles left, the answer or the sheet right ---- */
   @media (orientation: landscape) and (max-height: 500px) {
-    .bar {
-      left: auto;
-      top: 0;
-      width: 15%;
-      padding: 60px 8px 12px;
-      grid-template: 1fr auto 1fr / 1fr;
-    }
-    .bar .btn {
-      padding-inline: 10px;
-      font-size: 14px;
-    }
-    .leave {
-      right: calc(7.5% - 22px);
-      z-index: 1;
-    }
-    .shoot .trouble {
-      right: 15%;
-      bottom: 0;
-    }
     .page,
     .page.sheeted {
       max-width: none;
