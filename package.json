@@ -34,6 +34,7 @@
     "test:keys": "npm run build:client && tsx tools/test-keys.mjs",
     "test:scan": "npm run build:client && tsx tools/test-scan.mjs",
     "test:physical": "npm run build:client && tsx tools/test-physical.mjs",
+    "test:pwa": "tsx tools/test-pwa.mjs",
     "test:lock": "npm run build:client && tsx tools/test-lock.mjs"
   },
   "devDependencies": {

@@ -33,6 +33,10 @@ the device. A chombo pays a reversed mangan and the hand is replayed. Riichi and
 the online game's cut-ins, turned to face their player, then point sticks slide across to
 whoever is paid.
 
+**Install it:** the site is an installable app and opens without a connection: the real
+table, photo scoring, the lessons, Players and (on the serverless build) a game against
+bots all work offline. Online, each load takes the latest version.
+
 **Players** (`/?players`, linked from the name screen): Elo, places, head-to-heads and
 graphs for the people you usually play with, from every finished game this device saw,
 online or at a real table. A player is their name; bots and unnamed seats aren't rated.

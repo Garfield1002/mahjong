@@ -12,7 +12,7 @@
   import { play as playSound } from './lib/sound';
   import { onMount } from 'svelte';
   import { demoView, demoLobby, demoResult, demoStandings, demoCall, demoBlocked, demoDraw, demoWaits, demoMultiCall, demoFourCalls } from './lib/demo';
-  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach } from './lib/net';
+  import { view, lobby, mySeat, errorMsg, conn, connect, startGame, sendAction, setRules, sendNext, addBot, kick, closed, notice, unavailable, rejoin, sendRematch, setClock, sendReact, showReact, setLock, setCoach, lastTable } from './lib/net';
   import { canConnect, claimTable, P2P, reachable, trouble } from './lib/p2p';
   import { LIMITS } from '@mahjong/shared';
   import { parseHand } from '@mahjong/engine';
@@ -140,6 +140,12 @@
   invited = sessionStorage.getItem('mahjong.mine') !== tableId;
   // an invite link stays open in this tab
   const target = invited ? '_blank' : undefined;
+  /** a game left without its link */
+  const unfinished = invited || isDemo ? null : lastTable();
+  function goBack() {
+    location.hash = unfinished ?? '';
+    location.reload();
+  }
 
   let name = localStorage.getItem('mahjong.name') ?? '';
   let nameInput = name;
@@ -254,6 +260,7 @@
         <button class="btn primary" disabled={!nameInput.trim()}>{invited ? 'Join' : 'Open a table'}</button>
       </form>
       <nav>
+        {#if unfinished}<button class="paper wide" on:click={goBack}><i aria-hidden="true">待</i><span><b class="serif">Back to your table</b>Game in progress</span></button>{/if}
         <a class="paper" href="./?physical" {target}><i aria-hidden="true">卓</i><span><b class="serif">Real table</b>Keep the score</span></a>
         <a class="paper" href="./?scan" {target}><i aria-hidden="true">役</i><span><b class="serif">Real tiles</b>Score a photo</span></a>
         <a class="paper" href="./?learn" {target}><i aria-hidden="true">一</i><span><b class="serif">Learn</b>From the first tile</span></a>
@@ -453,7 +460,10 @@
     gap: 10px;
     margin-top: 10px;
   }
-  nav a {
+  nav a,
+  nav button {
+    font-family: inherit;
+    text-align: left;
     display: flex;
     align-items: center;
     gap: 11px;
@@ -466,10 +476,16 @@
     text-decoration: none;
     transition: transform 0.08s ease, border-color 0.15s ease;
   }
+  nav button {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
   nav a:hover,
+  nav button:hover,
+  nav button:focus-visible,
   nav a:focus-visible {
     border-color: var(--accent);
   }
+  nav button:active,
   nav a:active {
     transform: scale(0.98);
   }

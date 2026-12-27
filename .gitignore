@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-pages/
 dist-p2p-test/
+dist-pwa-test/
 *.tsbuildinfo
 .DS_Store
 # Corpus datasets are large and not redistributed — keep them local only.

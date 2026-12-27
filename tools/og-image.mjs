@@ -1,6 +1,6 @@
 // Render the link-preview image (Open Graph, 1200x630) and the app icons from
 // the game's own fonts and tile art, in its ink & paper style.
-//   node tools/og-image.mjs   -> client/public/og.png, icon-192.png, apple-touch-icon.png
+//   node tools/og-image.mjs   -> client/public/og.png and the icons (`icons`: only those)
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -44,10 +44,12 @@ const og = `<!doctype html><meta charset="utf-8"><style>${css}
   <div class="tag">Tenhou rules · no install · no account</div>
   <div class="hand">${tiles.map((t, i) => `<img ${i === 13 ? 'class="gap"' : ''} src="/tiles/${t}.png">`).join('')}</div>
 </div>`;
-const icon = (size) => `<!doctype html><meta charset="utf-8"><style>${css} body{background:transparent} .wrap{width:${size}px;height:${size}px;display:grid;place-items:center;background:#f4ecdc;border-radius:${size * 0.18}px}</style>
-  <div class="wrap">${seal(size * 0.78, '麻雀')}</div>`;
+/** round: its own rounded corners; else full-bleed, for a system that cuts its own shape (`fill`: how much the seal takes) */
+const icon = (size, round, fill = 0.78) => `<!doctype html><meta charset="utf-8"><style>${css} .wrap{width:${size}px;height:${size}px;display:grid;place-items:center;background:#f4ecdc;border-radius:${round ? size * 0.18 : 0}px} ${round ? 'body{background:transparent}' : ''}</style>
+  <div class="wrap">${seal(size * fill, '麻雀')}</div>`;
 
-const pages = { '/og.html': og, '/icon192.html': icon(192), '/icon180.html': icon(180) };
+const icons = [['icon-192.png', 192, true], ['icon-512.png', 512, true], ['icon-maskable.png', 512, false, 0.56], ['apple-touch-icon.png', 180, false]];
+const pages = { '/og.html': og, ...Object.fromEntries(icons.map(([f, ...a]) => [`/${f}.html`, icon(...a)])) };
 const server = createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   if (pages[p]) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(pages[p]); }
@@ -57,7 +59,9 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}`;
 const browser = await chromium.launch({ executablePath: SHELL });
-for (const [path, out, w, h] of [['/og.html', 'og.png', 1200, 630], ['/icon192.html', 'icon-192.png', 192, 192], ['/icon180.html', 'apple-touch-icon.png', 180, 180]]) {
+// `icons` as arguments: leave the preview image alone
+const shots = [['/og.html', 'og.png', 1200, 630], ...icons.map(([f, n]) => [`/${f}.html`, f, n, n])].filter(([p]) => p !== '/og.html' || !process.argv.includes('icons'));
+for (const [path, out, w, h] of shots) {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   await page.goto(base + path, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
@@ -66,4 +70,4 @@ for (const [path, out, w, h] of [['/og.html', 'og.png', 1200, 630], ['/icon192.h
 }
 await browser.close();
 server.close();
-console.log('wrote og.png, icon-192.png, apple-touch-icon.png in client/public');
+console.log(`wrote ${shots.map((x) => x[1]).join(', ')} in client/public`);

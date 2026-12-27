@@ -139,6 +139,29 @@ let ws: Link | null = null;
 let table = '';
 let name = '';
 
+/**
+ * The table with a game going on, for an app opened anew without its link (an
+ * installed one, after the phone closed it).
+ */
+const LAST = 'mahjong.last';
+const LAST_MS = 3 * 3600_000;
+function playing(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(LAST, JSON.stringify({ id: table, at: Date.now() }));
+    else if (JSON.parse(localStorage.getItem(LAST) ?? 'null')?.id === table) localStorage.removeItem(LAST);
+  } catch {
+    /* no storage */
+  }
+}
+export function lastTable(): string | null {
+  try {
+    const l = JSON.parse(localStorage.getItem(LAST) ?? 'null');
+    return l && Date.now() - l.at < LAST_MS && localStorage.getItem(tokenKey(l.id)) ? l.id : null;
+  } catch {
+    return null;
+  }
+}
+
 const tokenKey = (tbl: string) => `mahjong.token.${tbl}`;
 const seatKey = (tbl: string) => `mahjong.seat.${tbl}`;
 /** consecutive failed reconnects (for backoff and the "unavailable" state) */
@@ -214,6 +237,7 @@ function handle(m: ServerMsg): void {
       break;
     case 'lobby':
       // the server forgot our game (restart): drop the frozen table and say so
+      if (!m.lobby.started) playing(false);
       if (!m.lobby.started && get(view)) {
         view.set(null);
         notice.set('The table was reset.');
@@ -223,6 +247,7 @@ function handle(m: ServerMsg): void {
       break;
     case 'closed':
       closed.set(m.reason);
+      if (m.reason !== 'elsewhere') playing(false);
       // the old table is gone: never show its game or lobby again
       view.set(null);
       lobby.set(null);
@@ -242,6 +267,7 @@ function handle(m: ServerMsg): void {
       away.set(m.away ?? []);
       if (m.history) history.set(m.history);
       soundsFor(get(view), m.view);
+      playing(m.view.phase !== 'game_end');
       view.set(m.view);
       // a finished game goes into your record on this device (once)
       if (m.view.phase === 'game_end' && m.view.standings && m.history?.length) {

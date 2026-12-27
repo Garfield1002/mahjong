@@ -11,6 +11,10 @@ Pages needs a public repository, or a paid GitHub plan for a private one.
 with https will do, in a folder or at the root. If it moves, change the preview
 image's address in `client/index.html`.
 
+The site keeps itself on the device (`client/sw.js`, written into each build with the list of
+its files). The page always comes from the network when there is one, so a push reaches
+everyone on their next load. `npm run test:pwa` checks that, and playing offline.
+
 ## How a table works without a server
 
 - The browser that made the link **hosts**: it runs the server's own game code
