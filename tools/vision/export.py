@@ -60,6 +60,7 @@ def main():
     head = json.dumps(dict(classes=NAMES, find=e.ops, read=f.ops)).encode()
     while (len(head) + 4) % 4: head += b' '
     root = os.path.join(HERE, '../../client/')
+    if len(sys.argv) > 1: open(sys.argv[1], 'wb').write(struct.pack('<I', len(head)) + head + blob); return  # only to try it
     open(root + 'src/lib/scan/tiles.bin', 'wb').write(struct.pack('<I', len(head)) + head + blob)
     print('tiles.bin', (len(head) + len(blob)) // 1024, 'KB')
     # fixture: a noisy picture (real photos aren't ours to put in the repo)

@@ -2,7 +2,7 @@
  * How well does the shipped reader do on photos it never saw? Runs the very
  * code the browser runs, on phone photos of riichi tables whose hands were
  * written down by eye (bench.txt).
- * Run: python bench_photos.py && npx tsx tools/vision/bench.ts
+ * Run: python bench_photos.py && npx tsx tools/vision/bench.ts [tiles.bin]
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -12,7 +12,7 @@ import { handRow, type RowTile } from '../../client/src/lib/scan/hand';
 import { guessZones } from '../../client/src/lib/scan/reader';
 
 const DIR = process.env.MJ_WORK ?? `${homedir()}/dev/mahjong-vision/work`;
-const model = readFileSync(new URL('../../client/src/lib/scan/tiles.bin', import.meta.url));
+const model = readFileSync(process.argv[2] ?? new URL('../../client/src/lib/scan/tiles.bin', import.meta.url));
 const nets = await Nets.load(model.buffer.slice(model.byteOffset, model.byteOffset + model.length) as ArrayBuffer);
 const text = (t: RowTile) => (t.back ? '_' : `${t.red ? 0 : t.kind >= 27 ? t.kind - 26 : (t.kind % 9) + 1}${'mpsz'[Math.min(3, Math.floor(t.kind / 9))]}`) + (t.side ? "'" : '');
 
@@ -28,10 +28,12 @@ function edits(a: string[], b: string[]): number {
   return row[b.length]!;
 }
 
+const [part, parts] = (process.env.SHARD ?? '0/1').split('/').map(Number) as [number, number]; // SHARD=0/4: a quarter of it
+let nth = 0;
 let tiles = 0, wrong = 0, wrongKind = 0, whole = 0, photos = 0, ms = 0;
 for (const line of readFileSync(new URL('./bench.txt', import.meta.url), 'utf8').split('\n')) {
   const m = /^(\d+)(?:@([\d.,]+))?: ([^#]+)/.exec(line);
-  if (!m) continue;
+  if (!m || nth++ % parts !== part) continue;
   const f = `${DIR}/bench/${m[1]}.rgba`;
   if (!existsSync(f)) continue;
   const raw = readFileSync(f);

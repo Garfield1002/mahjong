@@ -53,9 +53,9 @@ down by eye (`bench.txt`), running the browser's own code (`bench.ts`):
 
 | | |
 | --- | --- |
-| Hands with nothing to fix | 38 of 42 |
-| Right tile | 97.4% |
-| Right tile, lying the right way | 97.0% |
+| Hands with nothing to fix | 39 of 42 |
+| Right tile | 97.6% |
+| Right tile, lying the right way | 97.6% |
 
 Read that second table with care. The nets never saw those photos, but the rules
 around them (scales, rows, which row is the hand) were adjusted while looking at them,
@@ -71,6 +71,24 @@ those above. Known to go wrong: a haku in deep shadow (read as face down), novel
 tiles, a hand photographed on end (read from the other end), and objects lying
 against the row.
 
+### Printed mats
+
+A mat with characters, flowers and dice printed on it used to pass for tiles. The nets
+were tuned further (finder 2,200 steps, reader 2,000) with a photo of one such mat among
+the made-up backgrounds. `bench_mat.py` and `bench-mat.ts` count the ghosts, in 100
+made-up hands lying on the upper half of that mat and 60 bare pieces of it:
+
+| | Before | After |
+| --- | --- | --- |
+| Ghosts among the hands | 890 | 157 |
+| Ghosts on the bare mat | 693 | 116 |
+| Tiles found, of 1,449 | 1,422 | 1,430 |
+
+The mat was trained on, so this flatters. Tuned on the lower half only, and stopped
+early, the ghosts among the hands on the upper half were 507. Other mats weren't tried,
+nor real photos of hands on this one. What's left is mostly read as 3p, 4p and 5p,
+probably the printed dice.
+
 ## Retraining
 
 You need Python with torch, opencv, numpy and pillow, and the sets unpacked under
@@ -80,6 +98,7 @@ You need Python with torch, opencv, numpy and pillow, and the sets unpacked unde
 kaggle_cc0/x/{train,valid,test}/   the Kaggle detection set
 mahjong-dataset/                   a clone of Camerash/mahjong-dataset
 kaggle_mobile/x/                   the test photos
+mats/*.png                         optional: printed mats with no tiles on them, a tile about 135 px wide
 ```
 
 Then `MJ_DATA=… MJ_WORK=… PY=… ./train.sh`: about an hour and a half on 28 CPU cores,
@@ -90,3 +109,8 @@ kernels and needs clang with wasm32 and wasm-ld.
 The shipped weights predate one fix: `sprites.py` used to cut red fives from the
 held-out photos too. Without any fives the reader's score is the same (99.3%).
 The scripts also now drop a held-out photo's twins from the training set.
+
+To tune the shipped weights instead of starting over, give a script the old ones and a
+lower rate: `LR=6e-4 ITERS=1200 python detector.py old/detector.pt`. `JOBS` and `THREADS`
+keep it from taking the whole machine. `export.py try.bin` writes weights to try, and the
+benches take that file; `SHARD=0/6` runs a sixth of a bench.

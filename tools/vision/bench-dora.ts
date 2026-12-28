@@ -6,10 +6,12 @@ import { inside, roomy, seeTiles } from '../../client/src/lib/scan/see';
 import { middle, sides } from '../../client/src/lib/scan/image';
 
 const DIR = `${process.env.MJ_WORK ?? `${homedir()}/dev/mahjong-vision/work`}/bench/`;
-const model = readFileSync(new URL('../../client/src/lib/scan/tiles.bin', import.meta.url));
+const model = readFileSync(process.argv[2] ?? new URL('../../client/src/lib/scan/tiles.bin', import.meta.url));
 const nets = await Nets.load(model.buffer.slice(model.byteOffset, model.byteOffset + model.length) as ArrayBuffer);
 const score = new Map<number, [number, number]>();
-for (const f of readdirSync(DIR)) {
+const [part, parts] = (process.env.SHARD ?? '0/1').split('/').map(Number) as [number, number]; // SHARD=0/4: a quarter of it
+for (const [nth, f] of readdirSync(DIR).entries()) {
+  if (nth % parts !== part) continue;
   const raw = readFileSync(DIR + f);
   const w = raw.readUInt32LE(0), h = raw.readUInt32LE(4);
   const data = new Uint8ClampedArray(raw.buffer, raw.byteOffset + 8, w * h * 4);

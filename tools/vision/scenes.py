@@ -3,7 +3,7 @@ Made-up photos of tiles, for what the real photos aren't labelled with: the
 four corners of every face, sideways tiles in calls, tile backs, stacked kans.
 Tiles are boxes seen by a pinhole camera, faces are scans of real tiles.
 """
-import random
+import glob, os, random
 import cv2
 import numpy as np
 from common import *
@@ -19,8 +19,24 @@ def canon(q):
     return np.roll(q, -k, 0)
 
 
+# photos of printed mats without tiles, about 135 px to a tile's width (MATS: only these files)
+MATS = [cv2.imread(f) for f in sorted(glob.glob(f'{DATA}/mats/*.png')) if os.path.basename(f) in os.environ.get('MATS', os.path.basename(f)).split(',')]
+MAT_SHARE = .3   # of the backgrounds, when there are any
+
+
+def mat(h, w):
+    """a piece of a printed mat, turned any way, at the size tiles have in these pictures"""
+    r = random
+    m = r.choice(MATS); s = np.exp(r.uniform(np.log(20), np.log(90))) / 135; a = r.uniform(0, 2 * np.pi)
+    c, d = np.cos(a) * s, np.sin(a) * s; x, y = r.uniform(0, m.shape[1]), r.uniform(0, m.shape[0])
+    if s < .6: m = cv2.resize(m, None, fx=s, fy=s, interpolation=cv2.INTER_AREA); x, y, c, d = x * s, y * s, c / s, d / s
+    M = np.float32([[c, -d, w / 2 - c * x + d * y], [d, c, h / 2 - d * x - c * y]])
+    return cv2.warpAffine(m, M, (w, h), borderMode=cv2.BORDER_REFLECT)
+
+
 def background(h, w):
     r = random
+    if MATS and r.random() < MAT_SHARE: return mat(h, w)
     base = np.array([[r.randint(40, 90), r.randint(70, 130), r.randint(10, 60)], [r.randint(70, 160), r.randint(40, 90), r.randint(10, 60)],
                      [r.randint(30, 110), r.randint(60, 150), r.randint(90, 190)], [r.randint(0, 255)] * 3, [r.randint(0, 255) for _ in range(3)]][r.randrange(5)], np.float32)
     im = np.tile(base, (h, w, 1))

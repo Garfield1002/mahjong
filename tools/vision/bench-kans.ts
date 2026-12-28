@@ -9,7 +9,7 @@ import { seeTiles } from '../../client/src/lib/scan/see';
 import { handRow, readHand, type RowTile } from '../../client/src/lib/scan/hand';
 
 const DIR = `${process.env.MJ_WORK ?? `${homedir()}/dev/mahjong-vision/work`}/kans`;
-const model = readFileSync(new URL('../../client/src/lib/scan/tiles.bin', import.meta.url));
+const model = readFileSync(process.argv[2] ?? new URL('../../client/src/lib/scan/tiles.bin', import.meta.url));
 const nets = await Nets.load(model.buffer.slice(model.byteOffset, model.byteOffset + model.length) as ArrayBuffer);
 const text = (t: RowTile) => (t.back ? '_' : `${t.red ? 0 : t.kind >= 27 ? t.kind - 26 : (t.kind % 9) + 1}${'mpsz'[Math.min(3, Math.floor(t.kind / 9))]}`) + (t.side ? "'" : '');
 const sum: Record<string, { n: number; tiles: number; kan: number }> = {};

@@ -98,6 +98,9 @@ def job(a):
             c, t = warp_aug(cut(im, Q[i], C0, PAD), K[i]); X.append(c); Y.append((C[i], t, 2 if C[i] == BACK else 0)); n_syn -= 1
         q = np.float32([[0, 0], [1, 0], [1, 1.3], [0, 1.3]]) * random.uniform(20, 60) + [random.uniform(0, 560), random.uniform(0, 370)]  # not a tile
         if all(np.linalg.norm(q.mean(0) - a.mean(0)) > np.linalg.norm(a[0] - a[2]) * .75 for a in Q): X.append(cut(im, q, S, MARGIN)); Y.append((OTHER, 0, 2))
+    for _ in range(12 if scenes.MATS and n_real else 0):  # the print on a mat isn't a tile either
+        q = scenes.canon(np.float32([[-.5, -.67], [.5, -.67], [.5, .67], [-.5, .67]]) * random.uniform(25, 90) @ cv2.getRotationMatrix2D((0, 0), random.uniform(0, 360), 1)[:, :2].astype(np.float32)) + 80
+        X.append(photometric(cut(scenes.mat(160, 160), q, S, MARGIN), .9, gray=.05)); Y.append((OTHER, 0, 2))
     return np.stack(X), np.array(Y)
 
 
@@ -120,7 +123,7 @@ def evaluate(net, X, Y):
 
 
 if __name__ == '__main__':
-    ITERS = int(os.environ.get('ITERS', 14000)); torch.set_num_threads(24)
+    ITERS = int(os.environ.get('ITERS', 14000)); torch.set_num_threads(int(os.environ.get('THREADS', 24))); LR = float(os.environ.get('LR', 3e-3))
     cache = f'{WORK}/faces.npz'
     RD = pickle.load(open(f'{WORK}/red.pkl', 'rb'))
     if not os.path.exists(cache):
@@ -142,8 +145,8 @@ if __name__ == '__main__':
     net = Reader(); print(sum(p.numel() for p in net.parameters()), 'weights', flush=True)
     if len(sys.argv) > 1: net.load_state_dict(torch.load(sys.argv[1]))
     ema = {k: v.clone() for k, v in net.state_dict().items()}
-    opt = torch.optim.AdamW(net.parameters(), 3e-3, weight_decay=.03); sch = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=ITERS, pct_start=.1)
-    with ProcessPoolExecutor(26) as ex:
+    opt = torch.optim.AdamW(net.parameters(), LR, weight_decay=.03); sch = torch.optim.lr_scheduler.OneCycleLR(opt, LR, total_steps=ITERS, pct_start=.1)
+    with ProcessPoolExecutor(int(os.environ.get('JOBS', 26))) as ex:
         SY = job((10 ** 6, 0, 1500)); t = time.time(); pend = [ex.submit(job, (j, 176, 80)) for j in range(80)]; j = 80; A = 0
         for k in range(1, ITERS + 1):
             x, y = pend.pop(0).result(); pend.append(ex.submit(job, (j, 176, 80))); j += 1

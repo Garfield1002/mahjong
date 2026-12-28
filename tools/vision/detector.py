@@ -149,7 +149,7 @@ def score(net, X, Y):
 
 if __name__ == '__main__':
     ITERS = int(os.environ.get('ITERS', 9000)); B = 24
-    torch.set_num_threads(28)
+    torch.set_num_threads(int(os.environ.get('THREADS', 28))); LR = float(os.environ.get('LR', 3e-3))
     UB = scenes.by_class(load_upright() + (pickle.load(open(f'{WORK}/sprites.pkl', 'rb')) if os.path.exists(f'{WORK}/sprites.pkl') else []))
     PH = load_photos('train')
     ck = f'{WORK}/detector.pt'
@@ -157,8 +157,8 @@ if __name__ == '__main__':
     if len(sys.argv) > 1: net.load_state_dict(torch.load(sys.argv[1]))
     print(sum(p.numel() for p in net.parameters()), 'weights', flush=True)
     ema = {k: v.clone() for k, v in net.state_dict().items()}
-    opt = torch.optim.AdamW(net.parameters(), 3e-3, weight_decay=.02); sch = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=ITERS, pct_start=.08)
-    with ProcessPoolExecutor(22) as ex:
+    opt = torch.optim.AdamW(net.parameters(), LR, weight_decay=.02); sch = torch.optim.lr_scheduler.OneCycleLR(opt, LR, total_steps=ITERS, pct_start=.08)
+    with ProcessPoolExecutor(int(os.environ.get('JOBS', 22))) as ex:
         vx, vy = job((10 ** 6, 96, 0))
         train = PH; PH = load_photos('valid'); rx, ry = job((10 ** 6 + 1, 0, 96)); PH = train
         t = time.time(); it = iter([]); k = 0; A = [0, 0]
@@ -169,7 +169,7 @@ if __name__ == '__main__':
             nn.utils.clip_grad_norm_(net.parameters(), 5); opt.step(); sch.step(); k += 1
             for n, v in net.state_dict().items(): ema[n] = ema[n].lerp(v, min(.004, 1)) if v.is_floating_point() and k > 500 else v.clone()
             A = [A[0] * .98 + a.item() * .02, A[1] * .98 + b.item() * .02]
-            if k % 100 == 0: print(k, f'{A[0]:.3f} {A[1]:.3f}', round(time.time() - t), 's', flush=True)
-            if k % 1000 == 0 or k == ITERS:
+            if k % 50 == 0: print(k, f'{A[0]:.3f} {A[1]:.3f}', round(time.time() - t), 's', flush=True)
+            if k % min(1000, max(1, ITERS // 4)) == 0 or k == ITERS:
                 e = Detector(); e.load_state_dict(ema); torch.save(ema, ck)
                 print('  made-up:', score(e, vx, vy), '| real:', score(e, rx, ry), flush=True)
